@@ -2,9 +2,12 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import AssetType, Classification
+from typing import Annotated
 
-Score = Field(ge=1, le=5, description="Skala 1–5")
+from app.models import AssetType, Classification
+from app.services.risk import CIA_MAX, CIA_MIN
+
+CiaScore = Annotated[int, Field(ge=CIA_MIN, le=CIA_MAX, description="Skala 1–3")]
 
 
 class AssetBase(BaseModel):
@@ -13,9 +16,9 @@ class AssetBase(BaseModel):
     asset_type: AssetType
     classification: Classification = Classification.INTERNAL
     location: str | None = None
-    confidentiality: int = Score
-    integrity: int = Score
-    availability: int = Score
+    confidentiality: CiaScore
+    integrity: CiaScore
+    availability: CiaScore
     owner_id: int | None = None
 
 

@@ -1,23 +1,13 @@
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app import models  # noqa: F401  (rejestruje modele w Base.metadata)
 from app.config import settings
-from app.database import Base, engine
+from app.database import engine
 from app.routers import assets
 
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Na start: tworzymy tabele. Docelowo zastąpi to Alembic (migracje).
-    Base.metadata.create_all(bind=engine)
-    yield
-
-
-app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+# Schemat bazy tworzą wyłącznie migracje Alembic (uruchamiane w entrypoincie kontenera).
+app = FastAPI(title=settings.app_name, version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,

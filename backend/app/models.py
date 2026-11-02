@@ -15,14 +15,15 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.services import risk as risk_svc
 
 
 # ───────────────────────────── Enumy ─────────────────────────────
 class Role(str, enum.Enum):
     ADMIN = "admin"
-    RISK_MANAGER = "risk_manager"
+    RISK_MANAGER = "risk_manager"  # także rola audytorska
     ASSET_OWNER = "asset_owner"
-    AUDITOR = "auditor"          # tylko odczyt
+    BOARD = "board"                # odczyt, raporty
 
 
 class AssetType(str, enum.Enum):
@@ -88,9 +89,9 @@ class User(Base):
 class Asset(Base):
     __tablename__ = "assets"
     __table_args__ = (
-        CheckConstraint("confidentiality BETWEEN 1 AND 5", name="ck_asset_c"),
-        CheckConstraint("integrity BETWEEN 1 AND 5", name="ck_asset_i"),
-        CheckConstraint("availability BETWEEN 1 AND 5", name="ck_asset_a"),
+        CheckConstraint("confidentiality BETWEEN 1 AND 3", name="ck_asset_c"),
+        CheckConstraint("integrity BETWEEN 1 AND 3", name="ck_asset_i"),
+        CheckConstraint("availability BETWEEN 1 AND 3", name="ck_asset_a"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -102,7 +103,7 @@ class Asset(Base):
     )
     location: Mapped[str | None] = mapped_column(String(200))
 
-    # Skala CIA: 1 (niska) … 5 (krytyczna)
+    # Skala CIA: 1 (niska) … 3 (wysoka)
     confidentiality: Mapped[int] = mapped_column(Integer, default=1)
     integrity: Mapped[int] = mapped_column(Integer, default=1)
     availability: Mapped[int] = mapped_column(Integer, default=1)
@@ -118,8 +119,7 @@ class Asset(Base):
 
     @property
     def criticality(self) -> int:
-        """Wartość aktywa = max(C, I, A) – typowe podejście konserwatywne."""
-        return max(self.confidentiality, self.integrity, self.availability)
+        return risk_svc.asset_criticality(self.confidentiality, self.integrity, self.availability)
 
 
 class Threat(Base):
@@ -170,18 +170,17 @@ class Risk(Base):
 
     @property
     def score(self) -> int:
-        return self.likelihood * self.impact
+        return risk_svc.risk_score(self.likelihood, self.impact)
 
     @property
     def residual_score(self) -> int | None:
         if self.residual_likelihood is None or self.residual_impact is None:
             return None
-        return self.residual_likelihood * self.residual_impact
+        return risk_svc.risk_score(self.residual_likelihood, self.residual_impact)
 
     @property
     def level(self) -> str:
-        s = self.score
-        return "low" if s <= 4 else "medium" if s <= 9 else "high" if s <= 16 else "critical"
+        return risk_svc.risk_level(self.score)
 
 
 class MitigationPlan(Base):

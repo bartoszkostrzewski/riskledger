@@ -1,0 +1,38 @@
+import pytest
+
+from app.services import risk
+
+
+@pytest.mark.parametrize(("c", "i", "a", "expected"), [(1, 1, 1, 1), (1, 2, 1, 2), (3, 1, 2, 3)])
+def test_asset_criticality_is_max_of_cia(c, i, a, expected):
+    assert risk.asset_criticality(c, i, a) == expected
+
+
+@pytest.mark.parametrize("bad", [0, 4])
+def test_asset_criticality_rejects_out_of_scale(bad):
+    with pytest.raises(ValueError):
+        risk.asset_criticality(bad, 1, 1)
+
+
+def test_risk_score_is_product():
+    assert risk.risk_score(3, 4) == 12
+    assert risk.risk_score(5, 5) == 25
+
+
+@pytest.mark.parametrize(("l", "i"), [(0, 1), (1, 6)])
+def test_risk_score_rejects_out_of_scale(l, i):
+    with pytest.raises(ValueError):
+        risk.risk_score(l, i)
+
+
+@pytest.mark.parametrize(
+    ("score", "level"),
+    [(1, "low"), (4, "low"), (5, "medium"), (9, "medium"), (10, "high"), (16, "high"), (17, "critical"), (25, "critical")],
+)
+def test_risk_level_thresholds(score, level):
+    assert risk.risk_level(score) == level
+
+
+@pytest.mark.parametrize(("criticality", "impact"), [(1, 1), (2, 3), (3, 5)])
+def test_suggested_impact(criticality, impact):
+    assert risk.suggested_impact(criticality) == impact
