@@ -6,3 +6,6 @@ pydantic>=2.7
 pydantic-settings>=2.3
 email-validator>=2.2
 alembic>=1.13
+pyjwt>=2.9                # tokeny JWT (lokalne logowanie przed Keycloak)
+pwdlib[argon2]>=0.2       # hashowanie haseł Argon2id
+python-multipart>=0.0.9   # formularz logowania OAuth2 (przycisk Authorize w Swaggerze)

@@ -4,7 +4,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import engine
-from app.routers import assets
+from app.routers import assets, auth, users
 
 # Schemat bazy tworzą wyłącznie migracje Alembic (uruchamiane w entrypoincie kontenera).
 app = FastAPI(title=settings.app_name, version="0.1.0")
@@ -17,6 +17,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(assets.router)
 
 

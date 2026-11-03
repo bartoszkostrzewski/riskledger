@@ -13,7 +13,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "5433:5432"   # 5433 na hoście, bo 5432 zajmuje lokalny PostgreSQL na Windows
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-grc} -d ${POSTGRES_DB:-grc}"]
       interval: 5s
@@ -27,6 +27,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-grc}:${POSTGRES_PASSWORD:-grc_secret}@db:5432/${POSTGRES_DB:-grc}
       CORS_ORIGINS: '["http://localhost:5173"]'
+      JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
     depends_on:
       db:
         condition: service_healthy
@@ -35,11 +36,20 @@ services:
     volumes:
       - ./backend:/code   # hot reload w trybie dev
 
-  # Dodamy, gdy powstanie frontend:
-  # frontend:
-  #   build: ./frontend
-  #   ports: ["5173:5173"]
-  #   depends_on: [backend]
+  frontend:
+    build: ./frontend
+    container_name: grc_frontend
+    restart: unless-stopped
+    environment:
+      DOCKER: "true"                          # polling w Vite (bind mount na Windows)
+      VITE_API_URL: http://localhost:8000     # adres widziany z przeglądarki, nie z kontenera
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules   # node_modules z obrazu, nie z hosta (inne binarki Windows/Linux)
 
 volumes:
   pgdata:

@@ -3,7 +3,7 @@
 Aplikacja GRC do ewidencji aktywów informacyjnych i szacowania ryzyka wg **ISO/IEC 27001 / 27005**.
 
 - **Backend:** FastAPI, SQLAlchemy 2, Pydantic v2, PostgreSQL 16, Alembic
-- **Frontend:** React, TypeScript, Tailwind, Recharts (w przygotowaniu)
+- **Frontend:** React, TypeScript, Vite, Tailwind, Recharts
 - Całość działa w Docker Compose.
 
 ## Uruchomienie (Windows + Docker Desktop)
@@ -17,6 +17,19 @@ Migracje bazy uruchamiają się automatycznie przy starcie kontenera `backend`.
 
 - Swagger UI: http://localhost:8000/docs
 - Healthcheck: http://localhost:8000/health
+- Frontend: http://localhost:5173
+
+## Pierwsze logowanie
+
+Po starcie baza nie ma żadnych kont. Utwórz pierwszego administratora (hasło min. 12 znaków, wpisywane niewidocznie):
+
+```powershell
+docker compose exec backend python -m app.cli create-admin --email admin@firma.pl --name "Imię Nazwisko"
+```
+
+W Swaggerze kliknij **Authorize** i podaj e-mail (pole `username`) oraz hasło. Kolejne konta zakłada admin
+przez `POST /api/v1/users`. Konta się nie usuwa, tylko dezaktywuje (`PATCH` z `"is_active": false`).
+Token jest ważny 8 godzin (`ACCESS_TOKEN_EXPIRE_MINUTES`); poza developmentem ustaw własny `JWT_SECRET` w `.env`.
 
 ## Praca na co dzień
 
@@ -45,7 +58,7 @@ backend/
     services/      czysta logika domenowa (punktacja ryzyka, progi)
   alembic/         migracje
   tests/           pytest (SQLite w pamięci)
-frontend/          (w przygotowaniu)
+frontend/          React + TS (panele ról, logowanie), zob. frontend/README.md
 ```
 
 ## Model oceny

@@ -2,7 +2,7 @@
 
 Uwaga: create_all jest tu dozwolone, bo to baza testowa. Aplikacja tworzy schemat wyłącznie przez Alembic.
 """
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,8 +11,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401  (rejestruje modele w Base.metadata)
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
+from app.models import Role, User
+from app.services import security
 
 
 @pytest.fixture
@@ -43,3 +46,54 @@ def client(db) -> Generator[TestClient, None, None]:
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+# ───────────────────────────── Użytkownicy i tokeny ─────────────────────────────
+TEST_PASSWORD = "correct-horse-battery-staple"
+
+
+@pytest.fixture(scope="session")
+def test_password_hash() -> str:
+    # Argon2 jest celowo wolny – liczymy hash raz na całą sesję testów.
+    return security.hash_password(TEST_PASSWORD)
+
+
+@pytest.fixture
+def make_user(db, test_password_hash) -> Callable[..., User]:
+    counter = iter(range(1, 10_000))
+
+    def _make(role: Role = Role.ADMIN, *, email: str | None = None, is_active: bool = True) -> User:
+        n = next(counter)
+        user = User(
+            email=email or f"{role.value}{n}@example.com",
+            full_name=f"Test {role.value} {n}",
+            role=role,
+            is_active=is_active,
+            hashed_password=test_password_hash,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+    return _make
+
+
+def token_for(user: User, *, expires_minutes: int | None = None) -> str:
+    return security.create_access_token(
+        str(user.id),
+        role=user.role.value,
+        secret=settings.jwt_secret,
+        algorithm=settings.jwt_algorithm,
+        expires_minutes=expires_minutes or settings.access_token_expire_minutes,
+    )
+
+
+def headers_for(user: User) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token_for(user)}"}
+
+
+@pytest.fixture
+def auth_headers(make_user) -> Callable[[Role], dict[str, str]]:
+    """auth_headers(Role.BOARD) → nagłówki nowego użytkownika o tej roli."""
+    return lambda role=Role.ADMIN: headers_for(make_user(role))

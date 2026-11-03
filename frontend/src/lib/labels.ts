@@ -1,0 +1,61 @@
+import type {
+  AssetType, Classification, PlanStatus, RiskLevel, RiskStatus, Role, TreatmentStrategy,
+} from "../api/types";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: "Administrator",
+  risk_manager: "Risk Manager",
+  asset_owner: "Właściciel aktywa",
+  board: "Zarząd",
+};
+
+export const LEVEL_LABEL: Record<RiskLevel, string> = {
+  low: "Niskie",
+  medium: "Średnie",
+  high: "Wysokie",
+  critical: "Krytyczne",
+};
+
+export const ASSET_TYPE_LABEL: Record<AssetType, string> = {
+  information: "Informacja",
+  software: "Oprogramowanie",
+  hardware: "Sprzęt",
+  service: "Usługa",
+  people: "Ludzie",
+  facility: "Obiekt",
+};
+
+export const CLASSIFICATION_LABEL: Record<Classification, string> = {
+  public: "Publiczne",
+  internal: "Wewnętrzne",
+  confidential: "Poufne",
+  secret: "Tajne",
+};
+
+export const RISK_STATUS_LABEL: Record<RiskStatus, string> = {
+  identified: "Zidentyfikowane",
+  assessed: "Oszacowane",
+  treating: "W postępowaniu",
+  accepted: "Zaakceptowane",
+  closed: "Zamknięte",
+};
+
+export const TREATMENT_LABEL: Record<TreatmentStrategy, string> = {
+  mitigate: "Redukcja",
+  accept: "Akceptacja",
+  transfer: "Transfer",
+  avoid: "Unikanie",
+};
+
+export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
+  planned: "Zaplanowany",
+  in_progress: "W realizacji",
+  done: "Zakończony",
+  overdue: "Po terminie",
+};
+
+export const formatDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("pl-PL") : "—";
+
+export const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" });

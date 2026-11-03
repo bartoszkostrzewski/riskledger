@@ -1,0 +1,51 @@
+import { NavLink, Outlet } from "react-router-dom";
+
+import { HOME_BY_ROLE } from "../auth/roles";
+import { useCurrentUser, useSession } from "../auth/session";
+import { ROLE_LABEL } from "../lib/labels";
+
+export function Layout() {
+  const user = useCurrentUser();
+  const { logout } = useSession();
+
+  return (
+    <div className="min-h-screen md:flex">
+      <aside className="border-b border-slate-200 bg-slate-900 text-slate-100 md:w-60 md:shrink-0 md:border-b-0">
+        <div className="px-5 py-4">
+          <p className="text-lg font-semibold">RiskLedger</p>
+          <p className="text-xs text-slate-400">ISO/IEC 27001 · 27005</p>
+        </div>
+        <nav className="px-3 pb-4">
+          <NavLink
+            to={HOME_BY_ROLE[user.role]}
+            className={({ isActive }) =>
+              `block rounded-md px-3 py-2 text-sm ${isActive ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`
+            }
+          >
+            Panel: {ROLE_LABEL[user.role]}
+          </NavLink>
+          {/* Kolejne pozycje (Aktywa, Ryzyka, Plany…) dojdą wraz z kolejnymi modułami. */}
+        </nav>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 md:px-8">
+          <div>
+            <p className="text-sm font-medium">{user.full_name}</p>
+            <p className="text-xs text-slate-500">{user.email} · {ROLE_LABEL[user.role]}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            Wyloguj
+          </button>
+        </header>
+        <main className="mx-auto max-w-7xl px-4 py-6 md:px-8">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}

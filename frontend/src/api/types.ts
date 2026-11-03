@@ -1,0 +1,89 @@
+// Ręczne typy odpowiadające schematom API (wartości enumów jak w API, nie nazwy z bazy).
+// Docelowo zastąpimy je typami generowanymi z OpenAPI (openapi-typescript).
+
+export type Role = "admin" | "risk_manager" | "asset_owner" | "board";
+export type AssetType = "information" | "software" | "hardware" | "service" | "people" | "facility";
+export type Classification = "public" | "internal" | "confidential" | "secret";
+export type ThreatSource = "human_deliberate" | "human_accidental" | "technical" | "environmental";
+export type RiskStatus = "identified" | "assessed" | "treating" | "accepted" | "closed";
+export type TreatmentStrategy = "mitigate" | "accept" | "transfer" | "avoid";
+export type PlanStatus = "planned" | "in_progress" | "done" | "overdue";
+export type RiskLevel = "low" | "medium" | "high" | "critical";
+
+export interface User {
+  id: number;
+  email: string;
+  full_name: string;
+  role: Role;
+  is_active: boolean;
+  created_at?: string;
+}
+
+export interface UserCreate {
+  email: string;
+  full_name: string;
+  role: Role;
+  password: string;
+}
+
+export type UserUpdate = Partial<Pick<UserCreate, "full_name" | "role" | "password">> & { is_active?: boolean };
+
+export interface Asset {
+  id: number;
+  name: string;
+  description: string | null;
+  asset_type: AssetType;
+  classification: Classification;
+  location: string | null;
+  confidentiality: number;
+  integrity: number;
+  availability: number;
+  owner_id: number | null;
+  criticality: number;
+  created_at: string;
+}
+
+export interface Threat {
+  id: number;
+  code: string | null;
+  name: string;
+  source: ThreatSource;
+}
+
+export interface Risk {
+  id: number;
+  asset_id: number;
+  threat_id: number;
+  vulnerability: string | null;
+  likelihood: number;
+  impact: number;
+  residual_likelihood: number | null;
+  residual_impact: number | null;
+  treatment: TreatmentStrategy | null;
+  status: RiskStatus;
+  risk_owner_id: number | null;
+  score: number;
+  residual_score: number | null;
+  level: RiskLevel;
+}
+
+export interface MitigationPlan {
+  id: number;
+  risk_id: number;
+  title: string;
+  annex_a_control: string | null;
+  status: PlanStatus;
+  responsible_id: number | null;
+  due_date: string | null;
+  completed_at: string | null;
+}
+
+export interface AuditEntry {
+  id: number;
+  at: string;
+  user_id: number;
+  action: "create" | "update" | "delete" | "login";
+  entity: string;
+  entity_id: number | null;
+  summary: string;
+}
