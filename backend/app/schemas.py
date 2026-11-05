@@ -1,10 +1,10 @@
 from datetime import datetime
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from app.models import AssetType, Classification, Role
+from app.models import AssetType, AuditAction, Classification, Role
 from app.services.risk import CIA_MAX, CIA_MIN
 
 CiaScore = Annotated[int, Field(ge=CIA_MIN, le=CIA_MAX, description="Skala 1–3")]
@@ -68,9 +68,52 @@ class AssetCreate(AssetBase):
     pass
 
 
+class AssetUpdate(BaseModel):
+    """Częściowa aktualizacja: wysyłasz tylko pola do zmiany. null czyści pole opcjonalne."""
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    description: str | None = None
+    asset_type: AssetType | None = None
+    classification: Classification | None = None
+    location: str | None = None
+    confidentiality: CiaScore | None = None
+    integrity: CiaScore | None = None
+    availability: CiaScore | None = None
+    owner_id: int | None = None
+
+    @model_validator(mode="after")
+    def _required_fields_not_null(self):
+        # Typ `X | None` jest potrzebny, żeby pole było opcjonalne w PATCH, ale jawny null
+        # w polu wymaganym przez bazę (np. name) to błąd klienta, a nie „wyczyść pole”.
+        required = ("name", "asset_type", "classification", "confidentiality", "integrity", "availability")
+        nulls = [f for f in required if f in self.model_fields_set and getattr(self, f) is None]
+        if nulls:
+            raise ValueError(f"Pola nie mogą być puste: {', '.join(nulls)}")
+        return self
+
+
 class AssetRead(AssetBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     criticality: int
     created_at: datetime
+    archived_at: datetime | None
+
+
+# ───────────────────────────── Audit log ─────────────────────────────
+class FieldChange(BaseModel):
+    old: Any = None
+    new: Any = None
+
+
+class AuditLogRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    occurred_at: datetime
+    actor_id: int | None
+    actor_email: str
+    action: AuditAction
+    entity_type: str
+    entity_id: int
+    changes: dict[str, FieldChange]
