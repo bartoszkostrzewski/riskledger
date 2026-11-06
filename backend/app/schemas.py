@@ -4,7 +4,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, mod
 
 from typing import Annotated, Any
 
-from app.models import AssetType, AuditAction, Classification, Role
+from app.models import AssetType, AuditAction, Classification, Role, ThreatSource
 from app.services.risk import CIA_MAX, CIA_MIN
 
 CiaScore = Annotated[int, Field(ge=CIA_MIN, le=CIA_MAX, description="Skala 1–3")]
@@ -97,6 +97,43 @@ class AssetRead(AssetBase):
     id: int
     criticality: int
     created_at: datetime
+    archived_at: datetime | None
+
+
+# ───────────────────────────── Zagrożenia ─────────────────────────────
+ThreatCode = Annotated[str, Field(min_length=1, max_length=30, description="Kod z katalogu, np. TH-01")]
+
+
+class ThreatBase(BaseModel):
+    code: ThreatCode | None = None
+    name: str = Field(min_length=2, max_length=200)
+    description: str | None = None
+    source: ThreatSource
+
+
+class ThreatCreate(ThreatBase):
+    pass
+
+
+class ThreatUpdate(BaseModel):
+    """Częściowa aktualizacja, jak w AssetUpdate."""
+    code: ThreatCode | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    description: str | None = None
+    source: ThreatSource | None = None
+
+    @model_validator(mode="after")
+    def _required_fields_not_null(self):
+        nulls = [f for f in ("name", "source") if f in self.model_fields_set and getattr(self, f) is None]
+        if nulls:
+            raise ValueError(f"Pola nie mogą być puste: {', '.join(nulls)}")
+        return self
+
+
+class ThreatRead(ThreatBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
     archived_at: datetime | None
 
 

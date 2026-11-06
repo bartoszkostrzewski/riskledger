@@ -142,6 +142,8 @@ class Threat(Base):
     name: Mapped[str] = mapped_column(String(200), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
     source: Mapped[ThreatSource] = mapped_column(SAEnum(ThreatSource, name="threat_source"))
+    # Soft delete: ryzyka trzymają FK z RESTRICT, a historia ocen musi zostać czytelna.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     risks: Mapped[list["Risk"]] = relationship(back_populates="threat")
 
