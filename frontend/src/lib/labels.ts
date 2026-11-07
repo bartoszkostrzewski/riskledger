@@ -5,8 +5,9 @@ import type {
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "Administrator",
   risk_manager: "Risk Manager",
-  asset_owner: "Właściciel aktywa",
+  employee: "Pracownik",
   board: "Zarząd",
+  auditor: "Audytor",
 };
 
 export const LEVEL_LABEL: Record<RiskLevel, string> = {

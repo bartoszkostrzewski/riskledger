@@ -18,7 +18,7 @@ Db = Annotated[Session, Depends(get_db)]
 
 @router.get("", response_model=list[AuditLogRead])
 def list_audit_log(
-    user: Annotated[User, Depends(permit(Action.AUDIT_READ))],
+    user: Annotated[User, Depends(permit(Action.AUDIT_READ_OWN))],
     db: Db,
     entity_type: str | None = None,
     entity_id: int | None = None,
@@ -26,7 +26,10 @@ def list_audit_log(
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
-    """Najnowsze wpisy jako pierwsze. Filtry łączą się warunkiem AND."""
+    """Najnowsze wpisy jako pierwsze. Filtry łączą się warunkiem AND.
+
+    Pełny dziennik widzi audytor; pracownik dostaje wyłącznie wpisy o własnych działaniach.
+    """
     return service.list_entries(
         db, user, entity_type=entity_type, entity_id=entity_id, actor_id=actor_id, skip=skip, limit=limit,
     )

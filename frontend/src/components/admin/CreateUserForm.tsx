@@ -5,8 +5,8 @@ import type { Role, User, UserCreate } from "../../api/types";
 import { ROLE_LABEL } from "../../lib/labels";
 import { buttonClass, inputClass } from "../ui";
 
-const EMPTY: UserCreate = { email: "", full_name: "", role: "asset_owner", password: "" };
-const PASSWORD_MIN = 12; // zgodnie z backendem (schemas.PASSWORD_MIN_LENGTH)
+const EMPTY: UserCreate = { email: "", full_name: "", role: "employee", password: "" };
+const PASSWORD_MIN = 12; // zgodnie z backendem (identity/schemas.py: PASSWORD_MIN_LENGTH)
 
 export function CreateUserForm({ onCreated }: { onCreated: (user: User) => void }) {
   const [form, setForm] = useState<UserCreate>(EMPTY);

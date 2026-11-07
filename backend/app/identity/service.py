@@ -9,8 +9,13 @@ from app.core.errors import BadRequest, Conflict, NotFound
 from app.identity import passwords
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
+from app.identity.roles import ROLE_LABEL
 from app.identity.schemas import UserCreate, UserUpdate
 from app.permissions import Action, UserFacts
+from app.permissions.responsibilities import RESPONSIBILITY_LABEL, Responsibility, can_hold
+# Odpowiedzialności to relacje z obiektami innych modułów; czytamy tylko ich modele, nie routery.
+from app.assets.models import Asset
+from app.risks.models import MitigationPlan, PlanStatus, Risk, RiskStatus
 
 NOT_FOUND = "Nie znaleziono użytkownika"
 
@@ -54,6 +59,53 @@ def create_user(db: Session, actor: User, payload: UserCreate) -> User:
     return user
 
 
+def list_directory(db: Session, actor: User) -> list[User]:
+    ensure(subject_of(actor), Action.USER_DIRECTORY)
+    return db.scalars(select(User).order_by(User.full_name, User.id)).all()
+
+
+def responsibilities_of(db: Session, user_id: int) -> dict[Responsibility, list[dict]]:
+    """Aktywne odpowiedzialności osoby: aktywa w ewidencji, otwarte ryzyka, niezakończone zadania."""
+    assets = db.scalars(
+        select(Asset).where(Asset.owner_id == user_id, Asset.archived_at.is_(None)).order_by(Asset.id)
+    ).all()
+    risks = db.scalars(
+        select(Risk).where(Risk.risk_owner_id == user_id, Risk.status != RiskStatus.CLOSED).order_by(Risk.id)
+    ).all()
+    plans = db.scalars(
+        select(MitigationPlan).where(MitigationPlan.responsible_id == user_id, MitigationPlan.status != PlanStatus.DONE)
+        .order_by(MitigationPlan.id)
+    ).all()
+    return {
+        Responsibility.ASSET_OWNER: [{"type": "asset", "id": a.id, "name": a.name} for a in assets],
+        Responsibility.RISK_OWNER: [{"type": "risk", "id": r.id, "name": f"Ryzyko #{r.id}"} for r in risks],
+        Responsibility.ASSIGNEE: [{"type": "plan", "id": p.id, "name": p.title} for p in plans],
+    }
+
+
+def _ensure_responsibilities_allow(db: Session, user: User, *, new_role: Role, deactivate: bool) -> None:
+    """Konto z odpowiedzialnościami, których po zmianie nie mogłoby pełnić → 409 z listą.
+
+    System niczego nie przepisuje sam: decyzję o nowym właścicielu podejmuje Risk Manager.
+    """
+    held = responsibilities_of(db, user.id)
+    blocking = [
+        {**item, "responsibility": resp.value}
+        for resp, items in held.items()
+        if deactivate or not can_hold(new_role, resp)
+        for item in items
+    ]
+    if not blocking:
+        return
+    reason = "dezaktywować konta" if deactivate else f"nadać roli „{ROLE_LABEL[new_role]}”"
+    labels = ", ".join(sorted({RESPONSIBILITY_LABEL[Responsibility(b["responsibility"])] for b in blocking}))
+    raise Conflict(
+        f"Nie można {reason}: osoba ma odpowiedzialności ({labels}), które trzeba najpierw przepisać "
+        f"(robi to Risk Manager)",
+        conflicts=blocking,
+    )
+
+
 def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> User:
     user = _get(db, user_id)
     ensure(subject_of(actor), Action.USER_UPDATE, facts_of(user))
@@ -63,6 +115,11 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
     # Chroni przed zablokowaniem systemu: admin nie może sam sobie odebrać dostępu.
     if user.id == actor.id and (changes.get("is_active") is False or changes.get("role", Role.ADMIN) != Role.ADMIN):
         raise BadRequest("Nie możesz dezaktywować swojego konta ani odebrać sobie roli admin")
+
+    role_changes = "role" in changes and changes["role"] != user.role
+    deactivates = changes.get("is_active") is False and user.is_active
+    if role_changes or deactivates:
+        _ensure_responsibilities_allow(db, user, new_role=changes.get("role", user.role), deactivate=deactivates)
 
     if "password" in changes:
         user.hashed_password = passwords.hash_password(changes.pop("password"))

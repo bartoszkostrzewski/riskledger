@@ -1,6 +1,6 @@
 // Dane przykładowe dla paneli – używane, dopóki nie powstaną endpointy.
 // Nie importuj tego modułu bezpośrednio w stronach; korzystaj z hooków w src/api/hooks.ts.
-import type { Asset, AuditEntry, MitigationPlan, Risk, Threat, User } from "../api/types";
+import type { Asset, MitigationPlan, Risk, Threat, User } from "../api/types";
 import { riskLevel } from "../lib/risk";
 
 const daysFromNow = (n: number) => {
@@ -13,10 +13,10 @@ const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString
 export const users: User[] = [
   { id: 1, email: "admin@firma.pl", full_name: "Anna Nowak", role: "admin", is_active: true },
   { id: 2, email: "rm@firma.pl", full_name: "Piotr Wiśniewski", role: "risk_manager", is_active: true },
-  { id: 3, email: "it@firma.pl", full_name: "Marek Zieliński", role: "asset_owner", is_active: true },
-  { id: 4, email: "hr@firma.pl", full_name: "Ewa Kamińska", role: "asset_owner", is_active: true },
+  { id: 3, email: "it@firma.pl", full_name: "Marek Zieliński", role: "employee", is_active: true },
+  { id: 4, email: "hr@firma.pl", full_name: "Ewa Kamińska", role: "employee", is_active: true },
   { id: 5, email: "prezes@firma.pl", full_name: "Jan Kowalski", role: "board", is_active: true },
-  { id: 6, email: "stazysta@firma.pl", full_name: "Tomasz Lewandowski", role: "asset_owner", is_active: false },
+  { id: 6, email: "stazysta@firma.pl", full_name: "Tomasz Lewandowski", role: "employee", is_active: false },
 ];
 
 export const threats: Threat[] = [
@@ -81,13 +81,4 @@ export const plans: MitigationPlan[] = [
   { id: 4, risk_id: 4, title: "Przegląd konfiguracji GPO", annex_a_control: "A.8.9", status: "done", responsible_id: 3, due_date: daysFromNow(-20), completed_at: daysFromNow(-22) },
   { id: 5, risk_id: 6, title: "Ubezpieczenie mienia", annex_a_control: "A.5.30", status: "done", responsible_id: 4, due_date: daysFromNow(-60), completed_at: daysFromNow(-61) },
   { id: 6, risk_id: 2, title: "Szkolenie z ochrony danych", annex_a_control: "A.6.3", status: "planned", responsible_id: 4, due_date: daysFromNow(-2), completed_at: null },
-];
-
-export const auditLog: AuditEntry[] = [
-  { id: 6, at: hoursAgo(1), user_id: 2, action: "update", entity: "risk", entity_id: 1, summary: "Zmiana ryzyka szczątkowego na 2×5" },
-  { id: 5, at: hoursAgo(3), user_id: 3, action: "create", entity: "asset", entity_id: 8, summary: "Dodano aktywo „Biuro główne”" },
-  { id: 4, at: hoursAgo(5), user_id: 5, action: "login", entity: "user", entity_id: 5, summary: "Logowanie" },
-  { id: 3, at: hoursAgo(26), user_id: 1, action: "update", entity: "user", entity_id: 6, summary: "Dezaktywacja konta" },
-  { id: 2, at: hoursAgo(30), user_id: 2, action: "create", entity: "mitigation_plan", entity_id: 6, summary: "Nowy plan „Szkolenie z ochrony danych”" },
-  { id: 1, at: hoursAgo(50), user_id: 4, action: "update", entity: "asset", entity_id: 5, summary: "Zmiana klasyfikacji na „Poufne”" },
 ];

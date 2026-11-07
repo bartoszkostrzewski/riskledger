@@ -6,7 +6,7 @@ from tests.conftest import headers_for
 NEW_USER = {
     "email": "Nowy.Uzytkownik@Firma.pl",
     "full_name": "Nowy Użytkownik",
-    "role": "asset_owner",
+    "role": "employee",
     "password": "dlugie-haslo-123",
 }
 
@@ -26,7 +26,7 @@ def test_admin_creates_user_who_can_log_in(client, admin):
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["email"] == "nowy.uzytkownik@firma.pl"
-    assert body["role"] == "asset_owner"
+    assert body["role"] == "employee"
     assert body["is_active"] is True
     assert "password" not in body and "hashed_password" not in body
 
@@ -45,7 +45,7 @@ def test_invalid_input_returns_422(client, admin, field, value):
     assert client.post("/api/v1/users", json={**NEW_USER, field: value}, headers=admin).status_code == 422
 
 
-@pytest.mark.parametrize("role", [Role.RISK_MANAGER, Role.ASSET_OWNER, Role.BOARD])
+@pytest.mark.parametrize("role", [Role.RISK_MANAGER, Role.EMPLOYEE, Role.BOARD])
 def test_non_admin_cannot_manage_users(client, auth_headers, role):
     headers = auth_headers(role)
     assert client.get("/api/v1/users", headers=headers).status_code == 403
@@ -60,7 +60,7 @@ def test_list_includes_inactive_users(client, admin, make_user):
 
 
 def test_deactivate_and_change_role(client, admin, make_user):
-    user = make_user(Role.ASSET_OWNER)
+    user = make_user(Role.EMPLOYEE)
     r = client.patch(f"/api/v1/users/{user.id}", json={"is_active": False, "role": "board"}, headers=admin)
     assert r.status_code == 200
     assert r.json()["is_active"] is False
@@ -94,3 +94,66 @@ def test_unknown_user_returns_404(client, admin):
 def test_no_delete_endpoint(client, admin, make_user):
     user = make_user()
     assert client.delete(f"/api/v1/users/{user.id}", headers=admin).status_code == 405
+
+
+# ───────────────────────────── Role v1 ─────────────────────────────
+def test_auditor_reads_accounts_but_cannot_change_them(client, auth_headers, make_user):
+    auditor = auth_headers(Role.AUDITOR)
+    user = make_user(Role.EMPLOYEE)
+    assert client.get("/api/v1/users", headers=auditor).status_code == 200
+    assert client.get(f"/api/v1/users/{user.id}", headers=auditor).status_code == 200
+    assert client.post("/api/v1/users", json=NEW_USER, headers=auditor).status_code == 403
+    assert client.patch(f"/api/v1/users/{user.id}", json={"full_name": "X Y"}, headers=auditor).status_code == 403
+
+
+@pytest.mark.parametrize("role", list(Role))
+def test_directory_is_available_to_everyone_without_emails(client, auth_headers, make_user, role):
+    make_user(Role.EMPLOYEE)
+    r = client.get("/api/v1/users/directory", headers=auth_headers(role))
+    assert r.status_code == 200
+    assert r.json() and all(set(entry) == {"id", "full_name", "role", "is_active"} for entry in r.json())
+
+
+def _asset_owned_by(db, owner):
+    from app.assets.models import Asset, AssetType
+    asset = Asset(name="Laptop", asset_type=AssetType.HARDWARE, confidentiality=1, integrity=1,
+                  availability=1, owner_id=owner.id)
+    db.add(asset)
+    db.commit()
+    return asset
+
+
+@pytest.mark.parametrize("new_role", ["auditor", "admin"])
+def test_role_change_blocked_by_responsibilities(client, admin, db, make_user, new_role):
+    owner = make_user(Role.EMPLOYEE)
+    asset = _asset_owned_by(db, owner)
+    r = client.patch(f"/api/v1/users/{owner.id}", json={"role": new_role}, headers=admin)
+    assert r.status_code == 409
+    body = r.json()
+    assert "przepisać" in body["detail"]
+    assert body["conflicts"] == [{"type": "asset", "id": asset.id, "name": "Laptop", "responsibility": "asset_owner"}]
+    # Nic nie zostało przepisane ani zmienione automatycznie.
+    assert client.get(f"/api/v1/users/{owner.id}", headers=admin).json()["role"] == "employee"
+
+
+def test_role_change_allowed_when_new_role_can_hold_responsibilities(client, admin, db, make_user):
+    owner = make_user(Role.EMPLOYEE)
+    _asset_owned_by(db, owner)
+    assert client.patch(f"/api/v1/users/{owner.id}", json={"role": "board"}, headers=admin).status_code == 200
+
+
+def test_deactivation_blocked_by_responsibilities(client, admin, db, make_user):
+    owner = make_user(Role.EMPLOYEE)
+    _asset_owned_by(db, owner)
+    r = client.patch(f"/api/v1/users/{owner.id}", json={"is_active": False}, headers=admin)
+    assert r.status_code == 409
+    assert r.json()["conflicts"][0]["type"] == "asset"
+
+
+def test_archived_assets_do_not_block_deactivation(client, admin, db, make_user):
+    from datetime import datetime, timezone
+    owner = make_user(Role.EMPLOYEE)
+    asset = _asset_owned_by(db, owner)
+    asset.archived_at = datetime.now(timezone.utc)
+    db.commit()
+    assert client.patch(f"/api/v1/users/{owner.id}", json={"is_active": False}, headers=admin).status_code == 200

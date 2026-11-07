@@ -10,10 +10,12 @@ from app.assets.schemas import AssetCreate, AssetUpdate
 from app.audit import recorder as audit
 from app.audit.models import AuditAction
 from app.core.authz import ensure
-from app.core.errors import Conflict, NotFound
+from app.core.errors import Conflict, NotFound, Unprocessable
 from app.identity.dependencies import subject_of
 from app.identity.models import User
+from app.identity.roles import ROLE_LABEL
 from app.permissions import Action, AssetFacts
+from app.permissions.responsibilities import Responsibility, can_hold, eligible_label
 
 NOT_FOUND = "Nie znaleziono aktywa"
 
@@ -30,8 +32,18 @@ def _get(db: Session, asset_id: int) -> Asset:
 
 
 def _ensure_owner_assignable(db: Session, owner_id: int | None) -> None:
-    if owner_id is not None and db.get(User, owner_id) is None:
+    if owner_id is None:
+        return
+    owner = db.get(User, owner_id)
+    if owner is None:
         raise NotFound("Właściciel (user) nie istnieje")
+    if not owner.is_active:
+        raise Unprocessable("Właścicielem aktywa nie może być nieaktywne konto")
+    if not can_hold(owner.role, Responsibility.ASSET_OWNER):
+        raise Unprocessable(
+            f"Właścicielem aktywa może być: {eligible_label(Responsibility.ASSET_OWNER)}. "
+            f"Rola „{ROLE_LABEL[owner.role]}” nie może mieć odpowiedzialności za aktywa"
+        )
 
 
 def list_assets(db: Session, user: User, *, include_archived: bool, skip: int, limit: int) -> list[Asset]:

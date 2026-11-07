@@ -8,16 +8,20 @@ basis:
   "asset_owner" – użytkownik jest właścicielem aktywa
 state:
   "active" / "archived"
+hidden_from:
+  role, dla których obiekt jest poza zakresem odczytu: API odpowiada 404, żeby nie zdradzać jego istnienia
 """
 from dataclasses import dataclass
 
 from app.identity.roles import Role
 from app.permissions import Action
 
-A, RM, AO, B = Role.ADMIN, Role.RISK_MANAGER, Role.ASSET_OWNER, Role.BOARD
+A, RM, EMP, B, AUD = Role.ADMIN, Role.RISK_MANAGER, Role.EMPLOYEE, Role.BOARD, Role.AUDITOR
 ALL = frozenset(Role)
+BUSINESS = (RM, EMP, B, AUD)
+ARCHIVE_READERS = (RM, B, AUD)
 # Rola „zwykłego” właściciela aktywa w świecie testowym (inne konto niż pytające).
-OWNER_ROLE = AO
+OWNER_ROLE = EMP
 
 
 @dataclass(frozen=True)
@@ -26,50 +30,54 @@ class Rule:
     allowed: frozenset[Role]
     basis: str = "none"
     state: str = "active"
-    # Kod HTTP przy odmowie: 403, albo 404, gdy obiekt jest poza zakresem odczytu (nie zdradzamy istnienia).
-    deny_status: int = 403
+    hidden_from: frozenset[Role] = frozenset()
 
 
-def r(action: Action, *allowed: Role, basis: str = "none", state: str = "active", deny_status: int = 403) -> Rule:
-    return Rule(action, frozenset(allowed), basis, state, deny_status)
+def r(action: Action, *allowed: Role, basis: str = "none", state: str = "active",
+      hidden_from: tuple[Role, ...] = ()) -> Rule:
+    return Rule(action, frozenset(allowed), basis, state, frozenset(hidden_from))
 
 
 RULES: list[Rule] = [
-    # ── Konta ──
-    r(Action.USER_LIST, A),
-    r(Action.USER_READ, A),
+    # ── Konta: admin zarządza, audytor czyta; katalog osób dla wszystkich ──
+    r(Action.USER_LIST, A, AUD),
+    r(Action.USER_READ, A, AUD),
     r(Action.USER_CREATE, A),
     r(Action.USER_UPDATE, A),
+    r(Action.USER_DIRECTORY, *ALL),
 
-    # ── Aktywa ──
-    r(Action.ASSET_LIST, *ALL),
-    r(Action.ASSET_LIST_ARCHIVED, *ALL),
-    r(Action.ASSET_READ, *ALL),
-    r(Action.ASSET_READ, *ALL, state="archived"),
-    r(Action.ASSET_READ, *ALL, basis="asset_owner"),
-    r(Action.ASSET_CREATE, A, RM),                          # na kogoś innego
-    r(Action.ASSET_CREATE, A, RM, AO, basis="asset_owner"),  # na siebie
-    r(Action.ASSET_UPDATE, A, RM),
-    r(Action.ASSET_UPDATE, A, RM, AO, basis="asset_owner"),
-    r(Action.ASSET_CHANGE_OWNER, A, RM),
-    r(Action.ASSET_CHANGE_OWNER, A, RM, basis="asset_owner"),
-    r(Action.ASSET_ARCHIVE, A, RM),
-    r(Action.ASSET_ARCHIVE, A, RM, basis="asset_owner"),
-    r(Action.ASSET_RESTORE, A, RM, state="archived"),
-    r(Action.ASSET_RESTORE, A, RM, basis="asset_owner", state="archived"),
+    # ── Aktywa: admin bez danych biznesowych; archiwum bez pracownika ──
+    r(Action.ASSET_LIST, *BUSINESS),
+    r(Action.ASSET_LIST_ARCHIVED, *ARCHIVE_READERS),
+    r(Action.ASSET_READ, *BUSINESS),
+    r(Action.ASSET_READ, *BUSINESS, basis="asset_owner"),
+    r(Action.ASSET_READ, *ARCHIVE_READERS, state="archived", hidden_from=(EMP,)),
+    r(Action.ASSET_READ, *ARCHIVE_READERS, basis="asset_owner", state="archived", hidden_from=(EMP,)),
+    r(Action.ASSET_CREATE, RM),                              # na kogoś innego
+    r(Action.ASSET_CREATE, RM, EMP, basis="asset_owner"),    # na siebie
+    r(Action.ASSET_UPDATE, RM),
+    r(Action.ASSET_UPDATE, RM, EMP, basis="asset_owner"),
+    r(Action.ASSET_CHANGE_OWNER, RM),
+    r(Action.ASSET_CHANGE_OWNER, RM, basis="asset_owner"),   # właściciel nie przekazuje aktywa sam
+    r(Action.ASSET_ARCHIVE, RM),
+    r(Action.ASSET_ARCHIVE, RM, basis="asset_owner"),        # właściciel nie archiwizuje
+    # Pracownik nie przywraca niczego: 403 na poziomie roli, niezależnie od id (nie zdradza istnienia).
+    r(Action.ASSET_RESTORE, RM, state="archived"),
+    r(Action.ASSET_RESTORE, RM, basis="asset_owner", state="archived"),
 
-    # ── Zagrożenia ──
-    r(Action.THREAT_LIST, *ALL),
-    r(Action.THREAT_LIST_ARCHIVED, *ALL),
-    r(Action.THREAT_READ, *ALL),
-    r(Action.THREAT_READ, *ALL, state="archived"),
-    r(Action.THREAT_CREATE, A, RM),
-    r(Action.THREAT_UPDATE, A, RM),
-    r(Action.THREAT_ARCHIVE, A, RM),
-    r(Action.THREAT_RESTORE, A, RM, state="archived"),
+    # ── Zagrożenia: katalog prowadzi Risk Manager ──
+    r(Action.THREAT_LIST, *BUSINESS),
+    r(Action.THREAT_LIST_ARCHIVED, *ARCHIVE_READERS),
+    r(Action.THREAT_READ, *BUSINESS),
+    r(Action.THREAT_READ, *ARCHIVE_READERS, state="archived", hidden_from=(EMP,)),
+    r(Action.THREAT_CREATE, RM),
+    r(Action.THREAT_UPDATE, RM),
+    r(Action.THREAT_ARCHIVE, RM),
+    r(Action.THREAT_RESTORE, RM, state="archived"),
 
-    # ── Audit log ──
-    r(Action.AUDIT_READ, A, RM),
+    # ── Audit log: pełny tylko audytor; pracownik własne działania ──
+    r(Action.AUDIT_READ, AUD),
+    r(Action.AUDIT_READ_OWN, EMP, AUD),
 ]
 
 
@@ -89,7 +97,11 @@ class Scenario:
 
 
 SCENARIOS: list[Scenario] = [
-    Scenario(role, rule.action, rule.basis, rule.state, role in rule.allowed, rule.deny_status)
+    Scenario(
+        role, rule.action, rule.basis, rule.state,
+        allowed=role in rule.allowed,
+        deny_status=404 if role in rule.hidden_from else 403,
+    )
     for rule in RULES
     for role in Role
 ]

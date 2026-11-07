@@ -1,0 +1,141 @@
+import { Fragment, useState } from "react";
+
+import { useAuditLog, useManagedUsers } from "../api/hooks";
+import type { AuditAction, AuditLogEntry } from "../api/types";
+import { Badge, Card, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
+import { formatDateTime, ROLE_LABEL } from "../lib/labels";
+
+const ACTION_LABEL: Record<AuditAction, string> = {
+  create: "Utworzenie",
+  update: "Zmiana",
+  archive: "Archiwizacja",
+  restore: "Przywrócenie",
+};
+
+const ENTITY_LABEL: Record<string, string> = {
+  assets: "Aktywa",
+  threats: "Zagrożenia",
+  users: "Konta",
+};
+
+const formatValue = (v: unknown) => (v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
+function ChangesPreview({ entry }: { entry: AuditLogEntry }) {
+  const fields = Object.entries(entry.changes);
+  if (fields.length === 0) return <p className="text-xs text-slate-500">Brak zmienionych pól.</p>;
+  return (
+    <table className="w-full text-xs">
+      <thead className="text-left text-slate-500">
+        <tr><th className="py-1 pr-4 font-medium">Pole</th><th className="py-1 pr-4 font-medium">Przed</th><th className="py-1 font-medium">Po</th></tr>
+      </thead>
+      <tbody>
+        {fields.map(([field, { old, new: next }]) => (
+          <tr key={field} className="align-top">
+            <td className="py-1 pr-4 font-mono text-slate-600">{field}</td>
+            <td className="py-1 pr-4 text-red-700">{formatValue(old)}</td>
+            <td className="py-1 text-emerald-700">{formatValue(next)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Panel audytora (3. linia obrony): pełny audit log i przegląd kont. Wyłącznie odczyt. */
+export default function AuditorDashboard() {
+  const [entityType, setEntityType] = useState("");
+  const [actorId, setActorId] = useState("");
+  const [expanded, setExpanded] = useState<number | null>(null);
+
+  const params = new URLSearchParams({ limit: "200" });
+  if (entityType) params.set("entity_type", entityType);
+  if (actorId) params.set("actor_id", actorId);
+  const log = useAuditLog(params.toString());
+  const users = useManagedUsers();
+
+  const active = users.data.filter((u) => u.is_active);
+  const admins = active.filter((u) => u.role === "admin");
+  const accountChanges = log.data.filter((e) => e.entity_type === "users").length;
+
+  return (
+    <>
+      <PageHeader title="Panel audytora" subtitle="Audit log, przegląd kont i ról. Tylko odczyt – audytor niczego nie zmienia." />
+
+      <StatGrid>
+        <StatCard label="Wpisy w widoku" value={log.loading && log.data.length === 0 ? "…" : log.data.length} hint="Najnowsze 200 wg filtrów" />
+        <StatCard label="Zmiany kont i ról" value={accountChanges} hint="W bieżącym widoku" />
+        <StatCard label="Aktywne konta" value={active.length} />
+        <StatCard
+          label="Konta administratorów"
+          value={admins.length}
+          tone={admins.length > 2 ? "warning" : "good"}
+          hint={admins.length > 2 ? "Więcej niż 2 – sprawdź zasadność" : "W normie (≤ 2)"}
+        />
+      </StatGrid>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card title="Audit log" className="lg:col-span-3">
+          <div className="mb-4 flex flex-wrap gap-3">
+            <label className="text-sm">
+              <span className="mr-2 text-slate-600">Obiekt</span>
+              <select className={`${inputClass} w-auto`} value={entityType} onChange={(e) => setEntityType(e.target.value)}>
+                <option value="">Wszystkie</option>
+                {Object.entries(ENTITY_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="mr-2 text-slate-600">Kto</span>
+              <select className={`${inputClass} w-auto`} value={actorId} onChange={(e) => setActorId(e.target.value)}>
+                <option value="">Wszyscy</option>
+                {users.data.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+              </select>
+            </label>
+          </div>
+          {log.error ? (
+            <p className="text-sm text-red-700">Nie udało się pobrać audit logu: {log.error}</p>
+          ) : (
+            <Table head={["Kiedy", "Kto", "Akcja", "Obiekt", "Zmienione pola"]} empty={!log.loading && log.data.length === 0}>
+              {log.data.map((e) => (
+                <Fragment key={e.id}>
+                  <tr className="cursor-pointer hover:bg-slate-50" onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
+                    <td className={`${td} whitespace-nowrap text-slate-500`}>{formatDateTime(e.occurred_at)}</td>
+                    <td className={td}>{e.actor_email}</td>
+                    <td className={td}><Badge>{ACTION_LABEL[e.action] ?? e.action}</Badge></td>
+                    <td className={`${td} font-mono text-xs text-slate-500`}>{e.entity_type}#{e.entity_id}</td>
+                    <td className={`${td} text-xs text-slate-600`}>
+                      {Object.keys(e.changes).join(", ") || "—"} <span className="text-slate-400">{expanded === e.id ? "▲" : "▼"}</span>
+                    </td>
+                  </tr>
+                  {expanded === e.id && (
+                    <tr><td colSpan={5} className="bg-slate-50 px-5 py-3"><ChangesPreview entry={e} /></td></tr>
+                  )}
+                </Fragment>
+              ))}
+            </Table>
+          )}
+        </Card>
+
+        <Card title="Konta i role" className="lg:col-span-2">
+          <Table head={["Imię i nazwisko", "E-mail", "Rola", "Status"]} empty={users.data.length === 0}>
+            {users.data.map((u) => (
+              <tr key={u.id} className={u.is_active ? "" : "text-slate-400"}>
+                <td className={td}>{u.full_name}</td>
+                <td className={`${td} text-slate-500`}>{u.email}</td>
+                <td className={td}>{ROLE_LABEL[u.role]}</td>
+                <td className={td}>{u.is_active ? <Badge>Aktywne</Badge> : <Badge className="bg-slate-50 text-slate-400 ring-slate-300/40">Nieaktywne</Badge>}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+
+        <Card title="Kolejka wyjątków">
+          <p className="text-sm text-slate-600">
+            Tu trafią operacje wykonane jako wyjątek od rozdziału obowiązków: weryfikacja zadania bez niezależnego
+            przeglądu (<code>no_independent_review</code>) i wyjątki governance jednoosobowego zarządu.
+          </p>
+          <p className="mt-2 text-xs text-slate-400">Pojawi się wraz z planami mitygacji i akceptacją ryzyka.</p>
+        </Card>
+      </div>
+    </>
+  );
+}

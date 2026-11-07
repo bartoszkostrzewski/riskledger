@@ -5,8 +5,8 @@ import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, formatDate, PLAN_STATUS_LABEL, 
 import { byId } from "../lib/lookup";
 import { isOverdue } from "../lib/risk";
 
-/** Widok właściciela aktywa: tylko jego aktywa, ryzyka na nich i przypisane mu zadania. */
-export default function AssetOwnerDashboard() {
+/** Panel pracownika: aktywa, których jest właścicielem, ryzyka na nich i przypisane mu zadania (sekcja „Moje”). */
+export default function EmployeeDashboard() {
   const user = useCurrentUser();
   const { data: assets, source: assetsSource } = useAssets();
   const { data: risks } = useRisks();
@@ -26,7 +26,7 @@ export default function AssetOwnerDashboard() {
 
   return (
     <>
-      <PageHeader title="Panel właściciela aktywa" subtitle="Twoje aktywa, ich ryzyka i Twoje zadania" />
+      <PageHeader title="Panel pracownika" subtitle="Aktywa, których jesteś właścicielem, ich ryzyka i Twoje zadania" />
       <MockNotice>
         Dane przykładowe (aktywa przykładowego właściciela). Twoje prawdziwe aktywa pojawią się tu po podłączeniu panelu do API.
       </MockNotice>

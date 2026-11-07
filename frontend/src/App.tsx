@@ -8,8 +8,9 @@ import { Layout } from "./components/Layout";
 import { Card } from "./components/ui";
 import { ROLE_LABEL } from "./lib/labels";
 import AdminDashboard from "./pages/AdminDashboard";
-import AssetOwnerDashboard from "./pages/AssetOwnerDashboard";
+import AuditorDashboard from "./pages/AuditorDashboard";
 import BoardDashboard from "./pages/BoardDashboard";
+import EmployeeDashboard from "./pages/EmployeeDashboard";
 import LoginPage from "./pages/LoginPage";
 import RiskManagerDashboard from "./pages/RiskManagerDashboard";
 
@@ -46,7 +47,8 @@ export default function App() {
         <Route index element={<HomeRedirect />} />
         <Route path="admin" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
         <Route path="board" element={<RequireRole role="board"><BoardDashboard /></RequireRole>} />
-        <Route path="owner" element={<RequireRole role="asset_owner"><AssetOwnerDashboard /></RequireRole>} />
+        <Route path="employee" element={<RequireRole role="employee"><EmployeeDashboard /></RequireRole>} />
+        <Route path="auditor" element={<RequireRole role="auditor"><AuditorDashboard /></RequireRole>} />
         <Route path="risk-manager" element={<RequireRole role="risk_manager"><RiskManagerDashboard /></RequireRole>} />
         <Route path="*" element={<HomeRedirect />} />
       </Route>

@@ -3,8 +3,8 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useAssets, usePlans, useRisks, useThreats, useUserDirectory } from "../api/hooks";
 import type { PlanStatus } from "../api/types";
 import { RiskHeatmap } from "../components/RiskHeatmap";
-import { Badge, Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
-import { formatDate, PLAN_STATUS_LABEL } from "../lib/labels";
+import { Badge, Card, LevelBadge, MockNotice, MockTag, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
+import { ASSET_TYPE_LABEL, formatDate, PLAN_STATUS_LABEL } from "../lib/labels";
 import { byId } from "../lib/lookup";
 import { isAboveAppetite, isOverdue, RISK_APPETITE } from "../lib/risk";
 
@@ -14,7 +14,8 @@ const PLAN_STATUSES: PlanStatus[] = ["planned", "in_progress", "done"];
 export default function RiskManagerDashboard() {
   const { data: allRisks } = useRisks();
   const { data: plans } = usePlans();
-  const assets = byId(useAssets().data);
+  const { data: assetList } = useAssets();
+  const assets = byId(assetList);
   const threats = byId(useThreats().data);
   const users = byId(useUserDirectory().data);
 
@@ -25,6 +26,8 @@ export default function RiskManagerDashboard() {
   const missingPlan = risks.filter((r) => isAboveAppetite(r.score) && !planned.has(r.id) && r.treatment !== "accept");
   const overdue = plans.filter((p) => isOverdue(p.due_date, p.status));
   const accepted = risks.filter((r) => r.status === "accepted");
+  // Przypisywanie właścicieli to zadanie RM, więc ten licznik przeniesiono z panelu admina.
+  const orphanAssets = assetList.filter((a) => a.owner_id == null);
 
   // „Po terminie” liczymy z dat, nie ze statusu w bazie, żeby wykres był spójny z tabelą niżej.
   const planChart = [
@@ -110,6 +113,18 @@ export default function RiskManagerDashboard() {
               </tr>
             ))}
           </Table>
+        </Card>
+
+        <Card title="Aktywa bez właściciela" action={<MockTag />}>
+          <ul className="space-y-2 text-sm">
+            {orphanAssets.map((a) => (
+              <li key={a.id} className="flex justify-between gap-2">
+                <span>{a.name}</span>
+                <span className="text-slate-500">{ASSET_TYPE_LABEL[a.asset_type]}</span>
+              </li>
+            ))}
+            {orphanAssets.length === 0 && <li className="text-slate-400">Wszystkie aktywa mają właściciela</li>}
+          </ul>
         </Card>
       </div>
     </>

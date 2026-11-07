@@ -1,23 +1,20 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { useAssets, useAuditLog, useHealth, useManagedUsers, useThreats, useUserDirectory } from "../api/hooks";
+import { useHealth, useManagedUsers } from "../api/hooks";
 import type { Role } from "../api/types";
 import { useCurrentUser } from "../auth/session";
 import { CreateUserForm } from "../components/admin/CreateUserForm";
 import { UserTable } from "../components/admin/UserTable";
-import { Badge, Card, MockNotice, MockTag, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
-import { ASSET_TYPE_LABEL, formatDateTime, ROLE_LABEL } from "../lib/labels";
-import { byId } from "../lib/lookup";
+import { Badge, Card, PageHeader, StatCard, StatGrid } from "../components/ui";
+import { ROLE_LABEL } from "../lib/labels";
 
-const ACTION_LABEL = { create: "Utworzenie", update: "Zmiana", delete: "Usunięcie", login: "Logowanie" } as const;
-
+/**
+ * Panel administratora: konta, role i stan systemu. Bez danych biznesowych (aktywa, ryzyka) i bez audit logu –
+ * te widzi odpowiednio Risk Manager i Audytor (rozdział obowiązków).
+ */
 export default function AdminDashboard() {
   const me = useCurrentUser();
   const users = useManagedUsers();
-  const { data: assets } = useAssets();
-  const { data: threats } = useThreats();
-  const { data: audit } = useAuditLog();
-  const directory = byId(useUserDirectory().data);
   const health = useHealth();
 
   const active = users.data.filter((u) => u.is_active);
@@ -25,21 +22,23 @@ export default function AdminDashboard() {
     role: ROLE_LABEL[r],
     count: active.filter((u) => u.role === r).length,
   }));
-  const orphanAssets = assets.filter((a) => a.owner_id == null);
+  const admins = active.filter((u) => u.role === "admin");
   const userCount = (n: number) => (users.loading && users.data.length === 0 ? "…" : n);
 
   return (
     <>
-      <PageHeader title="Panel administratora" subtitle="Konta, role, stan systemu i dziennik zdarzeń" />
-      <MockNotice>
-        Konta użytkowników i stan systemu pochodzą z API. Karty oznaczone „przykładowe” czekają na endpointy.
-      </MockNotice>
+      <PageHeader title="Panel administratora" subtitle="Konta, role i stan systemu" />
 
       <StatGrid>
         <StatCard label="Aktywne konta" value={userCount(active.length)} />
         <StatCard label="Konta nieaktywne" value={userCount(users.data.length - active.length)} />
-        <StatCard label="Aktywa bez właściciela" value={orphanAssets.length} tone={orphanAssets.length ? "warning" : "good"} hint="Przykładowe dane" />
-        <StatCard label="Zagrożenia w katalogu" value={threats.length} hint="Przykładowe dane" />
+        <StatCard
+          label="Konta administratorów"
+          value={userCount(admins.length)}
+          tone={admins.length > 2 ? "warning" : "good"}
+          hint={admins.length > 2 ? "Więcej niż 2 – ogranicz liczbę adminów" : "Zalecane: najwyżej 2"}
+        />
+        <StatCard label="Role uprzywilejowane" value={userCount(active.filter((u) => u.role !== "employee" && u.role !== "admin").length)} hint="RM, zarząd, audytor" />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -86,32 +85,6 @@ export default function AdminDashboard() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </Card>
-
-        <Card title="Aktywa bez właściciela" action={<MockTag />}>
-          <ul className="space-y-2 text-sm">
-            {orphanAssets.map((a) => (
-              <li key={a.id} className="flex justify-between gap-2">
-                <span>{a.name}</span>
-                <span className="text-slate-500">{ASSET_TYPE_LABEL[a.asset_type]}</span>
-              </li>
-            ))}
-            {orphanAssets.length === 0 && <li className="text-slate-400">Wszystkie aktywa mają właściciela</li>}
-          </ul>
-        </Card>
-
-        <Card title="Ostatnie zdarzenia (audit log)" action={<MockTag />} className="lg:col-span-3">
-          <Table head={["Kiedy", "Kto", "Akcja", "Obiekt", "Opis"]}>
-            {audit.map((e) => (
-              <tr key={e.id}>
-                <td className={`${td} whitespace-nowrap text-slate-500`}>{formatDateTime(e.at)}</td>
-                <td className={td}>{directory.get(e.user_id)?.full_name ?? `#${e.user_id}`}</td>
-                <td className={td}><Badge>{ACTION_LABEL[e.action]}</Badge></td>
-                <td className={`${td} font-mono text-xs text-slate-500`}>{e.entity}{e.entity_id != null && `#${e.entity_id}`}</td>
-                <td className={td}>{e.summary}</td>
-              </tr>
-            ))}
-          </Table>
         </Card>
       </div>
     </>

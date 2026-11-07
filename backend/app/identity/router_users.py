@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.identity import service
 from app.identity.dependencies import permit
 from app.identity.models import User
-from app.identity.schemas import UserCreate, UserRead, UserUpdate
+from app.identity.schemas import UserCreate, UserDirectoryEntry, UserRead, UserUpdate
 from app.permissions import Action
 
 # Brak DELETE: konta dezaktywujemy (is_active = false), bo do użytkowników odwołują się
@@ -20,6 +20,12 @@ Db = Annotated[Session, Depends(get_db)]
 @router.get("", response_model=list[UserRead])
 def list_users(user: Annotated[User, Depends(permit(Action.USER_LIST))], db: Db):
     return service.list_users(db, user)
+
+
+@router.get("/directory", response_model=list[UserDirectoryEntry])
+def user_directory(user: Annotated[User, Depends(permit(Action.USER_DIRECTORY))], db: Db):
+    """Imię, nazwisko i rola wszystkich kont – do wyboru właściciela aktywa lub wykonawcy zadania."""
+    return service.list_directory(db, user)
 
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)

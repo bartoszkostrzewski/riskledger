@@ -1,7 +1,7 @@
 // Ręczne typy odpowiadające schematom API (wartości enumów jak w API, nie nazwy z bazy).
 // Docelowo zastąpimy je typami generowanymi z OpenAPI (openapi-typescript).
 
-export type Role = "admin" | "risk_manager" | "asset_owner" | "board";
+export type Role = "admin" | "risk_manager" | "employee" | "board" | "auditor";
 export type AssetType = "information" | "software" | "hardware" | "service" | "people" | "facility";
 export type Classification = "public" | "internal" | "confidential" | "secret";
 export type ThreatSource = "human_deliberate" | "human_accidental" | "technical" | "environmental";
@@ -41,6 +41,7 @@ export interface Asset {
   owner_id: number | null;
   criticality: number;
   created_at: string;
+  archived_at?: string | null;
 }
 
 export interface Threat {
@@ -78,12 +79,24 @@ export interface MitigationPlan {
   completed_at: string | null;
 }
 
-export interface AuditEntry {
+export type AuditAction = "create" | "update" | "archive" | "restore";
+
+/** Wpis audit logu z API: `changes` to diff pól { pole: { old, new } }. */
+export interface AuditLogEntry {
   id: number;
-  at: string;
-  user_id: number;
-  action: "create" | "update" | "delete" | "login";
-  entity: string;
-  entity_id: number | null;
-  summary: string;
+  occurred_at: string;
+  actor_id: number | null;
+  actor_email: string;
+  action: AuditAction;
+  entity_type: string;
+  entity_id: number;
+  changes: Record<string, { old: unknown; new: unknown }>;
+}
+
+/** Katalog osób (bez e-maili) – dostępny dla każdego zalogowanego. */
+export interface DirectoryEntry {
+  id: number;
+  full_name: string;
+  role: Role;
+  is_active: boolean;
 }

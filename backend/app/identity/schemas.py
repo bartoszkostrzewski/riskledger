@@ -29,6 +29,16 @@ class UserRead(BaseModel):
     created_at: datetime
 
 
+class UserDirectoryEntry(BaseModel):
+    """Katalog osób dla wszystkich zalogowanych: bez e-maili i dat (minimalizacja danych)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    role: Role
+    is_active: bool
+
+
 class UserCreate(BaseModel):
     email: NormalizedEmail
     full_name: str = Field(min_length=2, max_length=120)

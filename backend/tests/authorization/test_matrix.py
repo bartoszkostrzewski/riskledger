@@ -38,7 +38,9 @@ def test_engine(sc: Scenario):
     assert decision.allowed is sc.allowed, decision.reason
     if not sc.allowed:
         assert decision.reason, "odmowa musi wyjaśniać, kto może wykonać operację"
-        assert decision.hide is (sc.deny_status == 404)
+        if sc.action.name.endswith("_READ"):
+            # Przy innych akcjach 404 wynika z wcześniejszego sprawdzenia odczytu w serwisie.
+            assert decision.hide is (sc.deny_status == 404)
 
 
 def test_every_action_has_rules_in_matrix():
@@ -70,6 +72,7 @@ ENDPOINTS: dict[Action, Any] = {
         "role": OWNER_ROLE.value, "password": "dlugie-haslo-123",
     }),
     Action.USER_UPDATE: lambda w: Call("PATCH", "/api/v1/users/{user_id}", {"full_name": "Zmienione Nazwisko"}),
+    Action.USER_DIRECTORY: lambda w: Call("GET", "/api/v1/users/directory"),
 
     Action.ASSET_LIST: lambda w: Call("GET", "/api/v1/assets"),
     Action.ASSET_LIST_ARCHIVED: lambda w: Call("GET", "/api/v1/assets", params={"include_archived": "true"}),
@@ -91,7 +94,9 @@ ENDPOINTS: dict[Action, Any] = {
     Action.THREAT_ARCHIVE: lambda w: Call("POST", "/api/v1/threats/{threat_id}/archive"),
     Action.THREAT_RESTORE: lambda w: Call("POST", "/api/v1/threats/{threat_id}/restore"),
 
-    Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log"),
+    # Pełny dziennik = także cudze działania; własne działania = bez filtra (API zawęża sam).
+    Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
+    Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
 }
 
 # Endpointy dostępne dla każdego zalogowanego albo bez logowania – poza macierzą akcji.

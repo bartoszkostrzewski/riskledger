@@ -1,4 +1,4 @@
-"""Reguły dostępu: rola → podstawa (odpowiedzialność za obiekt) → warunki.
+"""Reguły dostępu wg przyjętego modelu ról: rola → podstawa (odpowiedzialność za obiekt) → warunki.
 
 Każda reguła dostaje fakty o obiekcie albo None. None oznacza pytanie „czy w ogóle możesz to zrobić”
 (np. czy pokazać przycisk „Dodaj”); reguły z podstawą w odpowiedzialności odpowiadają wtedy optymistycznie.
@@ -6,86 +6,110 @@ Każda reguła dostaje fakty o obiekcie albo None. None oznacza pytanie „czy w
 from collections.abc import Callable
 from typing import Any
 
-from app.identity.roles import ROLE_LABEL, Role
+from app.identity.roles import BUSINESS_ROLES, ROLE_LABEL, Role
 from app.permissions.actions import Action
 from app.permissions.decision import Decision, allow, deny
-from app.permissions.facts import AssetFacts, Subject
+from app.permissions.facts import AssetFacts, Subject, ThreatFacts
 
 Rule = Callable[[Subject, Any], Decision]
 
-A, RM, AO, B = Role.ADMIN, Role.RISK_MANAGER, Role.ASSET_OWNER, Role.BOARD
+A, RM, EMP, B, AUD = Role.ADMIN, Role.RISK_MANAGER, Role.EMPLOYEE, Role.BOARD, Role.AUDITOR
+BUSINESS = tuple(r for r in Role if r in BUSINESS_ROLES)
 ALL_ROLES = tuple(Role)
+# Archiwum (aktywa i zagrożenia wycofane z ewidencji) widzą RM, zarząd i audytor; pracownik nie.
+ARCHIVE_READERS = (RM, B, AUD)
 
 
 def who(*roles: Role) -> str:
     return " lub ".join(ROLE_LABEL[r] for r in roles)
 
 
+def _denied(*allowed: Role) -> Decision:
+    return deny(f"Brak uprawnień. Tę operację wykonuje: {who(*allowed)}")
+
+
 def roles(*allowed: Role) -> Rule:
     """Reguła wyłącznie na podstawie roli."""
     def rule(subject: Subject, _facts: Any) -> Decision:
-        if subject.role in allowed:
-            return allow("role")
-        return deny(f"Brak uprawnień. Tę operację wykonuje: {who(*allowed)}")
+        return allow("role") if subject.role in allowed else _denied(*allowed)
     return rule
 
 
+NO_BUSINESS_DATA = "Administrator nie ma dostępu do danych biznesowych (aktywa, zagrożenia, ryzyka)"
+
+
+def business(*allowed: Role) -> Rule:
+    """Jak roles(), ale administratorowi wyjaśnia, że dane biznesowe są poza jego zakresem."""
+    base = roles(*allowed)
+
+    def rule(subject: Subject, facts: Any) -> Decision:
+        return deny(NO_BUSINESS_DATA) if subject.role == A else base(subject, facts)
+    return rule
+
+
+def _read_business_object(subject: Subject, facts: AssetFacts | ThreatFacts | None) -> Decision:
+    """Odczyt aktywa lub zagrożenia: role biznesowe; archiwum tylko RM, zarząd i audytor."""
+    if subject.role not in BUSINESS:
+        return deny(NO_BUSINESS_DATA)
+    if facts is not None and facts.archived and subject.role not in ARCHIVE_READERS:
+        # Pracownik nie widzi archiwum: odpowiadamy jak przy braku obiektu.
+        return deny("Nie znaleziono obiektu", hide=True)
+    if isinstance(facts, AssetFacts) and facts.owner_id == subject.id:
+        return allow("asset_owner")
+    return allow("role")
+
+
 # ───────────────────────────── Aktywa ─────────────────────────────
-ASSET_CURATORS = (A, RM)
-
-
 def asset_create(subject: Subject, facts: AssetFacts | None) -> Decision:
-    if subject.role in ASSET_CURATORS:
+    if subject.role == RM:
         return allow("role")
-    if subject.role == AO:
-        # Właściciel aktywa rejestruje aktywa tylko na siebie; przypisanie komuś innemu to zadanie admina/RM.
+    if subject.role == EMP:
+        # Pracownik rejestruje aktywo na siebie i staje się jego właścicielem.
         if facts is None or facts.owner_id == subject.id:
             return allow("asset_owner")
-        return deny("Możesz rejestrować aktywa tylko na siebie")
-    return deny(f"Brak uprawnień. Tę operację wykonuje: {who(A, RM, AO)}")
+        return deny("Możesz rejestrować aktywa tylko na siebie. Przypisanie innej osobie wykonuje Risk Manager")
+    return _denied(RM, EMP)
 
 
 def asset_update(subject: Subject, facts: AssetFacts | None) -> Decision:
-    if subject.role in ASSET_CURATORS:
+    if subject.role == RM:
         return allow("role")
-    if subject.role == AO:
+    if subject.role == EMP:
         if facts is None or facts.owner_id == subject.id:
             return allow("asset_owner")
-        return deny("Możesz edytować tylko własne aktywa")
-    return deny(f"Brak uprawnień. Tę operację wykonuje: {who(A, RM, AO)}")
-
-
-def asset_change_owner(subject: Subject, _facts: AssetFacts | None) -> Decision:
-    if subject.role in ASSET_CURATORS:
-        return allow("role")
-    return deny("Zmianę właściciela aktywa wykonuje admin lub Risk Manager")
+        return deny("Możesz edytować tylko aktywa, których jesteś właścicielem. Pozostałe edytuje Risk Manager")
+    return deny("Brak uprawnień. Aktywo edytuje Risk Manager albo jego właściciel (Pracownik)")
 
 
 POLICIES: dict[Action, Rule] = {
-    # Konta: tylko administrator.
-    Action.USER_LIST: roles(A),
-    Action.USER_READ: roles(A),
+    # ── Konta: zarządza administrator; audytor czyta listę kont (kontrola dostępu, A.5.18). ──
+    Action.USER_LIST: roles(A, AUD),
+    Action.USER_READ: roles(A, AUD),
     Action.USER_CREATE: roles(A),
     Action.USER_UPDATE: roles(A),
+    Action.USER_DIRECTORY: roles(*ALL_ROLES),
 
-    # Aktywa: odczyt dla wszystkich; wycofanie z ewidencji zmienia obraz ryzyka całej organizacji, więc admin albo RM.
-    Action.ASSET_LIST: roles(*ALL_ROLES),
-    Action.ASSET_LIST_ARCHIVED: roles(*ALL_ROLES),
-    Action.ASSET_READ: roles(*ALL_ROLES),
+    # ── Aktywa ──
+    Action.ASSET_LIST: business(*BUSINESS),
+    Action.ASSET_LIST_ARCHIVED: business(*ARCHIVE_READERS),
+    Action.ASSET_READ: _read_business_object,
     Action.ASSET_CREATE: asset_create,
     Action.ASSET_UPDATE: asset_update,
-    Action.ASSET_CHANGE_OWNER: asset_change_owner,
-    Action.ASSET_ARCHIVE: roles(*ASSET_CURATORS),
-    Action.ASSET_RESTORE: roles(*ASSET_CURATORS),
+    Action.ASSET_CHANGE_OWNER: roles(RM),
+    # Wycofanie aktywa z ewidencji zmienia obraz ryzyka całej organizacji, więc decyduje Risk Manager.
+    Action.ASSET_ARCHIVE: roles(RM),
+    Action.ASSET_RESTORE: roles(RM),
 
-    # Zagrożenia: katalog wspólny dla całej organizacji, zmienia go admin albo RM.
-    Action.THREAT_LIST: roles(*ALL_ROLES),
-    Action.THREAT_LIST_ARCHIVED: roles(*ALL_ROLES),
-    Action.THREAT_READ: roles(*ALL_ROLES),
-    Action.THREAT_CREATE: roles(A, RM),
-    Action.THREAT_UPDATE: roles(A, RM),
-    Action.THREAT_ARCHIVE: roles(A, RM),
-    Action.THREAT_RESTORE: roles(A, RM),
+    # ── Zagrożenia: katalog wspólny dla organizacji, prowadzi go Risk Manager. ──
+    Action.THREAT_LIST: business(*BUSINESS),
+    Action.THREAT_LIST_ARCHIVED: business(*ARCHIVE_READERS),
+    Action.THREAT_READ: _read_business_object,
+    Action.THREAT_CREATE: roles(RM),
+    Action.THREAT_UPDATE: roles(RM),
+    Action.THREAT_ARCHIVE: roles(RM),
+    Action.THREAT_RESTORE: roles(RM),
 
-    Action.AUDIT_READ: roles(A, RM),
+    # ── Audit log: niezależność audytu (ISO 27001 9.2) – pełny dziennik czyta wyłącznie audytor. ──
+    Action.AUDIT_READ: roles(AUD),
+    Action.AUDIT_READ_OWN: roles(EMP, AUD),
 }

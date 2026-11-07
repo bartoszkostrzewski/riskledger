@@ -9,6 +9,7 @@ class Action(str, enum.Enum):
     USER_READ = "user_read"
     USER_CREATE = "user_create"
     USER_UPDATE = "user_update"
+    USER_DIRECTORY = "user_directory"   # imię, nazwisko i rola – do wyboru właściciela lub wykonawcy
 
     # Aktywa
     ASSET_LIST = "asset_list"
@@ -30,4 +31,5 @@ class Action(str, enum.Enum):
     THREAT_RESTORE = "threat_restore"
 
     # Audit log
-    AUDIT_READ = "audit_read"
+    AUDIT_READ = "audit_read"           # cały dziennik (audytor)
+    AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania

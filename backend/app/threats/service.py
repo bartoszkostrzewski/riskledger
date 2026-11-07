@@ -71,6 +71,7 @@ def create_threat(db: Session, user: User, payload: ThreatCreate) -> Threat:
 
 def update_threat(db: Session, user: User, threat_id: int, payload: ThreatUpdate) -> Threat:
     threat = _get(db, threat_id)
+    ensure(subject_of(user), Action.THREAT_READ, facts_of(threat), not_found=NOT_FOUND)
     ensure(subject_of(user), Action.THREAT_UPDATE, facts_of(threat))
     if threat.archived_at is not None:
         raise Conflict("Zagrożenie jest zarchiwizowane. Przywróć je, aby edytować")
@@ -88,6 +89,7 @@ def update_threat(db: Session, user: User, threat_id: int, payload: ThreatUpdate
 
 def set_archived(db: Session, user: User, threat_id: int, *, archived: bool) -> Threat:
     threat = _get(db, threat_id)
+    ensure(subject_of(user), Action.THREAT_READ, facts_of(threat), not_found=NOT_FOUND)
     ensure(subject_of(user), Action.THREAT_ARCHIVE if archived else Action.THREAT_RESTORE, facts_of(threat))
     if archived and threat.archived_at is not None:
         raise Conflict("Zagrożenie jest już zarchiwizowane")
