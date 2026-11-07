@@ -11,7 +11,8 @@ from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.permissions import Action, ThreatFacts
 from app.threats.models import Threat, ThreatSource
-from app.threats.schemas import ThreatCreate, ThreatUpdate
+from app import permissions
+from app.threats.schemas import ThreatCreate, ThreatRead, ThreatUpdate
 
 NOT_FOUND = "Nie znaleziono zagrożenia"
 
@@ -103,3 +104,18 @@ def set_archived(db: Session, user: User, threat_id: int, *, archived: bool) -> 
     db.commit()
     db.refresh(threat)
     return threat
+
+
+def present(threat: Threat, user: User) -> ThreatRead:
+    """Odpowiedź API z polem `can` (uprawnienie silnika ∧ stan obiektu), jak w aktywach."""
+    subject, facts = subject_of(user), facts_of(threat)
+
+    def ok(action: Action) -> bool:
+        return permissions.authorize(subject, action, facts).allowed
+
+    can = {
+        "edit": ok(Action.THREAT_UPDATE) and not facts.archived,
+        "archive": ok(Action.THREAT_ARCHIVE) and not facts.archived,
+        "restore": ok(Action.THREAT_RESTORE) and facts.archived,
+    }
+    return ThreatRead.model_validate(threat).model_copy(update={"can": can, "my_relation": []})

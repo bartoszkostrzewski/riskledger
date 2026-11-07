@@ -80,3 +80,24 @@ def test_role_comes_from_database_not_from_token(client, db, make_user):
     db.commit()
     r = client.get("/api/v1/users", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
+
+
+def test_me_includes_relation_and_can(client, make_user):
+    user = make_user(Role.EMPLOYEE)
+    body = client.get("/api/v1/auth/me", headers=headers_for(user)).json()
+    assert body["my_relation"] == ["self"]
+    assert body["can"] == {"edit": False, "request_role": False}
+
+
+def test_my_responsibilities(client, db, make_user):
+    from app.assets.models import Asset, AssetType
+
+    owner = make_user(Role.EMPLOYEE)
+    db.add(Asset(name="CRM", asset_type=AssetType.SOFTWARE, confidentiality=1, integrity=1, availability=1,
+                 owner_id=owner.id))
+    db.commit()
+    r = client.get("/api/v1/auth/me/responsibilities", headers=headers_for(owner))
+    assert r.status_code == 200
+    body = r.json()
+    assert [a["name"] for a in body["asset_owner"]] == ["CRM"]
+    assert body["risk_owner"] == [] and body["assignee"] == []

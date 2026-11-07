@@ -10,6 +10,12 @@ export type TreatmentStrategy = "mitigate" | "accept" | "transfer" | "avoid";
 export type PlanStatus = "planned" | "in_progress" | "done" | "overdue";
 export type RiskLevel = "low" | "medium" | "high" | "critical";
 
+/**
+ * Pole `can` z API: co bieżący użytkownik może zrobić z obiektem (np. { edit: true, archive: false }).
+ * To wskazówka dla UI – liczona przez ten sam silnik co autoryzacja, ale zapis i tak sprawdza API.
+ */
+export type Can = Record<string, boolean>;
+
 export interface User {
   id: number;
   email: string;
@@ -17,6 +23,8 @@ export interface User {
   role: Role;
   is_active: boolean;
   created_at?: string;
+  my_relation?: string[];
+  can?: Can;
 }
 
 export interface UserCreate {
@@ -42,6 +50,8 @@ export interface Asset {
   criticality: number;
   created_at: string;
   archived_at?: string | null;
+  my_relation?: string[];
+  can?: Can;
 }
 
 export interface Threat {
@@ -49,6 +59,9 @@ export interface Threat {
   code: string | null;
   name: string;
   source: ThreatSource;
+  archived_at?: string | null;
+  my_relation?: string[];
+  can?: Can;
 }
 
 export interface Risk {

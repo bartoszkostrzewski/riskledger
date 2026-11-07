@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import permissions
 from app.assets.models import Asset
-from app.assets.schemas import AssetCreate, AssetUpdate
+from app.assets.schemas import AssetCreate, AssetRead, AssetUpdate
 from app.audit import recorder as audit
 from app.audit.models import AuditAction
 from app.core.authz import ensure
@@ -124,3 +124,25 @@ def set_archived(db: Session, user: User, asset_id: int, *, archived: bool) -> A
     db.commit()
     db.refresh(asset)
     return asset
+
+
+def present(asset: Asset, user: User) -> AssetRead:
+    """Odpowiedź API z polami `my_relation` i `can` liczonymi przez silnik uprawnień.
+
+    `can` łączy uprawnienie ze stanem obiektu (np. zarchiwizowanego nie da się edytować), żeby UI
+    nie pokazywało aktywnego przycisku, który i tak skończy się błędem 409.
+    """
+    subject, facts = subject_of(user), facts_of(asset)
+
+    def ok(action: Action) -> bool:
+        return permissions.authorize(subject, action, facts).allowed
+
+    archived = facts.archived
+    can = {
+        "edit": ok(Action.ASSET_UPDATE) and not archived,
+        "change_owner": ok(Action.ASSET_UPDATE) and ok(Action.ASSET_CHANGE_OWNER) and not archived,
+        "archive": ok(Action.ASSET_ARCHIVE) and not archived,
+        "restore": ok(Action.ASSET_RESTORE) and archived,
+    }
+    relation = ["asset_owner"] if asset.owner_id == user.id else []
+    return AssetRead.model_validate(asset).model_copy(update={"can": can, "my_relation": relation})

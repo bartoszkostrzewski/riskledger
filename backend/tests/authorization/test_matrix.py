@@ -133,7 +133,10 @@ ENDPOINTS: dict[Action, Any] = {
 }
 
 # Endpointy dostępne dla każdego zalogowanego albo bez logowania – poza macierzą akcji.
-OUTSIDE_MATRIX = {("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me"), ("GET", "/health")}
+OUTSIDE_MATRIX = {
+    ("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me"), ("GET", "/api/v1/auth/me/responsibilities"),
+    ("GET", "/health"),
+}
 
 
 @pytest.fixture
@@ -189,3 +192,36 @@ def test_matrix_covers_every_endpoint():
     covered |= {(m, _template(p)) for m, p in OUTSIDE_MATRIX}
     assert routes - covered == set(), "endpoint bez scenariuszy w macierzy uprawnień"
     assert set(ENDPOINTS) == set(Action)
+
+
+# ───────────────────────────── Spójność pola `can` z autoryzacją ─────────────────────────────
+# Akcja → (klucz w `can`, ścieżka odczytu obiektu). Dla każdego scenariusza `can` musi zgadzać się
+# z wynikiem faktycznego wywołania endpointu zapisu.
+CAN_KEYS = {
+    Action.ASSET_UPDATE: ("edit", "/api/v1/assets/{}"),
+    Action.ASSET_CHANGE_OWNER: ("change_owner", "/api/v1/assets/{}"),
+    Action.ASSET_ARCHIVE: ("archive", "/api/v1/assets/{}"),
+    Action.ASSET_RESTORE: ("restore", "/api/v1/assets/{}"),
+    Action.THREAT_UPDATE: ("edit", "/api/v1/threats/{}"),
+    Action.THREAT_ARCHIVE: ("archive", "/api/v1/threats/{}"),
+    Action.THREAT_RESTORE: ("restore", "/api/v1/threats/{}"),
+    Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
+}
+
+
+@pytest.mark.parametrize("sc", [s for s in SCENARIOS if s.action in CAN_KEYS], ids=lambda s: s.id)
+def test_can_matches_endpoint(sc: Scenario, client, world):
+    w = world(sc)
+    key, read_path = CAN_KEYS[sc.action]
+    object_id = w.user_id if sc.action == Action.USER_UPDATE else (
+        w.threat_id if sc.action.name.startswith("THREAT_") else w.asset_id)
+    read = client.get(read_path.format(object_id), headers=headers_for(w.me))
+    if read.status_code != 200:
+        pytest.skip("obiekt poza zakresem odczytu – brak pola `can` do porównania")
+    can = read.json()["can"][key]
+
+    call = ENDPOINTS[sc.action](w)
+    url = call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, user_id=w.user_id,
+                           colleague_id=w.colleague_id, request_id=w.request_id)
+    r = client.request(call.method, url, json=call.body, params=call.params, headers=headers_for(w.me))
+    assert can is (r.status_code in (200, 201)), f"can.{key}={can}, a endpoint zwrócił {r.status_code}"

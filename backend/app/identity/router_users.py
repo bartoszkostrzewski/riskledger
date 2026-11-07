@@ -19,7 +19,7 @@ Db = Annotated[Session, Depends(get_db)]
 
 @router.get("", response_model=list[UserRead])
 def list_users(user: Annotated[User, Depends(permit(Action.USER_LIST))], db: Db):
-    return service.list_users(db, user)
+    return [service.present(u, user) for u in service.list_users(db, user)]
 
 
 @router.get("/directory", response_model=list[UserDirectoryEntry])
@@ -30,14 +30,14 @@ def user_directory(user: Annotated[User, Depends(permit(Action.USER_DIRECTORY))]
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 def create_user(payload: UserCreate, user: Annotated[User, Depends(permit(Action.USER_CREATE))], db: Db):
-    return service.create_user(db, user, payload)
+    return service.present(service.create_user(db, user, payload), user)
 
 
 @router.get("/{user_id}", response_model=UserRead)
 def get_user(user_id: int, user: Annotated[User, Depends(permit(Action.USER_READ))], db: Db):
-    return service.get_user(db, user, user_id)
+    return service.present(service.get_user(db, user, user_id), user)
 
 
 @router.patch("/{user_id}", response_model=UserRead)
 def update_user(user_id: int, payload: UserUpdate, user: Annotated[User, Depends(permit(Action.USER_UPDATE))], db: Db):
-    return service.update_user(db, user, user_id, payload)
+    return service.present(service.update_user(db, user, user_id, payload), user)

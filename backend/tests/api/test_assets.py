@@ -298,3 +298,16 @@ def test_employee_cannot_edit_foreign_asset_by_swapping_id(client, make_user):
 def test_unknown_id_is_404_for_authorized_role(client, rm):
     assert client.patch("/api/v1/assets/987654", json={"name": "X1"}, headers=rm).status_code == 404
     assert client.post("/api/v1/assets/987654/archive", headers=rm).status_code == 404
+
+
+# ───────────────────────────── Pola my_relation i can ─────────────────────────────
+def test_owner_sees_relation_and_edit_rights(client, make_user):
+    owner = make_user(Role.EMPLOYEE)
+    body = client.post("/api/v1/assets", json=ASSET, headers=headers_for(owner)).json()
+    assert body["my_relation"] == ["asset_owner"]
+    assert body["can"] == {"edit": True, "change_owner": False, "archive": False, "restore": False}
+
+
+def test_can_reflects_archived_state(client, rm, asset_id):
+    body = client.post(f"/api/v1/assets/{asset_id}/archive", headers=rm).json()
+    assert body["can"] == {"edit": False, "change_owner": False, "archive": False, "restore": True}

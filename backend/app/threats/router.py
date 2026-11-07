@@ -19,7 +19,7 @@ Db = Annotated[Session, Depends(get_db)]
 
 @router.post("", response_model=ThreatRead, status_code=status.HTTP_201_CREATED)
 def create_threat(payload: ThreatCreate, user: Annotated[User, Depends(permit(Action.THREAT_CREATE))], db: Db):
-    return service.create_threat(db, user, payload)
+    return service.present(service.create_threat(db, user, payload), user)
 
 
 @router.get("", response_model=list[ThreatRead])
@@ -32,25 +32,26 @@ def list_threats(
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ):
     """Katalog posortowany po kodzie (zagrożenia bez kodu na końcu)."""
-    return service.list_threats(db, user, source=source, include_archived=include_archived, skip=skip, limit=limit)
+    threats = service.list_threats(db, user, source=source, include_archived=include_archived, skip=skip, limit=limit)
+    return [service.present(t, user) for t in threats]
 
 
 @router.get("/{threat_id}", response_model=ThreatRead)
 def get_threat(threat_id: int, user: CurrentUser, db: Db):
-    return service.get_threat(db, user, threat_id)
+    return service.present(service.get_threat(db, user, threat_id), user)
 
 
 @router.patch("/{threat_id}", response_model=ThreatRead)
 def update_threat(threat_id: int, payload: ThreatUpdate, user: Annotated[User, Depends(permit(Action.THREAT_UPDATE))], db: Db):
-    return service.update_threat(db, user, threat_id, payload)
+    return service.present(service.update_threat(db, user, threat_id, payload), user)
 
 
 @router.post("/{threat_id}/archive", response_model=ThreatRead)
 def archive_threat(threat_id: int, user: Annotated[User, Depends(permit(Action.THREAT_ARCHIVE))], db: Db):
     """Zarchiwizowane zagrożenie znika z katalogu, ale istniejące ryzyka nadal je wskazują."""
-    return service.set_archived(db, user, threat_id, archived=True)
+    return service.present(service.set_archived(db, user, threat_id, archived=True), user)
 
 
 @router.post("/{threat_id}/restore", response_model=ThreatRead)
 def restore_threat(threat_id: int, user: Annotated[User, Depends(permit(Action.THREAT_RESTORE))], db: Db):
-    return service.set_archived(db, user, threat_id, archived=False)
+    return service.present(service.set_archived(db, user, threat_id, archived=False), user)

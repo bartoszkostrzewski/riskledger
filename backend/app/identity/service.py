@@ -10,8 +10,9 @@ from app.identity import passwords
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
-from app.identity.schemas import UserCreate, UserUpdate
-from app.permissions import Action, RoleGrantFacts, UserFacts
+from app import permissions
+from app.identity.schemas import UserCreate, UserRead, UserUpdate
+from app.permissions import Action, RoleGrantFacts, RoleRequestFacts, UserFacts
 from app.permissions.responsibilities import RESPONSIBILITY_LABEL, Responsibility, can_hold
 # Odpowiedzialności to relacje z obiektami innych modułów; czytamy tylko ich modele, nie routery.
 from app.assets.models import Asset
@@ -132,3 +133,19 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
     db.commit()
     db.refresh(user)
     return user
+
+
+def present(target: User, actor: User) -> UserRead:
+    subject = subject_of(actor)
+    can = {
+        "edit": permissions.authorize(subject, Action.USER_UPDATE, facts_of(target)).allowed,
+        "request_role": permissions.authorize(
+            subject, Action.ROLE_REQUEST_CREATE, RoleRequestFacts(target_id=target.id, requested_role=target.role),
+        ).allowed and target.is_active,
+    }
+    relation = ["self"] if target.id == actor.id else []
+    return UserRead.model_validate(target).model_copy(update={"can": can, "my_relation": relation})
+
+
+def my_responsibilities(db: Session, user: User) -> dict[str, list[dict]]:
+    return {resp.value: items for resp, items in responsibilities_of(db, user.id).items()}

@@ -27,6 +27,8 @@ class UserRead(BaseModel):
     role: Role
     is_active: bool
     created_at: datetime
+    my_relation: list[str] = Field(default_factory=list, description="self, gdy to Twoje konto")
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, request_role)")
 
 
 class UserDirectoryEntry(BaseModel):
@@ -92,3 +94,16 @@ class RoleRequestRead(BaseModel):
     decided_at: datetime | None
     decision_note: str | None
     governance_exception: bool
+
+
+class ResponsibilityItem(BaseModel):
+    type: str
+    id: int
+    name: str
+
+
+class ResponsibilitiesRead(BaseModel):
+    """Odpowiedzialności zalogowanego: relacje z obiektami, niezależne od roli."""
+    asset_owner: list[ResponsibilityItem]
+    risk_owner: list[ResponsibilityItem]
+    assignee: list[ResponsibilityItem]

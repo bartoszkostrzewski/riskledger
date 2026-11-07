@@ -39,3 +39,5 @@ class ThreatRead(ThreatBase):
 
     id: int
     archived_at: datetime | None
+    my_relation: list[str] = Field(default_factory=list)
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, archive, restore)")

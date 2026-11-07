@@ -55,3 +55,8 @@ class AssetRead(AssetBase):
     criticality: int
     created_at: datetime
     archived_at: datetime | None
+    my_relation: list[str] = Field(default_factory=list, description="Twoja relacja z obiektem, np. asset_owner")
+    can: dict[str, bool] = Field(
+        default_factory=dict,
+        description="Wskazówka dla UI (edit, change_owner, archive, restore). Zapis i tak autoryzuje się ponownie",
+    )

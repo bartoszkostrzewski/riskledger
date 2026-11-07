@@ -9,7 +9,8 @@ from app.identity.dependencies import CurrentUser
 from app.core.config import settings
 from app.core.database import get_db
 from app.identity.models import User
-from app.identity.schemas import Token, UserRead
+from app.identity import service
+from app.identity.schemas import ResponsibilitiesRead, Token, UserRead
 from app.identity import passwords, tokens
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -41,4 +42,10 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Annotated[S
 
 @router.get("/me", response_model=UserRead)
 def me(user: CurrentUser):
-    return user
+    return service.present(user, user)
+
+
+@router.get("/me/responsibilities", response_model=ResponsibilitiesRead)
+def my_responsibilities(user: CurrentUser, db: Annotated[Session, Depends(get_db)]):
+    """Twoje odpowiedzialności: aktywa, których jesteś właścicielem, ryzyka i zadania (sekcja „Moje”)."""
+    return service.my_responsibilities(db, user)
