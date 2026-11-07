@@ -9,7 +9,7 @@ Struktura:
   src/components/  komponenty współdzielone (Layout, karty, tabele, macierz ryzyka)
   src/lib/         etykiety PL, progi poziomów do kolorowania, helpery
   src/mocks/       dane przykładowe, do usunięcia po powstaniu endpointów
-  src/pages/       panele ról: /admin, /risk-manager, /owner, /board
+  src/pages/       panele ról: /admin, /risk-manager, /employee, /board, /auditor
 
 Do podmiany później:
   - implementacje w `api/hooks.ts` → wywołania API zamiast mocków

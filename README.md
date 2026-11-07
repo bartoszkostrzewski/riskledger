@@ -27,15 +27,46 @@ Po starcie baza nie ma żadnych kont. Utwórz pierwszego administratora (hasło 
 docker compose exec backend python -m app.cli create-admin --email admin@firma.pl --name "Imię Nazwisko"
 ```
 
+Następnie utwórz pierwszego członka zarządu (to on zatwierdza wnioski o role uprzywilejowane):
+
+```powershell
+docker compose exec backend python -m app.cli create-board-member --email prezes@firma.pl --name "Imię Nazwisko"
+```
+
 W Swaggerze kliknij **Authorize** i podaj e-mail (pole `username`) oraz hasło. Kolejne konta zakłada admin
 przez `POST /api/v1/users`. Konta się nie usuwa, tylko dezaktywuje (`PATCH` z `"is_active": false`).
+Konta utworzone z CLI trafiają do audit logu z autorem „system”.
 Token jest ważny 8 godzin (`ACCESS_TOKEN_EXPIRE_MINUTES`); poza developmentem ustaw własny `JWT_SECRET` w `.env`.
+
+## Role
+
+Jedna rola na konto.
+
+| Rola | Zakres |
+|---|---|
+| `admin` | Konta i dostęp. **Bez** dostępu do aktywów, zagrożeń, ryzyk i audit logu |
+| `risk_manager` | Aktywa (także archiwum i zmiana właściciela), katalog zagrożeń, ocena ryzyka |
+| `employee` | Odczyt aktywów i zagrożeń, rejestracja i edycja własnych aktywów, historia własnych działań |
+| `board` | Odczyt danych biznesowych, decyzje, m.in. zatwierdzanie wniosków o role |
+| `auditor` | Odczyt wszystkiego, jako jedyny czyta pełny audit log; niczego nie zmienia |
+
+- `employee` i `admin` admin nadaje od razu. `risk_manager`, `board` i `auditor` tylko przez **wniosek**
+  (`POST /api/v1/role-requests`), który zatwierdza członek zarządu inny niż osoba, której dotyczy.
+  Jednoosobowy zarząd może zatwierdzić wniosek o sobie tylko jako jawny, oznaczony wyjątek governance.
+- Właściciel aktywa, właściciel ryzyka i wykonawca zadania to relacje z obiektami, a nie role.
+  `admin` i `auditor` nie mogą ich mieć. Zmiana roli albo dezaktywacja konta, która zostawiłaby takie
+  obiekty bez uprawnionego właściciela, kończy się błędem 409 z listą do przepisania.
+- Zalecane są co najmniej dwa konta Risk Managera i najwyżej dwa konta administratora.
+
+**Awaryjne odzyskanie dostępu:** `python -m app.cli create-admin` wymaga dostępu do serwera i zostawia wpis
+w audit logu. **Ograniczenie:** osoba z uprawnieniami superusera bazy danych może obejść kontrole aplikacji.
 
 ## Praca na co dzień
 
 ```powershell
 docker compose logs -f backend                # logi
-docker compose exec backend pytest            # testy
+docker compose exec backend pytest            # testy (SQLite)
+docker compose exec backend pytest -m postgres # testy na Postgresie (osobna, tymczasowa baza)
 docker compose exec backend alembic revision --autogenerate -m "opis"   # migracja po zmianie modeli
 docker compose exec backend alembic upgrade head
 docker compose exec backend alembic downgrade -1
@@ -50,14 +81,18 @@ Kod z `backend/` jest montowany w kontenerze (hot reload). `--build` jest potrze
 ```
 backend/
   app/
-    config.py      ustawienia (zmienne środowiskowe)
-    database.py    engine, sesja, Base, get_db
-    models.py      modele SQLAlchemy
-    schemas.py     schematy Pydantic
-    routers/       endpointy /api/v1/<zasób>
-    services/      czysta logika domenowa (punktacja ryzyka, progi)
+    core/          ustawienia, baza, błędy domenowe
+    identity/      konta, logowanie, role, wnioski o role
+    permissions/   czysty silnik uprawnień: rola → odpowiedzialność → warunki
+    assets/  threats/  risks/  audit/   moduły: models, schemas, router, service
+    cli/           python -m app.cli (create-admin, create-board-member, seed-threats)
+    models.py      rejestr wszystkich modeli (dla Alembica)
   alembic/         migracje
-  tests/           pytest (SQLite w pamięci)
+  tests/
+    unit/          czysta logika
+    api/           endpointy (SQLite w pamięci)
+    authorization/ macierz uprawnień jako dane + testy generowane
+    postgres/      testy na prawdziwym Postgresie: pytest -m postgres
 frontend/          React + TS (panele ról, logowanie), zob. frontend/README.md
 ```
 
