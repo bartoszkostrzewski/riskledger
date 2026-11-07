@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from app.core import errors
 from app.core.config import settings
 from app.core.database import engine
 from app import models  # noqa: F401  (rejestruje wszystkie modele przed pierwszym zapytaniem)
@@ -20,6 +21,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+errors.install(app)
 
 app.include_router(auth.router)
 app.include_router(users.router)

@@ -1,0 +1,114 @@
+"""Operacje na aktywach: fakty z bazy → silnik uprawnień → zmiana + wpis w audit logu w jednej transakcji."""
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import permissions
+from app.assets.models import Asset
+from app.assets.schemas import AssetCreate, AssetUpdate
+from app.audit import recorder as audit
+from app.audit.models import AuditAction
+from app.core.authz import ensure
+from app.core.errors import Conflict, NotFound
+from app.identity.dependencies import subject_of
+from app.identity.models import User
+from app.permissions import Action, AssetFacts
+
+NOT_FOUND = "Nie znaleziono aktywa"
+
+
+def facts_of(asset: Asset) -> AssetFacts:
+    return AssetFacts(owner_id=asset.owner_id, archived=asset.archived_at is not None)
+
+
+def _get(db: Session, asset_id: int) -> Asset:
+    asset = db.get(Asset, asset_id)
+    if asset is None:
+        raise NotFound(NOT_FOUND)
+    return asset
+
+
+def _ensure_owner_assignable(db: Session, owner_id: int | None) -> None:
+    if owner_id is not None and db.get(User, owner_id) is None:
+        raise NotFound("Właściciel (user) nie istnieje")
+
+
+def list_assets(db: Session, user: User, *, include_archived: bool, skip: int, limit: int) -> list[Asset]:
+    subject = subject_of(user)
+    if include_archived:
+        ensure(subject, Action.ASSET_LIST_ARCHIVED)
+    query = select(Asset).order_by(Asset.id)
+    if not include_archived:
+        query = query.where(Asset.archived_at.is_(None))
+    assets = db.scalars(query.offset(skip).limit(limit)).all()
+    # Filtr rekord po rekordzie: lista nie może pokazać więcej niż GET /{id}.
+    return [a for a in assets if permissions.authorize(subject, Action.ASSET_READ, facts_of(a))]
+
+
+def get_asset(db: Session, user: User, asset_id: int) -> Asset:
+    asset = _get(db, asset_id)
+    ensure(subject_of(user), Action.ASSET_READ, facts_of(asset), not_found=NOT_FOUND)
+    return asset
+
+
+def create_asset(db: Session, user: User, payload: AssetCreate) -> Asset:
+    subject = subject_of(user)
+    data = payload.model_dump()
+    if data["owner_id"] is None and not permissions.authorize(subject, Action.ASSET_CREATE, AssetFacts(owner_id=None)):
+        # Kto nie może zarejestrować aktywa bez właściciela, rejestruje je na siebie.
+        data["owner_id"] = user.id
+    ensure(subject, Action.ASSET_CREATE, AssetFacts(owner_id=data["owner_id"]))
+    _ensure_owner_assignable(db, data["owner_id"])
+
+    asset = Asset(**data)
+    db.add(asset)
+    audit.record(db, actor=user, action=AuditAction.CREATE, entity=asset)
+    db.commit()
+    db.refresh(asset)
+    return asset
+
+
+def update_asset(db: Session, user: User, asset_id: int, payload: AssetUpdate) -> Asset:
+    subject = subject_of(user)
+    asset = _get(db, asset_id)
+    facts = facts_of(asset)
+    ensure(subject, Action.ASSET_READ, facts, not_found=NOT_FOUND)
+    ensure(subject, Action.ASSET_UPDATE, facts)
+
+    changes = payload.model_dump(exclude_unset=True)
+    owner_changes = "owner_id" in changes and changes["owner_id"] != asset.owner_id
+    if owner_changes:
+        ensure(subject, Action.ASSET_CHANGE_OWNER, facts)
+    if asset.archived_at is not None:
+        raise Conflict("Aktywo jest zarchiwizowane. Przywróć je, aby edytować")
+    if owner_changes:
+        _ensure_owner_assignable(db, changes["owner_id"])
+
+    before = audit.snapshot(asset)
+    for field, value in changes.items():
+        setattr(asset, field, value)
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=asset, before=before)
+    db.commit()
+    db.refresh(asset)
+    return asset
+
+
+def set_archived(db: Session, user: User, asset_id: int, *, archived: bool) -> Asset:
+    subject = subject_of(user)
+    asset = _get(db, asset_id)
+    facts = facts_of(asset)
+    ensure(subject, Action.ASSET_READ, facts, not_found=NOT_FOUND)
+    ensure(subject, Action.ASSET_ARCHIVE if archived else Action.ASSET_RESTORE, facts)
+    if archived and asset.archived_at is not None:
+        raise Conflict("Aktywo jest już zarchiwizowane")
+    if not archived and asset.archived_at is None:
+        raise Conflict("Aktywo nie jest zarchiwizowane")
+
+    before = audit.snapshot(asset)
+    asset.archived_at = datetime.now(timezone.utc) if archived else None
+    audit.record(db, actor=user, action=AuditAction.ARCHIVE if archived else AuditAction.RESTORE,
+                 entity=asset, before=before)
+    db.commit()
+    db.refresh(asset)
+    return asset

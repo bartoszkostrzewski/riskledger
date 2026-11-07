@@ -66,14 +66,17 @@ def test_pure_module_has_no_framework_imports(path):
 def test_pure_module_imports_only_pure_app_modules(path):
     app_imports = {n for n in _imports(path) if n == "app" or n.startswith("app.")}
     # Import pakietu nadrzędnego („from app.identity import tokens”) jest w porządku, liczy się moduł docelowy.
-    impure = sorted(
-        n for n in app_imports
-        if n not in PURE_MODULES and not any(m.startswith(n + ".") for m in PURE_MODULES)
-    )
+    def ok(name: str) -> bool:
+        return (
+            name in PURE_MODULES
+            or name.rsplit(".", 1)[0] in PURE_MODULES             # „from czysty_moduł import Klasa”
+            or any(m.startswith(name + ".") for m in PURE_MODULES)  # pakiet nadrzędny
+        )
+
+    impure = sorted(n for n in app_imports if not ok(n))
     assert not impure, f"{path.name} importuje nieczyste moduły aplikacji: {impure}"
 
 
-@pytest.mark.xfail(strict=True, reason="do etapu S3 routery sprawdzają role same")
 def test_routers_have_no_role_checks():
     """Uprawnienia sprawdza silnik w app/permissions, a nie routery."""
     offenders = []

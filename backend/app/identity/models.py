@@ -1,4 +1,3 @@
-import enum
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -6,16 +5,12 @@ from sqlalchemy import DateTime, Enum as SAEnum, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.identity.roles import Role
 
 if TYPE_CHECKING:
     from app.assets.models import Asset
 
-
-class Role(str, enum.Enum):
-    ADMIN = "admin"
-    RISK_MANAGER = "risk_manager"  # także rola audytorska
-    ASSET_OWNER = "asset_owner"
-    BOARD = "board"                # odczyt, raporty
+__all__ = ["Role", "User"]
 
 
 class User(Base):

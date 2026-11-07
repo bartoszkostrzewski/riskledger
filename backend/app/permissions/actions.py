@@ -1,0 +1,33 @@
+import enum
+
+
+class Action(str, enum.Enum):
+    """Operacje podlegające autoryzacji. Wartość trafia do pola `can` w odpowiedziach API."""
+
+    # Konta
+    USER_LIST = "user_list"
+    USER_READ = "user_read"
+    USER_CREATE = "user_create"
+    USER_UPDATE = "user_update"
+
+    # Aktywa
+    ASSET_LIST = "asset_list"
+    ASSET_LIST_ARCHIVED = "asset_list_archived"
+    ASSET_READ = "asset_read"
+    ASSET_CREATE = "asset_create"
+    ASSET_UPDATE = "asset_update"
+    ASSET_CHANGE_OWNER = "asset_change_owner"
+    ASSET_ARCHIVE = "asset_archive"
+    ASSET_RESTORE = "asset_restore"
+
+    # Zagrożenia
+    THREAT_LIST = "threat_list"
+    THREAT_LIST_ARCHIVED = "threat_list_archived"
+    THREAT_READ = "threat_read"
+    THREAT_CREATE = "threat_create"
+    THREAT_UPDATE = "threat_update"
+    THREAT_ARCHIVE = "threat_archive"
+    THREAT_RESTORE = "threat_restore"
+
+    # Audit log
+    AUDIT_READ = "audit_read"

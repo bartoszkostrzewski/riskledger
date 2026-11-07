@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.identity.models import Role, User
+from app import permissions
 from app.identity import tokens
+from app.identity.models import User
+from app.permissions import Action, Subject
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -46,11 +48,20 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def require_roles(*roles: Role):
-    """Zależność wpuszczająca tylko podane role, np. Depends(require_roles(Role.ADMIN))."""
+def subject_of(user: User) -> Subject:
+    return Subject(id=user.id, role=user.role, is_active=user.is_active)
+
+
+def permit(action: Action):
+    """Zależność sprawdzająca w silniku uprawnień operację bez konkretnego obiektu (np. lista, tworzenie).
+
+    Działa przed walidacją treści żądania, więc nieuprawniony klient dostaje 403, a nie opis błędów walidacji.
+    Uprawnienia do konkretnego rekordu sprawdza serwis, który zna fakty o obiekcie.
+    """
     def dependency(user: CurrentUser) -> User:
-        if user.role not in roles:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Brak uprawnień do tej operacji")
+        decision = permissions.authorize(subject_of(user), action)
+        if not decision:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=decision.reason)
         return user
 
     return dependency
