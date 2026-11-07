@@ -11,11 +11,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401  (rejestruje modele w Base.metadata)
-from app.config import settings
-from app.database import Base, get_db
+from app.core.config import settings
+from app.core.database import Base, get_db
 from app.main import app
 from app.models import Role, User
-from app.services import security
+from app.identity import passwords, tokens
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ TEST_PASSWORD = "correct-horse-battery-staple"
 @pytest.fixture(scope="session")
 def test_password_hash() -> str:
     # Argon2 jest celowo wolny – liczymy hash raz na całą sesję testów.
-    return security.hash_password(TEST_PASSWORD)
+    return passwords.hash_password(TEST_PASSWORD)
 
 
 @pytest.fixture
@@ -80,7 +80,7 @@ def make_user(db, test_password_hash) -> Callable[..., User]:
 
 
 def token_for(user: User, *, expires_minutes: int | None = None) -> str:
-    return security.create_access_token(
+    return tokens.create_access_token(
         str(user.id),
         role=user.role.value,
         secret=settings.jwt_secret,

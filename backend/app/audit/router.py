@@ -4,10 +4,11 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import require_roles
-from app.database import get_db
-from app.models import AuditLog, Role
-from app.schemas import AuditLogRead
+from app.identity.dependencies import require_roles
+from app.core.database import get_db
+from app.audit.models import AuditLog
+from app.identity.models import Role
+from app.audit.schemas import AuditLogRead
 
 # Tylko odczyt: brak POST/PATCH/DELETE, wpisy powstają wyłącznie jako skutek innych operacji.
 router = APIRouter(

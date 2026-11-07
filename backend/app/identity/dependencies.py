@@ -9,10 +9,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from app.config import settings
-from app.database import get_db
-from app.models import Role, User
-from app.services import security
+from app.core.config import settings
+from app.core.database import get_db
+from app.identity.models import Role, User
+from app.identity import tokens
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -30,9 +30,9 @@ def get_current_user(
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     try:
-        claims = security.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
+        claims = tokens.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
         user_id = int(claims["sub"])
-    except (security.InvalidTokenError, KeyError, ValueError):
+    except (tokens.InvalidTokenError, KeyError, ValueError):
         raise _unauthorized()
 
     # Użytkownika czytamy z bazy przy każdym żądaniu: dezaktywacja konta lub zmiana roli

@@ -2,9 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.config import settings
-from app.database import engine
-from app.routers import assets, audit_log, auth, threats, users
+from app.core.config import settings
+from app.core.database import engine
+from app import models  # noqa: F401  (rejestruje wszystkie modele przed pierwszym zapytaniem)
+from app.assets import router as assets
+from app.audit import router as audit_log
+from app.identity import router_auth as auth, router_users as users
+from app.threats import router as threats
 
 # Schemat bazy tworzą wyłącznie migracje Alembic (uruchamiane w entrypoincie kontenera).
 app = FastAPI(title=settings.app_name, version="0.1.0")

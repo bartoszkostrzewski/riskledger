@@ -1,0 +1,38 @@
+import enum
+from datetime import datetime
+
+from sqlalchemy import JSON, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+from app.identity.models import User
+
+
+class AuditAction(str, enum.Enum):
+    CREATE = "create"
+    UPDATE = "update"
+    ARCHIVE = "archive"
+    RESTORE = "restore"
+
+
+class AuditLog(Base):
+    """Dziennik audytowy: kto, co i kiedy zmienił. Tylko dopisywanie, API nie pozwala edytować ani usuwać wpisów."""
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_entity", "entity_type", "entity_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    # Kopia e-maila: wpis zostaje czytelny niezależnie od losów konta (np. po przejściu na Keycloak).
+    actor_email: Mapped[str] = mapped_column(String(255))
+    # native_enum=False → zwykły VARCHAR zamiast typu ENUM w Postgresie, więc nowe akcje nie wymagają migracji.
+    action: Mapped[AuditAction] = mapped_column(
+        SAEnum(AuditAction, name="audit_action", native_enum=False, length=20)
+    )
+    entity_type: Mapped[str] = mapped_column(String(50))   # nazwa tabeli, np. "assets"
+    entity_id: Mapped[int] = mapped_column(Integer)
+    # {"pole": {"old": ..., "new": ...}}; JSONB w Postgresie, zwykły JSON w SQLite (testy).
+    changes: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+
+    actor: Mapped[User | None] = relationship()

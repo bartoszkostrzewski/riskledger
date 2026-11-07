@@ -5,11 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.auth import CurrentUser, require_roles
-from app.database import get_db
-from app.models import AuditAction, Role, Threat, ThreatSource, User
-from app.schemas import ThreatCreate, ThreatRead, ThreatUpdate
+from app.audit import recorder as audit
+from app.identity.dependencies import CurrentUser, require_roles
+from app.core.database import get_db
+from app.audit.models import AuditAction
+from app.identity.models import Role, User
+from app.threats.models import Threat, ThreatSource
+from app.threats.schemas import ThreatCreate, ThreatRead, ThreatUpdate
 
 # Brak DELETE: ryzyka odwołują się do zagrożeń (FK RESTRICT), więc zagrożenia archiwizujemy.
 router = APIRouter(prefix="/api/v1/threats", tags=["threats"])

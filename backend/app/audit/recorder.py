@@ -1,4 +1,4 @@
-"""Zapis do audit logu z poziomu routerów (łącznik ORM ↔ services/audit.py).
+"""Zapis do audit logu z poziomu routerów (łącznik ORM ↔ audit/diff.py).
 
 Wpis trafia do tej samej sesji co zmiana, więc zapisuje się w tym samym commicie:
 albo jest i zmiana, i wpis, albo nie ma żadnego z nich.
@@ -8,9 +8,10 @@ from typing import Any
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
-from app.database import Base
-from app.models import AuditAction, AuditLog, User
-from app.services import audit as audit_svc
+from app.core.database import Base
+from app.audit.models import AuditAction, AuditLog
+from app.identity.models import User
+from app.audit import diff as audit_svc
 
 # Pola techniczne, które tylko zaśmiecałyby diff (id jest i tak w entity_id).
 IGNORED_FIELDS = frozenset({"id", "created_at", "updated_at"})

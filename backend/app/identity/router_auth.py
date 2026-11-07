@@ -5,12 +5,12 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import CurrentUser
-from app.config import settings
-from app.database import get_db
-from app.models import User
-from app.schemas import Token, UserRead
-from app.services import security
+from app.identity.dependencies import CurrentUser
+from app.core.config import settings
+from app.core.database import get_db
+from app.identity.models import User
+from app.identity.schemas import Token, UserRead
+from app.identity import passwords, tokens
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Annotated[Session, Depends(get_db)]):
     """Logowanie formularzem OAuth2: w polu `username` podaj e-mail."""
     user = db.scalar(select(User).where(User.email == form.username.strip().lower()))
-    password_ok = security.verify_password(form.password, user.hashed_password if user else None)
+    password_ok = passwords.verify_password(form.password, user.hashed_password if user else None)
 
     # Ten sam komunikat dla złego hasła, nieznanego e-maila i konta nieaktywnego – nie zdradzamy, które konta istnieją.
     if user is None or not password_ok or not user.is_active:
@@ -29,7 +29,7 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Annotated[S
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token = security.create_access_token(
+    token = tokens.create_access_token(
         str(user.id),
         role=user.role.value,
         secret=settings.jwt_secret,

@@ -1,6 +1,6 @@
 import pytest
 
-from app.services import risk
+from app.risks import scoring as risk
 
 
 @pytest.mark.parametrize(("c", "i", "a", "expected"), [(1, 1, 1, 1), (1, 2, 1, 2), (3, 1, 2, 3)])

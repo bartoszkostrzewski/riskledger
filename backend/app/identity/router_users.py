@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.auth import require_roles
-from app.database import get_db
-from app.models import AuditAction, Role, User
-from app.schemas import UserCreate, UserRead, UserUpdate
-from app.services import security
+from app.audit import recorder as audit
+from app.identity.dependencies import require_roles
+from app.core.database import get_db
+from app.audit.models import AuditAction
+from app.identity.models import Role, User
+from app.identity.schemas import UserCreate, UserRead, UserUpdate
+from app.identity import passwords
 
 # Zarządzanie kontami tylko dla administratora. Brak DELETE: konta dezaktywujemy (is_active = false),
 # bo do użytkowników odwołują się aktywa, ryzyka i plany, a później także audit log.
@@ -43,7 +44,7 @@ def create_user(payload: UserCreate, db: Db, current: AdminUser):
         email=payload.email,
         full_name=payload.full_name,
         role=payload.role,
-        hashed_password=security.hash_password(payload.password),
+        hashed_password=passwords.hash_password(payload.password),
     )
     db.add(user)
     audit.record(db, actor=current, action=AuditAction.CREATE, entity=user)
@@ -68,7 +69,7 @@ def update_user(user_id: int, payload: UserUpdate, db: Db, current: AdminUser):
         raise HTTPException(status_code=400, detail="Nie możesz dezaktywować swojego konta ani odebrać sobie roli admin")
 
     if "password" in changes:
-        user.hashed_password = security.hash_password(changes.pop("password"))
+        user.hashed_password = passwords.hash_password(changes.pop("password"))
     for field, value in changes.items():
         setattr(user, field, value)
     audit.record(db, actor=current, action=AuditAction.UPDATE, entity=user, before=before)

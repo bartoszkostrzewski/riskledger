@@ -5,11 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
-from app.auth import CurrentUser, require_roles
-from app.database import get_db
-from app.models import Asset, AuditAction, Role, User
-from app.schemas import AssetCreate, AssetRead, AssetUpdate
+from app.audit import recorder as audit
+from app.identity.dependencies import CurrentUser, require_roles
+from app.core.database import get_db
+from app.assets.models import Asset
+from app.audit.models import AuditAction
+from app.identity.models import Role, User
+from app.assets.schemas import AssetCreate, AssetRead, AssetUpdate
 
 # Brak DELETE: aktywa archiwizujemy, bo odwołują się do nich ryzyka, plany i audit log.
 router = APIRouter(prefix="/api/v1/assets", tags=["assets"])

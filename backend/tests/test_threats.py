@@ -1,8 +1,8 @@
 import pytest
 
-from app.cli import seed_threats
+from app.cli.commands import seed_threats
 from app.models import Role, Threat
-from app.threat_catalog import THREATS
+from app.threats.catalog import THREATS
 
 THREAT = {"code": "TH-99", "name": "Testowe zagrożenie", "source": "technical"}
 URL = "/api/v1/threats"

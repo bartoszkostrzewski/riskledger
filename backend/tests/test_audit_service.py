@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 
 from app.models import AssetType
-from app.services.audit import MASK, diff, to_jsonable
+from app.audit.diff import MASK, diff, to_jsonable
 
 
 def test_to_jsonable_uses_enum_value_not_name():

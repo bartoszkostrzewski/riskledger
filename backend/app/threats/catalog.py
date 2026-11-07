@@ -3,7 +3,7 @@
 Wgrywany komendą `python -m app.cli seed-threats`. Kody są kluczem: ponowne uruchomienie
 pomija zagrożenia, które już są w bazie, więc nie nadpisuje zmian wprowadzonych przez użytkowników.
 """
-from app.models import ThreatSource
+from app.threats.models import ThreatSource
 
 D, A, T, E = (
     ThreatSource.HUMAN_DELIBERATE,
