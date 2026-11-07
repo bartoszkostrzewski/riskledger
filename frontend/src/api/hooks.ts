@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import * as mock from "../mocks/data";
 import { apiGet } from "./client";
-import type { Asset, AuditLogEntry, MitigationPlan, Risk, Threat, User } from "./types";
+import type { Asset, AuditLogEntry, MitigationPlan, Risk, RoleRequest, Threat, User } from "./types";
 
 export interface Loadable<T> {
   data: T;
@@ -41,6 +41,7 @@ export function useApi<T>(path: string, initial: T) {
 
 const NO_USERS: User[] = [];
 const NO_ENTRIES: AuditLogEntry[] = [];
+const NO_REQUESTS: RoleRequest[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -49,6 +50,9 @@ export const useManagedUsers = () => useApi<User[]>("/api/v1/users", NO_USERS);
 /** Audit log. Audytor widzi całość, pracownik tylko własne działania (API zawęża samo). */
 export const useAuditLog = (query = "") =>
   useApi<AuditLogEntry[]>(`/api/v1/audit-log${query ? `?${query}` : ""}`, NO_ENTRIES);
+
+/** Wnioski o role: admin (składa), zarząd (rozpatruje), audytor (odczyt). */
+export const useRoleRequests = () => useApi<RoleRequest[]>("/api/v1/role-requests", NO_REQUESTS);
 
 // ── Mocki (brak endpointów) ──
 /** Katalog osób do wyświetlania nazwisk w mockowanych danych (odpowiedzialni, autorzy zdarzeń). */

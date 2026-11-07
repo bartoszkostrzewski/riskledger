@@ -79,7 +79,7 @@ export interface MitigationPlan {
   completed_at: string | null;
 }
 
-export type AuditAction = "create" | "update" | "archive" | "restore";
+export type AuditAction = "create" | "update" | "archive" | "restore" | "approve" | "reject";
 
 /** Wpis audit logu z API: `changes` to diff pól { pole: { old, new } }. */
 export interface AuditLogEntry {
@@ -99,4 +99,25 @@ export interface DirectoryEntry {
   full_name: string;
   role: Role;
   is_active: boolean;
+}
+
+export type RoleRequestStatus = "pending" | "approved" | "rejected";
+
+/** Wniosek o rolę uprzywilejowaną: składa admin, rozpatruje członek zarządu. */
+export interface RoleRequest {
+  id: number;
+  user_id: number;
+  user_name: string;
+  requested_role: Role;
+  previous_role: Role;
+  justification: string;
+  status: RoleRequestStatus;
+  requested_by_id: number;
+  requested_by_name: string;
+  created_at: string;
+  decided_by_id: number | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  governance_exception: boolean;
 }

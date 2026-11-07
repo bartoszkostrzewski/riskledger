@@ -1,10 +1,12 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { useHealth, useManagedUsers } from "../api/hooks";
+import { useHealth, useManagedUsers, useRoleRequests } from "../api/hooks";
 import type { Role } from "../api/types";
 import { useCurrentUser } from "../auth/session";
 import { CreateUserForm } from "../components/admin/CreateUserForm";
 import { UserTable } from "../components/admin/UserTable";
+import { RoleRequestForm } from "../components/roles/RoleRequestForm";
+import { RoleRequestTable } from "../components/roles/RoleRequestTable";
 import { Badge, Card, PageHeader, StatCard, StatGrid } from "../components/ui";
 import { ROLE_LABEL } from "../lib/labels";
 
@@ -15,6 +17,7 @@ import { ROLE_LABEL } from "../lib/labels";
 export default function AdminDashboard() {
   const me = useCurrentUser();
   const users = useManagedUsers();
+  const requests = useRoleRequests();
   const health = useHealth();
 
   const active = users.data.filter((u) => u.is_active);
@@ -52,6 +55,16 @@ export default function AdminDashboard() {
 
         <Card title="Nowe konto">
           <CreateUserForm onCreated={users.reload} />
+        </Card>
+
+        <Card title="Wniosek o rolę uprzywilejowaną">
+          <RoleRequestForm users={users.data} currentUserId={me.id} onCreated={requests.reload} />
+        </Card>
+
+        <Card title="Wnioski o role" className="lg:col-span-2">
+          {requests.error
+            ? <p className="text-sm text-red-700">Nie udało się pobrać wniosków: {requests.error}</p>
+            : <RoleRequestTable requests={requests.data} />}
         </Card>
 
         <Card title="Stan systemu">

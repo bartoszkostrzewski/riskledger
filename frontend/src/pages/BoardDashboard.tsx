@@ -1,14 +1,19 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { useAssets, usePlans, useRisks, useThreats } from "../api/hooks";
+import { useAssets, usePlans, useRisks, useRoleRequests, useThreats } from "../api/hooks";
+import { useCurrentUser } from "../auth/session";
+import { RoleRequestTable } from "../components/roles/RoleRequestTable";
 import { RiskHeatmap } from "../components/RiskHeatmap";
 import { Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
 import { LEVEL_LABEL, TREATMENT_LABEL } from "../lib/labels";
 import { byId } from "../lib/lookup";
 import { isAboveAppetite, isOverdue, LEVELS, LEVEL_STYLE, RISK_APPETITE } from "../lib/risk";
 
-/** Widok zarządu: tylko odczyt, obraz ogólny i najważniejsze ryzyka. */
+/** Widok zarządu: obraz ryzyka (odczyt) i decyzje zarządu – na razie wnioski o role uprzywilejowane. */
 export default function BoardDashboard() {
+  const me = useCurrentUser();
+  const requests = useRoleRequests();
+  const pendingRequests = requests.data.filter((r) => r.status === "pending");
   const { data: allRisks } = useRisks();
   const { data: plans } = usePlans();
   const assets = byId(useAssets().data);
@@ -26,8 +31,17 @@ export default function BoardDashboard() {
 
   return (
     <>
-      <PageHeader title="Panel zarządu" subtitle="Profil ryzyka organizacji – widok tylko do odczytu" />
-      <MockNotice />
+      <PageHeader title="Panel zarządu" subtitle="Profil ryzyka organizacji i decyzje zarządu" />
+
+      <div className="mb-6">
+        <Card title={`Wnioski o role do decyzji (${pendingRequests.length})`}>
+          {requests.error
+            ? <p className="text-sm text-red-700">Nie udało się pobrać wniosków: {requests.error}</p>
+            : <RoleRequestTable requests={pendingRequests} decide currentUserId={me.id} onChanged={requests.reload} />}
+        </Card>
+      </div>
+
+      <MockNotice>Profil ryzyka poniżej to dane przykładowe: endpointy ryzyk i planów jeszcze nie istnieją.</MockNotice>
 
       <StatGrid>
         <StatCard label="Otwarte ryzyka" value={risks.length} />

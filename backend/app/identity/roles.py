@@ -24,3 +24,6 @@ ROLE_LABEL: dict[Role, str] = {
 
 # Role biznesowe widzą dane GRC; admin zarządza wyłącznie kontami.
 BUSINESS_ROLES: frozenset[Role] = frozenset({Role.RISK_MANAGER, Role.EMPLOYEE, Role.BOARD, Role.AUDITOR})
+
+# Role uprzywilejowane nadaje się wyłącznie przez wniosek zatwierdzany przez członka zarządu.
+PRIVILEGED_ROLES: frozenset[Role] = frozenset({Role.RISK_MANAGER, Role.BOARD, Role.AUDITOR})

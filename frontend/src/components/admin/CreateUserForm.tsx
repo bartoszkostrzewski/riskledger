@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { apiPost } from "../../api/client";
 import type { Role, User, UserCreate } from "../../api/types";
+import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
 import { ROLE_LABEL } from "../../lib/labels";
 import { buttonClass, inputClass } from "../ui";
 
@@ -46,10 +47,13 @@ export function CreateUserForm({ onCreated }: { onCreated: (user: User) => void 
       <label className="block text-sm">
         <span className="font-medium text-slate-700">Rola</span>
         <select className={`mt-1 ${inputClass}`} value={form.role} onChange={(e) => set("role", e.target.value as Role)}>
-          {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+          {DIRECTLY_GRANTED_ROLES.map((r) => (
             <option key={r} value={r}>{ROLE_LABEL[r]}</option>
           ))}
         </select>
+        <span className="mt-1 block text-xs text-slate-500">
+          Risk Manager, Zarząd i Audytor: utwórz konto jako Pracownik i złóż wniosek o rolę.
+        </span>
       </label>
       <label className="block text-sm">
         <span className="font-medium text-slate-700">Hasło startowe</span>

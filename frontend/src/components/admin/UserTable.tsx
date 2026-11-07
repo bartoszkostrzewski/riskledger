@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { apiPatch } from "../../api/client";
 import type { Role, User, UserUpdate } from "../../api/types";
+import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
 import { ROLE_LABEL } from "../../lib/labels";
 import { Badge, Table, td } from "../ui";
 
@@ -46,8 +47,11 @@ export function UserTable({ users, currentUserId, onChanged }: { users: User[]; 
                   title={self ? "Nie możesz zmienić własnej roli" : undefined}
                   onChange={(e) => update(u, { role: e.target.value as Role })}
                 >
+                  {/* Role uprzywilejowane zmienia tylko wniosek; tu widać je, ale nie da się ich wybrać. */}
                   {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
-                    <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                    <option key={r} value={r} disabled={!DIRECTLY_GRANTED_ROLES.includes(r) && r !== u.role}>
+                      {ROLE_LABEL[r]}{DIRECTLY_GRANTED_ROLES.includes(r) ? "" : " (wniosek)"}
+                    </option>
                   ))}
                 </select>
               </td>

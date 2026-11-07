@@ -9,9 +9,11 @@ from fastapi.routing import APIRoute
 
 from app import permissions
 from app.assets.models import Asset, AssetType
-from app.main import app
+from app.identity.models import RoleRequest, RoleRequestStatus
 from app.identity.roles import Role
+from app.main import app
 from app.permissions import Action, AssetFacts, Subject, ThreatFacts, UserFacts
+from app.permissions.facts import RoleGrantFacts, RoleRequestFacts
 from app.threats.models import Threat, ThreatSource
 from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for
@@ -29,6 +31,14 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
         return ThreatFacts(archived=archived)
     if name in ("USER_READ", "USER_UPDATE"):
         return UserFacts(id=other, role=OWNER_ROLE)
+    if sc.action == Action.USER_GRANT_ROLE:
+        return RoleGrantFacts(target_id=other, role=Role.RISK_MANAGER if sc.basis == "privileged_role" else Role.ADMIN)
+    if sc.action == Action.ROLE_REQUEST_CREATE:
+        return RoleRequestFacts(target_id=other, requested_role=Role.RISK_MANAGER)
+    if sc.action in (Action.ROLE_REQUEST_APPROVE, Action.ROLE_REQUEST_REJECT):
+        own = sc.basis == "own_request"
+        return RoleRequestFacts(target_id=me if own else other, requested_role=Role.AUDITOR,
+                                other_board_members=0 if own else 1)
     return None
 
 
@@ -62,6 +72,18 @@ class Call:
     params: dict | None = None
 
 
+@dataclass
+class World:
+    basis: str
+    me: Any = None
+    asset_id: int = 0
+    asset_owner_id: int = 0
+    threat_id: int = 0
+    user_id: int = 0          # „inna osoba”: właściciel cudzego aktywa, autor cudzych działań
+    colleague_id: int = 0     # osoba bez odpowiedzialności (cel zmiany roli, nowy właściciel)
+    request_id: int = 0       # oczekujący wniosek o rolę
+
+
 _emails = count(1)
 
 ENDPOINTS: dict[Action, Any] = {
@@ -73,6 +95,17 @@ ENDPOINTS: dict[Action, Any] = {
     }),
     Action.USER_UPDATE: lambda w: Call("PATCH", "/api/v1/users/{user_id}", {"full_name": "Zmienione Nazwisko"}),
     Action.USER_DIRECTORY: lambda w: Call("GET", "/api/v1/users/directory"),
+    Action.USER_GRANT_ROLE: lambda w: Call("PATCH", "/api/v1/users/{colleague_id}", {
+        "role": "risk_manager" if w.basis == "privileged_role" else "admin",
+    }),
+
+    Action.ROLE_REQUEST_CREATE: lambda w: Call("POST", "/api/v1/role-requests", {
+        "user_id": w.user_id, "role": "board", "justification": "Nowy członek zarządu od 1 grudnia",
+    }),
+    Action.ROLE_REQUEST_LIST: lambda w: Call("GET", "/api/v1/role-requests"),
+    Action.ROLE_REQUEST_APPROVE: lambda w: Call("POST", "/api/v1/role-requests/{request_id}/approve", {}),
+    Action.ROLE_REQUEST_REJECT: lambda w: Call("POST", "/api/v1/role-requests/{request_id}/reject",
+                                               {"note": "Brak uzasadnienia biznesowego"}),
 
     Action.ASSET_LIST: lambda w: Call("GET", "/api/v1/assets"),
     Action.ASSET_LIST_ARCHIVED: lambda w: Call("GET", "/api/v1/assets", params={"include_archived": "true"}),
@@ -103,30 +136,25 @@ ENDPOINTS: dict[Action, Any] = {
 OUTSIDE_MATRIX = {("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me"), ("GET", "/health")}
 
 
-@dataclass
-class World:
-    me: Any
-    asset_id: int
-    asset_owner_id: int
-    threat_id: int
-    user_id: int
-    colleague_id: int
-
-
 @pytest.fixture
 def world(db, make_user):
     def build(sc: Scenario) -> World:
         me = make_user(sc.role)
         other = make_user(OWNER_ROLE)
         colleague = make_user(OWNER_ROLE)
+        requester = make_user(Role.ADMIN)
         archived_at = datetime.now(timezone.utc) if sc.state == "archived" else None
         owner_id = me.id if sc.basis == "asset_owner" else other.id
         asset = Asset(name="Serwer", asset_type=AssetType.HARDWARE, confidentiality=2, integrity=2,
                       availability=2, owner_id=owner_id, archived_at=archived_at)
         threat = Threat(name="Awaria", source=ThreatSource.TECHNICAL, archived_at=archived_at)
-        db.add_all([asset, threat])
+        target = me if sc.basis == "own_request" else colleague
+        request = RoleRequest(user_id=target.id, requested_role=Role.AUDITOR, previous_role=target.role,
+                              justification="Audytor wewnętrzny na 2027 r.", requested_by_id=requester.id,
+                              status=RoleRequestStatus.PENDING)
+        db.add_all([asset, threat, request])
         db.commit()
-        return World(me, asset.id, owner_id, threat.id, other.id, colleague.id)
+        return World(sc.basis, me, asset.id, owner_id, threat.id, other.id, colleague.id, request.id)
     return build
 
 
@@ -134,7 +162,8 @@ def world(db, make_user):
 def test_endpoint(sc: Scenario, client, world):
     w = world(sc)
     call = ENDPOINTS[sc.action](w)
-    url = call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, user_id=w.user_id)
+    url = call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, user_id=w.user_id,
+                           colleague_id=w.colleague_id, request_id=w.request_id)
     r = client.request(call.method, url, json=call.body, params=call.params, headers=headers_for(w.me))
     if sc.allowed:
         assert r.status_code in (200, 201), r.text
@@ -143,13 +172,20 @@ def test_endpoint(sc: Scenario, client, world):
         assert r.json()["detail"]
 
 
+def _template(path: str) -> str:
+    # Ścieżki z macierzy używają nazw parametrów świata testowego; porównujemy kształt ścieżki.
+    import re
+    return re.sub(r"\{[^}]+\}", "{}", path)
+
+
 def test_matrix_covers_every_endpoint():
     routes = {
-        (method, route.path)
+        (method, _template(route.path))
         for route in app.routes if isinstance(route, APIRoute)
         for method in route.methods
     }
-    dummy = World(None, 0, 0, 0, 0, 0)
-    covered = {(c.method, c.path) for c in (fn(dummy) for fn in ENDPOINTS.values())} | OUTSIDE_MATRIX
+    dummy = World("none")
+    covered = {(c.method, _template(c.path)) for c in (fn(dummy) for fn in ENDPOINTS.values())}
+    covered |= {(m, _template(p)) for m, p in OUTSIDE_MATRIX}
     assert routes - covered == set(), "endpoint bez scenariuszy w macierzy uprawnień"
     assert set(ENDPOINTS) == set(Action)

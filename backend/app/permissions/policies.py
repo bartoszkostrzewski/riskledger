@@ -6,10 +6,11 @@ Każda reguła dostaje fakty o obiekcie albo None. None oznacza pytanie „czy w
 from collections.abc import Callable
 from typing import Any
 
-from app.identity.roles import BUSINESS_ROLES, ROLE_LABEL, Role
+from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
 from app.permissions.actions import Action
 from app.permissions.decision import Decision, allow, deny
-from app.permissions.facts import AssetFacts, Subject, ThreatFacts
+from app.permissions.facts import AssetFacts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts
+from app.permissions.separation import decide_role_request
 
 Rule = Callable[[Subject, Any], Decision]
 
@@ -81,6 +82,27 @@ def asset_update(subject: Subject, facts: AssetFacts | None) -> Decision:
     return deny("Brak uprawnień. Aktywo edytuje Risk Manager albo jego właściciel (Pracownik)")
 
 
+# ───────────────────────────── Role ─────────────────────────────
+def grant_role(subject: Subject, facts: RoleGrantFacts | None) -> Decision:
+    """Bezpośrednie nadanie roli (konto albo zmiana roli). Role uprzywilejowane tylko przez wniosek."""
+    if subject.role != A:
+        return _denied(A)
+    if facts is not None and facts.role in PRIVILEGED_ROLES:
+        return deny(
+            f"Rolę „{ROLE_LABEL[facts.role]}” nadaje się przez wniosek zatwierdzany przez członka zarządu. "
+            "Utwórz konto z rolą Pracownik i złóż wniosek o rolę"
+        )
+    return allow("role")
+
+
+def request_role(subject: Subject, facts: RoleRequestFacts | None) -> Decision:
+    if subject.role != A:
+        return _denied(A)
+    if facts is not None and facts.target_id == subject.id:
+        return deny("Nie możesz składać wniosku o zmianę własnej roli")
+    return allow("role")
+
+
 POLICIES: dict[Action, Rule] = {
     # ── Konta: zarządza administrator; audytor czyta listę kont (kontrola dostępu, A.5.18). ──
     Action.USER_LIST: roles(A, AUD),
@@ -88,6 +110,13 @@ POLICIES: dict[Action, Rule] = {
     Action.USER_CREATE: roles(A),
     Action.USER_UPDATE: roles(A),
     Action.USER_DIRECTORY: roles(*ALL_ROLES),
+    Action.USER_GRANT_ROLE: grant_role,
+
+    # ── Wnioski o role: składa admin, rozpatruje zarząd (nie admin), czyta też audytor ──
+    Action.ROLE_REQUEST_CREATE: request_role,
+    Action.ROLE_REQUEST_LIST: roles(A, B, AUD),
+    Action.ROLE_REQUEST_APPROVE: decide_role_request,
+    Action.ROLE_REQUEST_REJECT: decide_role_request,
 
     # ── Aktywa ──
     Action.ASSET_LIST: business(*BUSINESS),

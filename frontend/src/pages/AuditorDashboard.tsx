@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 
-import { useAuditLog, useManagedUsers } from "../api/hooks";
+import { useAuditLog, useManagedUsers, useRoleRequests } from "../api/hooks";
+import { RoleRequestTable } from "../components/roles/RoleRequestTable";
 import type { AuditAction, AuditLogEntry } from "../api/types";
 import { Badge, Card, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
 import { formatDateTime, ROLE_LABEL } from "../lib/labels";
@@ -10,12 +11,15 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   update: "Zmiana",
   archive: "Archiwizacja",
   restore: "Przywrócenie",
+  approve: "Zatwierdzenie",
+  reject: "Odrzucenie",
 };
 
 const ENTITY_LABEL: Record<string, string> = {
   assets: "Aktywa",
   threats: "Zagrożenia",
   users: "Konta",
+  role_requests: "Wnioski o role",
 };
 
 const formatValue = (v: unknown) => (v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -52,6 +56,8 @@ export default function AuditorDashboard() {
   if (actorId) params.set("actor_id", actorId);
   const log = useAuditLog(params.toString());
   const users = useManagedUsers();
+  const requests = useRoleRequests();
+  const governance = requests.data.filter((r) => r.governance_exception);
 
   const active = users.data.filter((u) => u.is_active);
   const admins = active.filter((u) => u.role === "admin");
@@ -128,12 +134,24 @@ export default function AuditorDashboard() {
           </Table>
         </Card>
 
+        <Card title="Wnioski o role" className="lg:col-span-3">
+          <RoleRequestTable requests={requests.data} />
+        </Card>
+
         <Card title="Kolejka wyjątków">
           <p className="text-sm text-slate-600">
             Tu trafią operacje wykonane jako wyjątek od rozdziału obowiązków: weryfikacja zadania bez niezależnego
             przeglądu (<code>no_independent_review</code>) i wyjątki governance jednoosobowego zarządu.
           </p>
-          <p className="mt-2 text-xs text-slate-400">Pojawi się wraz z planami mitygacji i akceptacją ryzyka.</p>
+          {governance.length > 0 ? (
+            <ul className="mt-3 space-y-1 text-sm">
+              {governance.map((r) => (
+                <li key={r.id} className="text-amber-800">Wniosek #{r.id}: {r.user_name} → {ROLE_LABEL[r.requested_role]} (zatwierdził sam zainteresowany)</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-xs text-slate-400">Brak wyjątków. Kolejne rodzaje dojdą z planami mitygacji i akceptacją ryzyka.</p>
+          )}
         </Card>
       </div>
     </>

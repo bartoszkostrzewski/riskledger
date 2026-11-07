@@ -11,7 +11,7 @@ from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
 from app.identity.schemas import UserCreate, UserUpdate
-from app.permissions import Action, UserFacts
+from app.permissions import Action, RoleGrantFacts, UserFacts
 from app.permissions.responsibilities import RESPONSIBILITY_LABEL, Responsibility, can_hold
 # Odpowiedzialności to relacje z obiektami innych modułów; czytamy tylko ich modele, nie routery.
 from app.assets.models import Asset
@@ -44,6 +44,7 @@ def get_user(db: Session, actor: User, user_id: int) -> User:
 
 def create_user(db: Session, actor: User, payload: UserCreate) -> User:
     ensure(subject_of(actor), Action.USER_CREATE)
+    ensure(subject_of(actor), Action.USER_GRANT_ROLE, RoleGrantFacts(target_id=None, role=payload.role))
     if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
         raise Conflict("Użytkownik o tym adresie e-mail już istnieje")
     user = User(
@@ -83,7 +84,7 @@ def responsibilities_of(db: Session, user_id: int) -> dict[Responsibility, list[
     }
 
 
-def _ensure_responsibilities_allow(db: Session, user: User, *, new_role: Role, deactivate: bool) -> None:
+def ensure_responsibilities_allow(db: Session, user: User, *, new_role: Role, deactivate: bool) -> None:
     """Konto z odpowiedzialnościami, których po zmianie nie mogłoby pełnić → 409 z listą.
 
     System niczego nie przepisuje sam: decyzję o nowym właścicielu podejmuje Risk Manager.
@@ -117,9 +118,11 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
         raise BadRequest("Nie możesz dezaktywować swojego konta ani odebrać sobie roli admin")
 
     role_changes = "role" in changes and changes["role"] != user.role
+    if role_changes:
+        ensure(subject_of(actor), Action.USER_GRANT_ROLE, RoleGrantFacts(target_id=user.id, role=changes["role"]))
     deactivates = changes.get("is_active") is False and user.is_active
     if role_changes or deactivates:
-        _ensure_responsibilities_allow(db, user, new_role=changes.get("role", user.role), deactivate=deactivates)
+        ensure_responsibilities_allow(db, user, new_role=changes.get("role", user.role), deactivate=deactivates)
 
     if "password" in changes:
         user.hashed_password = passwords.hash_password(changes.pop("password"))

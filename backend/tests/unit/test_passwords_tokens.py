@@ -57,7 +57,9 @@ def test_token_signed_with_other_secret_is_rejected():
 
 def test_tampered_token_is_rejected():
     header, payload, signature = _token().split(".")
-    tampered = f"{header}.{payload}.{signature[:-2]}AA"
+    # Podmiana musi faktycznie zmienić podpis (gdyby kończył się na „AA”, test niczego by nie sprawdził).
+    suffix = "BB" if signature.endswith("AA") else "AA"
+    tampered = f"{header}.{payload}.{signature[:-2]}{suffix}"
     with pytest.raises(tokens.InvalidTokenError):
         tokens.decode_access_token(tampered, secret=SECRET, algorithm="HS256")
 

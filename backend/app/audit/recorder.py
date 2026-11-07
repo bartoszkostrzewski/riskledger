@@ -15,6 +15,7 @@ from app.audit import diff as audit_svc
 
 # Pola techniczne, które tylko zaśmiecałyby diff (id jest i tak w entity_id).
 IGNORED_FIELDS = frozenset({"id", "created_at", "updated_at"})
+SYSTEM_ACTOR = "system"
 
 
 def snapshot(entity: Base) -> dict[str, Any]:
@@ -29,19 +30,22 @@ def snapshot(entity: Base) -> dict[str, Any]:
 def record(
     db: Session,
     *,
-    actor: User,
+    actor: User | None,
     action: AuditAction,
     entity: Base,
     before: dict[str, Any] | None = None,
 ) -> AuditLog | None:
-    """Dodaje wpis do sesji (bez commita). Edycja bez faktycznych zmian nie jest logowana."""
+    """Dodaje wpis do sesji (bez commita). Edycja bez faktycznych zmian nie jest logowana.
+
+    actor=None oznacza operację systemową (np. z CLI na serwerze): autor zapisany jako „system”.
+    """
     db.flush()   # nadaje id nowym encjom, zanim je zapiszemy w logu
     changes = audit_svc.diff(before or {}, snapshot(entity))
     if action == AuditAction.UPDATE and not changes:
         return None
     entry = AuditLog(
-        actor_id=actor.id,
-        actor_email=actor.email,
+        actor_id=actor.id if actor else None,
+        actor_email=actor.email if actor else SYSTEM_ACTOR,
         action=action,
         entity_type=entity.__tablename__,
         entity_id=entity.id,

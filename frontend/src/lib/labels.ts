@@ -1,5 +1,5 @@
 import type {
-  AssetType, Classification, PlanStatus, RiskLevel, RiskStatus, Role, TreatmentStrategy,
+  AssetType, Classification, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus, TreatmentStrategy,
 } from "../api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -46,6 +46,12 @@ export const TREATMENT_LABEL: Record<TreatmentStrategy, string> = {
   accept: "Akceptacja",
   transfer: "Transfer",
   avoid: "Unikanie",
+};
+
+export const ROLE_REQUEST_STATUS_LABEL: Record<RoleRequestStatus, string> = {
+  pending: "Oczekuje",
+  approved: "Zatwierdzony",
+  rejected: "Odrzucony",
 };
 
 export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {

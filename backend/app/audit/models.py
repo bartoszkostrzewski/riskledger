@@ -14,6 +14,8 @@ class AuditAction(str, enum.Enum):
     UPDATE = "update"
     ARCHIVE = "archive"
     RESTORE = "restore"
+    APPROVE = "approve"
+    REJECT = "reject"
 
 
 class AuditLog(Base):

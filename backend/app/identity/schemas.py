@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
-from app.identity.models import Role
+from app.identity.models import Role, RoleRequestStatus
 
 PASSWORD_MIN_LENGTH = 12
 # Długie hasło (fraza) jest lepsze niż wymuszanie znaków specjalnych (NIST SP 800-63B).
@@ -52,3 +52,43 @@ class UserUpdate(BaseModel):
     role: Role | None = None
     is_active: bool | None = None
     password: Password | None = None
+
+
+# ───────────────────────────── Wnioski o role ─────────────────────────────
+class RoleRequestCreate(BaseModel):
+    user_id: int
+    role: Role = Field(description="Rola uprzywilejowana: risk_manager, board albo auditor")
+    justification: str = Field(min_length=10, max_length=2000, description="Uzasadnienie biznesowe wniosku")
+
+
+class RoleRequestApprove(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+    governance_exception: bool = Field(
+        default=False,
+        description="Jednoosobowy zarząd rozpatruje wniosek dotyczący siebie; wymaga uzasadnienia w `note`",
+    )
+
+
+class RoleRequestReject(BaseModel):
+    note: str = Field(min_length=5, max_length=2000, description="Uzasadnienie odrzucenia")
+    governance_exception: bool = False
+
+
+class RoleRequestRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    user_name: str
+    requested_role: Role
+    previous_role: Role
+    justification: str
+    status: RoleRequestStatus
+    requested_by_id: int
+    requested_by_name: str
+    created_at: datetime
+    decided_by_id: int | None
+    decided_by_name: str | None
+    decided_at: datetime | None
+    decision_note: str | None
+    governance_exception: bool

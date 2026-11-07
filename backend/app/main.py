@@ -8,7 +8,7 @@ from app.core.database import engine
 from app import models  # noqa: F401  (rejestruje wszystkie modele przed pierwszym zapytaniem)
 from app.assets import router as assets
 from app.audit import router as audit_log
-from app.identity import router_auth as auth, router_users as users
+from app.identity import router_auth as auth, router_role_requests as role_requests, router_users as users
 from app.threats import router as threats
 
 # Schemat bazy tworzą wyłącznie migracje Alembic (uruchamiane w entrypoincie kontenera).
@@ -26,6 +26,7 @@ errors.install(app)
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(role_requests.router)
 app.include_router(assets.router)
 app.include_router(threats.router)
 app.include_router(audit_log.router)

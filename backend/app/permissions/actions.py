@@ -10,6 +10,13 @@ class Action(str, enum.Enum):
     USER_CREATE = "user_create"
     USER_UPDATE = "user_update"
     USER_DIRECTORY = "user_directory"   # imię, nazwisko i rola – do wyboru właściciela lub wykonawcy
+    USER_GRANT_ROLE = "user_grant_role"   # nadanie roli bezpośrednio (bez wniosku)
+
+    # Wnioski o role uprzywilejowane
+    ROLE_REQUEST_CREATE = "role_request_create"
+    ROLE_REQUEST_LIST = "role_request_list"
+    ROLE_REQUEST_APPROVE = "role_request_approve"
+    ROLE_REQUEST_REJECT = "role_request_reject"
 
     # Aktywa
     ASSET_LIST = "asset_list"
