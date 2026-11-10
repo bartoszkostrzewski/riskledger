@@ -50,9 +50,10 @@ Jedna rola na konto.
 | `board` | Odczyt danych biznesowych, decyzje, m.in. zatwierdzanie wniosków o role |
 | `auditor` | Odczyt wszystkiego, jako jedyny czyta pełny audit log; niczego nie zmienia |
 
-- `employee` i `admin` admin nadaje od razu. `risk_manager`, `board` i `auditor` tylko przez **wniosek**
+- Rolę `employee` admin nadaje od razu. `admin`, `risk_manager`, `board` i `auditor` tylko przez **wniosek**
   (`POST /api/v1/role-requests`), który zatwierdza członek zarządu inny niż osoba, której dotyczy.
   Jednoosobowy zarząd może zatwierdzić wniosek o sobie tylko jako jawny, oznaczony wyjątek governance.
+  Wyłączone konto z taką rolą wraca jako `employee`, a rolę nadaje ponownie wniosek.
 - Właściciel aktywa, właściciel ryzyka i wykonawca zadania to relacje z obiektami, a nie role.
   `admin` i `auditor` nie mogą ich mieć. Zmiana roli albo dezaktywacja konta, która zostawiłaby takie
   obiekty bez uprawnionego właściciela, kończy się błędem 409 z listą do przepisania.
@@ -60,6 +61,10 @@ Jedna rola na konto.
 
 **Awaryjne odzyskanie dostępu:** `python -m app.cli create-admin` wymaga dostępu do serwera i zostawia wpis
 w audit logu. **Ograniczenie:** osoba z uprawnieniami superusera bazy danych może obejść kontrole aplikacji.
+
+**Audit log jest tylko do dopisywania także w bazie:** trigger w PostgreSQL odrzuca `UPDATE`, `DELETE`
+i `TRUNCATE` na tabeli `audit_log`, a konta z wpisami w dzienniku nie da się usunąć. Superuser bazy może
+trigger wyłączyć; taką ingerencję ma wykryć łańcuch hashy wpisów.
 
 ## Praca na co dzień
 

@@ -25,7 +25,9 @@ class AuditLog(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    # RESTRICT zamiast SET NULL: wpisów nie wolno zmieniać (trigger w Postgresie), więc konto z historią
+    # w dzienniku nie może zostać usunięte. Konta i tak się tylko dezaktywuje.
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     # Kopia e-maila: wpis zostaje czytelny niezależnie od losów konta (np. po przejściu na Keycloak).
     actor_email: Mapped[str] = mapped_column(String(255))
     # native_enum=False → zwykły VARCHAR zamiast typu ENUM w Postgresie, więc nowe akcje nie wymagają migracji.
