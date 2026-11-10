@@ -79,9 +79,11 @@ class UserFacts:
 
 @dataclass(frozen=True)
 class RoleGrantFacts:
-    """Nadanie roli `role` osobie `target_id` (tworzenie konta albo zmiana roli)."""
+    """Nadanie roli `role` osobie `target_id` (tworzenie konta, zmiana roli albo ponowna aktywacja konta)."""
     target_id: int | None
     role: Role
+    # Aktywacja wyłączonego konta też przywraca jego rolę – to nadanie roli, a nie tylko zmiana statusu.
+    reactivation: bool = False
 
 
 @dataclass(frozen=True)

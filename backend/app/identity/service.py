@@ -163,6 +163,10 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
     role_changes = "role" in changes and changes["role"] != user.role
     if role_changes:
         ensure(subject_of(actor), Action.USER_GRANT_ROLE, RoleGrantFacts(target_id=user.id, role=changes["role"]))
+    if changes.get("is_active") is True and not user.is_active:
+        # Aktywacja przywraca rolę, którą konto będzie miało po zmianie: uprzywilejowana → tylko przez wniosek.
+        ensure(subject_of(actor), Action.USER_GRANT_ROLE,
+               RoleGrantFacts(target_id=user.id, role=changes.get("role", user.role), reactivation=True))
     deactivates = changes.get("is_active") is False and user.is_active
     if role_changes or deactivates:
         ensure_responsibilities_allow(db, user, new_role=changes.get("role", user.role), deactivate=deactivates)

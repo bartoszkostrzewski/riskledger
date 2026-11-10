@@ -68,16 +68,21 @@ export function UserTable({ users, currentUserId, onChanged }: { users: User[]; 
                 )}
               </td>
               <td className={`${td} text-right`}>
-                {!self && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => update(u, { is_active: !u.is_active })}
-                    className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    {u.is_active ? "Dezaktywuj" : "Aktywuj"}
-                  </button>
-                )}
+                {!self && (() => {
+                  // Konto z rolą uprzywilejowaną wraca jako Pracownik; rolę nadaje ponownie wniosek (pilnuje tego API).
+                  const asEmployee = !u.is_active && !DIRECTLY_GRANTED_ROLES.includes(u.role);
+                  return (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => update(u, asEmployee ? { is_active: true, role: "employee" } : { is_active: !u.is_active })}
+                      title={asEmployee ? `Rolę „${ROLE_LABEL[u.role]}” trzeba nadać ponownie wnioskiem` : undefined}
+                      className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      {u.is_active ? "Dezaktywuj" : asEmployee ? "Aktywuj jako Pracownik" : "Aktywuj"}
+                    </button>
+                  );
+                })()}
               </td>
             </tr>
           );

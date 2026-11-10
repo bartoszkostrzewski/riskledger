@@ -87,6 +87,12 @@ def grant_role(subject: Subject, facts: RoleGrantFacts | None) -> Decision:
     if subject.role != A:
         return _denied(A)
     if facts is not None and facts.role in PRIVILEGED_ROLES:
+        if facts.reactivation:
+            # Bez tej reguły admin mógłby przywrócić dawne konto administratora (np. własne drugie) bez zgody zarządu.
+            return deny(
+                f"Konto z rolą „{ROLE_LABEL[facts.role]}” przywraca się jako Pracownik. "
+                "Rolę nadaje ponownie wniosek zatwierdzany przez członka zarządu"
+            )
         return deny(
             f"Rolę „{ROLE_LABEL[facts.role]}” nadaje się przez wniosek zatwierdzany przez członka zarządu. "
             "Utwórz konto z rolą Pracownik i złóż wniosek o rolę"

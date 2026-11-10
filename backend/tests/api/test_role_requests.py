@@ -53,6 +53,31 @@ def test_demotion_to_employee_is_direct(client, admin, make_user):
     assert r.status_code == 200
 
 
+# ───────────────────────────── Ponowna aktywacja konta ─────────────────────────────
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.RISK_MANAGER, Role.BOARD, Role.AUDITOR])
+def test_privileged_account_cannot_be_reactivated_with_its_role(client, admin, make_user, role):
+    # Regresja: wcześniej admin mógł przywrócić dawne konto administratora bez zgody zarządu.
+    dormant = make_user(role, is_active=False)
+    r = client.patch(f"/api/v1/users/{dormant.id}", json={"is_active": True}, headers=headers_for(admin))
+    assert r.status_code == 403
+    assert "przywraca się jako Pracownik" in r.json()["detail"]
+    assert client.get(f"/api/v1/users/{dormant.id}", headers=headers_for(admin)).json()["is_active"] is False
+
+
+def test_privileged_account_can_be_reactivated_as_employee(client, admin, make_user):
+    dormant = make_user(Role.ADMIN, is_active=False)
+    r = client.patch(f"/api/v1/users/{dormant.id}", json={"is_active": True, "role": "employee"},
+                     headers=headers_for(admin))
+    assert r.status_code == 200
+    assert r.json()["is_active"] is True and r.json()["role"] == "employee"
+
+
+def test_employee_account_is_reactivated_directly(client, admin, make_user):
+    dormant = make_user(Role.EMPLOYEE, is_active=False)
+    r = client.patch(f"/api/v1/users/{dormant.id}", json={"is_active": True}, headers=headers_for(admin))
+    assert r.status_code == 200 and r.json()["is_active"] is True
+
+
 # ───────────────────────────── Składanie ─────────────────────────────
 def test_admin_files_request_and_role_stays_until_approval(client, admin, board, make_user):
     user = make_user(Role.EMPLOYEE)
