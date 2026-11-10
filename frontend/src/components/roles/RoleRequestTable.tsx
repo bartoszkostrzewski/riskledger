@@ -75,7 +75,12 @@ export function RoleRequestTable({ requests, decide, currentUserId, onChanged }:
             <span className="block text-xs text-slate-500">wniosek #{r.id}, {r.requested_by_name}, {formatDateTime(r.created_at)}</span>
           </td>
           <td className={`${td} whitespace-nowrap`}>{ROLE_LABEL[r.previous_role]} → <strong>{ROLE_LABEL[r.requested_role]}</strong></td>
-          <td className={`${td} max-w-xs text-slate-600`}>{r.justification}</td>
+          <td className={`${td} max-w-xs text-slate-600`}>
+            {r.justification}
+            {r.warnings?.map((w) => (
+              <span key={w} role="note" className="mt-2 block rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">{w}</span>
+            ))}
+          </td>
           <td className={td}>
             <Badge className={STATUS_STYLE[r.status]}>{ROLE_REQUEST_STATUS_LABEL[r.status]}</Badge>
             {r.governance_exception && (

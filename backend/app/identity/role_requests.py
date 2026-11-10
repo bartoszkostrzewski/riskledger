@@ -3,6 +3,7 @@
 Zatwierdzenie to jedna transakcja: blokada wniosku i konta (SELECT ... FOR UPDATE), sprawdzenie stanu,
 sprawdzenie odpowiedzialności, zmiana roli i wpisy w audit logu. Dwie równoczesne decyzje nie przejdą obie.
 """
+import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -14,13 +15,36 @@ from app.core.errors import ensure
 from app.core.errors import Conflict, NotFound, Unprocessable
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
-from app.identity.roles import PRIVILEGED_ROLES, ROLE_LABEL
-from app.identity.schemas import RoleRequestApprove, RoleRequestCreate, RoleRequestReject
+from app.identity.roles import MAX_RECOMMENDED_ADMINS, PRIVILEGED_ROLES, ROLE_LABEL, admin_limit_warning
+from app.identity.schemas import RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject
 from app.identity.service import ensure_responsibilities_allow
 from app.permissions import Action
 from app.permissions.types import RoleRequestFacts
 
 NOT_FOUND = "Nie znaleziono wniosku"
+logger = logging.getLogger(__name__)
+
+
+def active_admin_count(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(User).where(User.role == Role.ADMIN, User.is_active.is_(True)))
+
+
+def present_all(db: Session, requests: list[RoleRequest]) -> list[RoleRequestRead]:
+    """Wnioski z ostrzeżeniami dla rozpatrującego (liczone na bieżąco, nie zapisywane)."""
+    admins = None
+    result = []
+    for request in requests:
+        warnings: list[str] = []
+        if request.status == RoleRequestStatus.PENDING and request.requested_role == Role.ADMIN:
+            admins = active_admin_count(db) if admins is None else admins   # jedno zapytanie na całą listę
+            if warning := admin_limit_warning(admins + 1):
+                warnings.append(warning)
+        result.append(RoleRequestRead.model_validate(request).model_copy(update={"warnings": warnings}))
+    return result
+
+
+def present(db: Session, request: RoleRequest) -> RoleRequestRead:
+    return present_all(db, [request])[0]
 
 
 def _other_active_board_members(db: Session, user_id: int) -> int:
@@ -123,6 +147,9 @@ def approve(db: Session, actor: User, request_id: int, payload: RoleRequestAppro
         db.rollback()
         raise
     db.refresh(request)
+    if request.requested_role == Role.ADMIN and (admins := active_admin_count(db)) > MAX_RECOMMENDED_ADMINS:
+        # Tylko identyfikatory, bez danych osobowych – to log techniczny, nie audit log.
+        logger.warning("admin_limit_exceeded active_admins=%s role_request_id=%s", admins, request.id)
     return request
 
 

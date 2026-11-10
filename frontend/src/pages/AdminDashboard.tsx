@@ -2,6 +2,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 
 import { useHealth, useManagedUsers, useRoleRequests } from "../api/hooks";
 import type { Role } from "../api/types";
+import { MAX_RECOMMENDED_ADMINS } from "../auth/roles";
 import { useCurrentUser } from "../auth/session";
 import { CreateUserForm } from "../components/admin/CreateUserForm";
 import { UserTable } from "../components/admin/UserTable";
@@ -38,8 +39,10 @@ export default function AdminDashboard() {
         <StatCard
           label="Konta administratorów"
           value={userCount(admins.length)}
-          tone={admins.length > 2 ? "warning" : "good"}
-          hint={admins.length > 2 ? "Więcej niż 2 – ogranicz liczbę adminów" : "Zalecane: najwyżej 2"}
+          tone={admins.length > MAX_RECOMMENDED_ADMINS ? "warning" : "good"}
+          hint={admins.length > MAX_RECOMMENDED_ADMINS
+            ? `Więcej niż ${MAX_RECOMMENDED_ADMINS} – ogranicz liczbę adminów`
+            : `Zalecane: najwyżej ${MAX_RECOMMENDED_ADMINS}`}
         />
         <StatCard label="Role uprzywilejowane" value={userCount(active.filter((u) => u.role !== "employee").length)} hint="admin, RM, zarząd, audytor" />
       </StatGrid>

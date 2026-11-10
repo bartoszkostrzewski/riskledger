@@ -1,22 +1,40 @@
-from pydantic import Field
+from typing import Literal
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Sekret wpisany w kod (i w docker-compose.yml) – zna go każdy, kto widział repozytorium.
+DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # development: domyślne, jawne sekrety są dozwolone; production: aplikacja nie wystartuje z nimi.
+    app_env: Literal["development", "production"] = "development"
 
     database_url: str = "postgresql+psycopg://grc:grc_secret@localhost:5433/grc"
     cors_origins: list[str] = ["http://localhost:5173"]
     app_name: str = "GRC – Rejestr aktywów i ryzyk (ISO 27001)"
 
     # JWT (lokalne logowanie do czasu wdrożenia Keycloak). Domyślny sekret wyłącznie dla developmentu.
-    jwt_secret: str = Field(default="dev-only-insecure-jwt-secret-change-me", min_length=32)
+    jwt_secret: str = Field(default=DEV_JWT_SECRET, min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=480, ge=1)  # 8 h, jeden dzień pracy
 
     # Ochrona przed zgadywaniem haseł: tyle nieudanych prób blokuje konto na tyle minut.
     login_max_failed_attempts: int = Field(default=10, ge=1)
     login_lockout_minutes: int = Field(default=15, ge=1)
+
+    @model_validator(mode="after")
+    def _refuse_dev_secret_in_production(self) -> "Settings":
+        # Z jawnym sekretem każdy mógłby podpisać sobie token dowolnego użytkownika, także admina.
+        if self.app_env == "production" and self.jwt_secret == DEV_JWT_SECRET:
+            raise ValueError(
+                "APP_ENV=production wymaga własnego JWT_SECRET. Wygeneruj go: "
+                "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+            )
+        return self
 
 
 settings = Settings()

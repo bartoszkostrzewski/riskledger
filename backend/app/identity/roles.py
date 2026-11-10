@@ -29,3 +29,17 @@ BUSINESS_ROLES: frozenset[Role] = frozenset({Role.RISK_MANAGER, Role.EMPLOYEE, R
 # Admin też: inaczej administrator mógłby sam tworzyć kolejne konta administracyjne bez niczyjej zgody.
 # Bezpośrednio nadaje się tylko rolę Pracownik. Wyjątek: create-admin w CLI (pierwsze konto, awaria).
 PRIVILEGED_ROLES: frozenset[Role] = frozenset({Role.ADMIN, Role.RISK_MANAGER, Role.BOARD, Role.AUDITOR})
+
+# Konta administratora to konta uprzywilejowane: im mniej, tym mniejsza powierzchnia ataku (ISO 27001 A.8.2).
+# To zalecenie, a nie blokada – trzecie konto bywa potrzebne (np. na czas przekazania obowiązków).
+MAX_RECOMMENDED_ADMINS = 2
+
+
+def admin_limit_warning(active_admins_after: int) -> str | None:
+    """Ostrzeżenie, gdy po zmianie aktywnych kont administratora byłoby więcej niż zalecane."""
+    if active_admins_after <= MAX_RECOMMENDED_ADMINS:
+        return None
+    return (
+        f"Po tej zmianie w systemie będzie {active_admins_after} aktywnych kont administratora "
+        f"(zalecane najwyżej {MAX_RECOMMENDED_ADMINS}). Rozważ dezaktywację konta, które nie jest już potrzebne"
+    )

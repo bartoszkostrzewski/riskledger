@@ -104,6 +104,10 @@ class RoleRequestRead(BaseModel):
     decided_at: datetime | None
     decision_note: str | None
     governance_exception: bool
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Ostrzeżenia dla rozpatrującego, np. o przekroczeniu zalecanej liczby administratorów",
+    )
 
 
 class ResponsibilityItem(BaseModel):

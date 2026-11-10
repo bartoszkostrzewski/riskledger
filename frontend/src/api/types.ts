@@ -137,4 +137,6 @@ export interface RoleRequest {
   decided_at: string | null;
   decision_note: string | null;
   governance_exception: boolean;
+  /** Ostrzeżenia dla rozpatrującego (np. przekroczona zalecana liczba administratorów). */
+  warnings?: string[];
 }

@@ -12,6 +12,8 @@ import sys
 
 from app.cli.commands import create_admin, create_board_member, read_password, seed_threats
 from app.core.database import SessionLocal
+from app.identity.role_requests import active_admin_count
+from app.identity.roles import admin_limit_warning
 
 ACCOUNT_COMMANDS = {
     "create-admin": (create_admin, "Utwórz konto administratora", "administratora"),
@@ -39,10 +41,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with SessionLocal() as db:
             user = create(db, args.email, args.name, read_password())
+            warning = admin_limit_warning(active_admin_count(db)) if create is create_admin else None
     except ValueError as exc:
         print(f"Błąd: {exc}", file=sys.stderr)
         return 1
     print(f"Utworzono {label} {user.email} (id={user.id})")
+    if warning:
+        # Konto i tak powstaje: CLI to ścieżka awaryjna, nie wolno jej blokować.
+        print(f"Uwaga: {warning}", file=sys.stderr)
     return 0
 
 

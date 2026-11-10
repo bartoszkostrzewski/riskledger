@@ -14,3 +14,6 @@ export const HOME_BY_ROLE: Record<Role, string> = {
  * wymagają wniosku zatwierdzonego przez członka zarządu.
  */
 export const DIRECTLY_GRANTED_ROLES: Role[] = ["employee"];
+
+/** Zalecana maksymalna liczba aktywnych kont administratora (backend: identity/roles.MAX_RECOMMENDED_ADMINS). */
+export const MAX_RECOMMENDED_ADMINS = 2;
