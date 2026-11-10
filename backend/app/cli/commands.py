@@ -11,8 +11,10 @@ from app import models  # noqa: F401  (rejestruje wszystkie modele, żeby relacj
 from app.audit import chain
 from app.audit import service as audit
 from app.audit.models import AuditAction
+from app.core.errors import Conflict
 from app.identity import security
 from app.identity.models import Role, User
+from app.identity.service import ensure_responsibilities_allow
 from app.identity.schemas import PASSWORD_MIN_LENGTH, NormalizedEmail
 from app.threats.catalog import THREATS
 from app.threats.models import Threat
@@ -48,6 +50,33 @@ def create_board_member(db: Session, email: str, full_name: str, password: str) 
     if active_board is not None:
         raise ValueError("W systemie jest już aktywny członek zarządu. Kolejnych dodaje się przez wniosek o rolę")
     return _create_account(db, email, full_name, password, Role.BOARD)
+
+
+def restore_board_member(db: Session, email: str) -> User:
+    """Awaryjnie nadaje rolę Zarząd istniejącemu, aktywnemu kontu – tylko gdy w systemie nie ma żadnego zarządu.
+
+    Bez zarządu nie da się zatwierdzić żadnego wniosku o rolę, więc aplikacja sama nie wyjdzie z tego stanu.
+    Wymaga dostępu do serwera, a w audit logu autorem jest „system”.
+    """
+    if db.scalar(select(User.id).where(User.role == Role.BOARD, User.is_active.is_(True))) is not None:
+        raise ValueError("W systemie jest aktywny członek zarządu. Rolę nadaje się przez wniosek o rolę")
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None:
+        raise ValueError(f"Nie ma konta {email}. Nowe konto zarządu utworzysz komendą create-board-member")
+    if not user.is_active:
+        raise ValueError(f"Konto {user.email} jest nieaktywne")
+    if user.role == Role.ADMIN:
+        # Rozdział obowiązków: zarządzający kontami nie zatwierdza ról.
+        raise ValueError("Konto administratora nie może pełnić roli Zarząd")
+    try:
+        ensure_responsibilities_allow(db, user, new_role=Role.BOARD, deactivate=False)
+    except Conflict as exc:
+        raise ValueError(exc.detail) from exc
+    before = audit.snapshot(user)
+    user.role = Role.BOARD
+    audit.record(db, actor=None, action=AuditAction.UPDATE, entity=user, before=before)
+    db.commit()
+    return user
 
 
 def seed_threats(db: Session) -> int:

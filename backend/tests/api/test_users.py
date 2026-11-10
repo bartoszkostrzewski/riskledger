@@ -61,6 +61,7 @@ def test_list_includes_inactive_users(client, admin, make_user):
 
 def test_deactivate_and_change_role(client, admin, make_user):
     # Odebranie roli uprzywilejowanej (zmiana na Pracownika) nie wymaga wniosku.
+    make_user(Role.BOARD)   # drugi członek zarządu: ostatniego nie wolno usunąć z zarządu
     user = make_user(Role.BOARD)
     r = client.patch(f"/api/v1/users/{user.id}", json={"is_active": False, "role": "employee"}, headers=admin)
     assert r.status_code == 200

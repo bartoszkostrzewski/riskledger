@@ -42,7 +42,14 @@ export default function LoginPage() {
             <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">{notice}</p>
           )}
           {error && (
-            <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>
+            <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+              <p>{error}</p>
+              {/* Ta sama podpowiedź przy każdym błędzie: nie zdradza, czy konto istnieje ani czy jest zablokowane. */}
+              <p className="mt-1 text-xs text-red-700">
+                Po serii nieudanych prób konto jest czasowo blokowane – wtedy nie zadziała nawet poprawne hasło.
+                Odczekaj kilkanaście minut albo poproś administratora o reset hasła.
+              </p>
+            </div>
           )}
 
           <label className="block">

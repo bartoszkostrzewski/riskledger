@@ -72,6 +72,7 @@ export function RoleRequestTable({ requests, decide, currentUserId, onChanged }:
         <tr key={r.id} className="align-top">
           <td className={td}>
             {r.user_name}
+            <span className="block font-mono text-xs text-slate-600">{r.user_email}</span>
             <span className="block text-xs text-slate-500">wniosek #{r.id}, {r.requested_by_name}, {formatDateTime(r.created_at)}</span>
           </td>
           <td className={`${td} whitespace-nowrap`}>{ROLE_LABEL[r.previous_role]} → <strong>{ROLE_LABEL[r.requested_role]}</strong></td>

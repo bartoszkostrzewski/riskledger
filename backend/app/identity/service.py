@@ -2,7 +2,7 @@
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -176,6 +176,25 @@ def ensure_responsibilities_allow(db: Session, user: User, *, new_role: Role, de
     )
 
 
+def other_active_board_members(db: Session, user_id: int) -> int:
+    return db.scalar(
+        select(func.count()).select_from(User)
+        .where(User.role == Role.BOARD, User.is_active.is_(True), User.id != user_id)
+    )
+
+
+def ensure_board_remains(db: Session, user: User) -> None:
+    """Nie zostawiamy organizacji bez zarządu: tylko on zatwierdza role uprzywilejowane.
+
+    Bez tej blokady admin mógłby jedną zmianą sprawić, że żadnego wniosku nie da się już rozpatrzyć.
+    """
+    if user.role == Role.BOARD and user.is_active and other_active_board_members(db, user.id) == 0:
+        raise Conflict(
+            "To jedyny aktywny członek zarządu. Bez zarządu nikt nie zatwierdzi wniosków o role. "
+            "Najpierw nadaj rolę Zarząd innej osobie (wniosek), potem zmień to konto"
+        )
+
+
 def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> User:
     user = _get(db, user_id)
     ensure(subject_of(actor), Action.USER_UPDATE, facts_of(user))
@@ -196,6 +215,7 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
     deactivates = changes.get("is_active") is False and user.is_active
     if role_changes or deactivates:
         ensure_responsibilities_allow(db, user, new_role=changes.get("role", user.role), deactivate=deactivates)
+        ensure_board_remains(db, user)
 
     if "password" in changes:
         user.hashed_password = security.hash_password(changes.pop("password"))

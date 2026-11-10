@@ -87,6 +87,7 @@ def test_admin_files_request_and_role_stays_until_approval(client, admin, board,
     assert body["status"] == "pending"
     assert body["previous_role"] == "employee" and body["requested_role"] == "risk_manager"
     assert body["requested_by_id"] == admin.id and body["user_name"] == user.full_name
+    assert body["user_email"] == user.email   # jednoznaczny identyfikator osoby
     assert _role_of(client, admin, user.id) == "employee"
 
 

@@ -4,6 +4,7 @@
     docker compose exec backend python -m app.cli create-board-member --email prezes@firma.pl --name "Jan Kowalski"
     docker compose exec backend python -m app.cli seed-threats
     docker compose exec backend python -m app.cli audit-checkpoint
+    docker compose exec backend python -m app.cli restore-board-member --email prezes@firma.pl
 
 Hasło jest pobierane interaktywnie (nie trafia do historii poleceń) albo ze zmiennej
 RISKLEDGER_ADMIN_PASSWORD, gdy potrzebny jest tryb nieinteraktywny (np. skrypt).
@@ -12,7 +13,9 @@ import argparse
 import json
 import sys
 
-from app.cli.commands import audit_checkpoint, create_admin, create_board_member, read_password, seed_threats
+from app.cli.commands import (
+    audit_checkpoint, create_admin, create_board_member, read_password, restore_board_member, seed_threats,
+)
 from app.core.database import SessionLocal
 from app.identity.role_requests import active_admin_count
 from app.identity.roles import admin_limit_warning
@@ -30,9 +33,22 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--email", required=True)
         p.add_argument("--name", required=True, help="Imię i nazwisko")
+    restore = sub.add_parser("restore-board-member",
+                             help="Awaryjnie nadaj rolę Zarząd istniejącemu kontu, gdy w systemie nie ma zarządu")
+    restore.add_argument("--email", required=True)
     sub.add_parser("seed-threats", help="Wgraj startowy katalog zagrożeń (ISO 27005)")
     sub.add_parser("audit-checkpoint", help="Sprawdź łańcuch audit logu i wypisz checkpoint (JSON) do zapisania poza systemem")
     args = parser.parse_args(argv)
+
+    if args.command == "restore-board-member":
+        try:
+            with SessionLocal() as db:
+                user = restore_board_member(db, args.email)
+        except ValueError as exc:
+            print(f"Błąd: {exc}", file=sys.stderr)
+            return 1
+        print(f"Nadano rolę Zarząd: {user.email} (id={user.id})")
+        return 0
 
     if args.command == "audit-checkpoint":
         with SessionLocal() as db:

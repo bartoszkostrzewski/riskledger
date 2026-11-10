@@ -144,6 +144,8 @@ export interface RoleRequest {
   id: number;
   user_id: number;
   user_name: string;
+  /** Jednoznaczny identyfikator osoby – imię i nazwisko mogą się powtarzać. */
+  user_email: string;
   requested_role: Role;
   previous_role: Role;
   justification: string;

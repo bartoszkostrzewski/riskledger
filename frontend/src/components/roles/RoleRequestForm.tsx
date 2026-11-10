@@ -45,8 +45,9 @@ export function RoleRequestForm({ users, currentUserId, onCreated }: {
         <select className={`mt-1 ${inputClass}`} required value={userId}
           onChange={(e) => setUserId(e.target.value ? Number(e.target.value) : "")}>
           <option value="">Wybierz…</option>
+          {/* E-mail jednoznacznie wskazuje konto – dwie osoby mogą mieć to samo imię i nazwisko. */}
           {candidates.map((u) => (
-            <option key={u.id} value={u.id}>{u.full_name} ({ROLE_LABEL[u.role]})</option>
+            <option key={u.id} value={u.id}>{u.email} – {u.full_name} ({ROLE_LABEL[u.role]})</option>
           ))}
         </select>
       </label>

@@ -82,6 +82,11 @@ class RoleRequest(Base):
         return self.user.full_name
 
     @property
+    def user_email(self) -> str:
+        # E-mail jednoznacznie wskazuje konto; imię i nazwisko mogą się powtarzać.
+        return self.user.email
+
+    @property
     def requested_by_name(self) -> str:
         return self.requested_by.full_name
 

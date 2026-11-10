@@ -18,7 +18,7 @@ from app.identity.dependencies import subject_of
 from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import MAX_RECOMMENDED_ADMINS, PRIVILEGED_ROLES, ROLE_LABEL, admin_limit_warning
 from app.identity.schemas import RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject
-from app.identity.service import ensure_responsibilities_allow
+from app.identity.service import ensure_responsibilities_allow, other_active_board_members
 from app.permissions import Action
 from app.permissions.types import RoleRequestFacts
 
@@ -47,19 +47,13 @@ def present(db: Session, request: RoleRequest) -> RoleRequestRead:
     return present_all(db, [request])[0]
 
 
-def _other_active_board_members(db: Session, user_id: int) -> int:
-    return db.scalar(
-        select(func.count()).select_from(User)
-        .where(User.role == Role.BOARD, User.is_active.is_(True), User.id != user_id)
-    )
-
 
 def _facts(db: Session, request: RoleRequest, decider: User, governance_confirmed: bool) -> RoleRequestFacts:
     return RoleRequestFacts(
         target_id=request.user_id,
         requested_role=request.requested_role,
         pending=request.status == RoleRequestStatus.PENDING,
-        other_board_members=_other_active_board_members(db, decider.id),
+        other_board_members=other_active_board_members(db, decider.id),
         governance_confirmed=governance_confirmed,
     )
 

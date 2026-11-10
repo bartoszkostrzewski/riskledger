@@ -92,6 +92,7 @@ class RoleRequestRead(BaseModel):
     id: int
     user_id: int
     user_name: str
+    user_email: str = Field(description="Jednoznacznie identyfikuje osobę; imię i nazwisko mogą się powtarzać")
     requested_role: Role
     previous_role: Role
     justification: str
