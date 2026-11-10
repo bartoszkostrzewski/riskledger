@@ -72,6 +72,11 @@ trigger wyłączyć, ale taką ingerencję wykryje łańcuch hashy: każdy wpis 
 - Przy kolejnym audycie podaj go do weryfikacji (`?checkpoint_entry_id=...&checkpoint_hash=...`): wykryje to
   także usunięcie ostatnich wpisów albo przeliczenie całego łańcucha od nowa.
 
+**Log techniczny** (`docker compose logs backend`) to JSON z samymi metadanymi: metoda, szablon ścieżki, status,
+czas, id użytkownika i id żądania (nagłówek `X-Request-ID`). Nie zawiera treści żądań, query stringów, haseł,
+tokenów ani e-maili. Zdarzenia bezpieczeństwa (`logger: app.security`): `login_failed`, `unauthorized`,
+`access_denied`, `account_locked`, `login_during_lock`, `admin_limit_exceeded`.
+
 ## Praca na co dzień
 
 ```powershell

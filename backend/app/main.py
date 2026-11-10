@@ -5,14 +5,19 @@ from sqlalchemy import text
 from app.core import errors
 from app.core.config import settings
 from app.core.database import engine
+from app.core.logging import configure_logging, request_logging
 from app import models  # noqa: F401  (rejestruje wszystkie modele przed pierwszym zapytaniem)
 from app.assets import router as assets
 from app.audit import router as audit_log
 from app.identity import router as identity
 from app.threats import router as threats
 
+configure_logging()
+
 # Schemat bazy tworzą wyłącznie migracje Alembic (uruchamiane w entrypoincie kontenera).
 app = FastAPI(title=settings.app_name, version="0.1.0")
+
+app.middleware("http")(request_logging)
 
 app.add_middleware(
     CORSMiddleware,

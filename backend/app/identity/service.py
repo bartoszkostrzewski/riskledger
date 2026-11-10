@@ -1,4 +1,5 @@
 """Operacje na kontach użytkowników (transakcyjne, z wpisem w audit logu)."""
+import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -8,6 +9,7 @@ from app.audit import service as audit
 from app.audit.models import AuditAction
 from app.core.config import settings
 from app.core.errors import ensure
+from app.core.logging import log_event, security_logger
 from app.core.errors import BadRequest, Conflict, NotFound, Unprocessable
 from app.identity import lockout, security
 from app.identity.dependencies import subject_of
@@ -63,6 +65,8 @@ def authenticate(db: Session, email: str, password: str, *, now: datetime | None
     state = _lockout_state(user)
     if lockout.is_locked(state, now):
         db.rollback()   # zwalnia blokadę wiersza; stan bez zmian, próba nie przedłuża blokady
+        # Do audit logu nie trafia (nic się nie zmienia), ale admin powinien widzieć trwający atak.
+        log_event(security_logger, logging.WARNING, "login_during_lock", user_id=user.id)
         return None
 
     success = password_ok and user.is_active
@@ -87,6 +91,8 @@ def _record_login(db: Session, user: User, success: bool,
     if after.locked_until is not None and before.locked_until != after.locked_until:
         changes = {"locked_until": {"old": None, "new": after.locked_until.isoformat()}}
         action = AuditAction.ACCOUNT_LOCKED
+        log_event(security_logger, logging.WARNING, "account_locked", user_id=user.id,
+                  locked_until=after.locked_until.isoformat())
     else:
         changes = {"failed_login_attempts": {"old": before.failed_attempts, "new": after.failed_attempts}}
         action = AuditAction.LOGIN_FAILED

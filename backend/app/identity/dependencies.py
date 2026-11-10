@@ -5,7 +5,7 @@ zmieni się wnętrze get_current_user (walidacja przez JWKS), a endpointy zostan
 """
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,7 @@ PASSWORD_CHANGE_REQUIRED = "password_change_required"
 
 
 def get_authenticated_user(
+    request: Request,
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
@@ -47,6 +48,7 @@ def get_authenticated_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise _unauthorized()
+    request.state.user_id = user.id   # tylko id – do logu technicznego (core/logging.py)
     return user
 
 

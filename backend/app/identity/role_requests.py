@@ -13,6 +13,7 @@ from app.audit import service as audit
 from app.audit.models import AuditAction
 from app.core.errors import ensure
 from app.core.errors import Conflict, NotFound, Unprocessable
+from app.core.logging import log_event, security_logger
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import MAX_RECOMMENDED_ADMINS, PRIVILEGED_ROLES, ROLE_LABEL, admin_limit_warning
@@ -22,7 +23,6 @@ from app.permissions import Action
 from app.permissions.types import RoleRequestFacts
 
 NOT_FOUND = "Nie znaleziono wniosku"
-logger = logging.getLogger(__name__)
 
 
 def active_admin_count(db: Session) -> int:
@@ -149,7 +149,8 @@ def approve(db: Session, actor: User, request_id: int, payload: RoleRequestAppro
     db.refresh(request)
     if request.requested_role == Role.ADMIN and (admins := active_admin_count(db)) > MAX_RECOMMENDED_ADMINS:
         # Tylko identyfikatory, bez danych osobowych – to log techniczny, nie audit log.
-        logger.warning("admin_limit_exceeded active_admins=%s role_request_id=%s", admins, request.id)
+        log_event(security_logger, logging.WARNING, "admin_limit_exceeded",
+                  active_admins=admins, role_request_id=request.id)
     return request
 
 

@@ -67,11 +67,13 @@ def test_approval_above_limit_is_logged_without_personal_data(client, make_user,
     target = make_user(Role.EMPLOYEE)
     request_id = _request(client, admin, target.id, "admin")["id"]
 
-    with caplog.at_level(logging.WARNING, logger="app.identity.role_requests"):
+    with caplog.at_level(logging.WARNING, logger="app.security"):
         r = client.post(f"{URL}/{request_id}/approve", json={"note": "Zgoda"}, headers=headers_for(board))
     assert r.status_code == 200
-    assert "admin_limit_exceeded active_admins=3" in caplog.text
-    assert target.email not in caplog.text and target.full_name not in caplog.text
+    [event] = [rec for rec in caplog.records if rec.getMessage() == "admin_limit_exceeded"]
+    assert event.fields == {"active_admins": 3, "role_request_id": request_id}
+    logged = " ".join(f"{rec.getMessage()} {getattr(rec, 'fields', '')}" for rec in caplog.records)
+    assert target.email not in logged and target.full_name not in logged
 
 
 def test_cli_warns_but_still_creates_admin(db, make_user, monkeypatch, capsys):
