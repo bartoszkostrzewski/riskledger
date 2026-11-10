@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 
 from app.core.errors import Conflict
-from app.identity import passwords
+from app.identity import security
 from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
 from app.identity.role_requests import approve, reject
 from app.identity.schemas import RoleRequestApprove, RoleRequestReject
@@ -17,7 +17,7 @@ def test_concurrent_approve_and_reject(migrate, pg_engine):
     migrate("head")
     Session = sessionmaker(bind=pg_engine, expire_on_commit=False)
     with Session() as s:
-        pw = passwords.hash_password("dlugie-haslo-123")
+        pw = security.hash_password("dlugie-haslo-123")
         admin = User(email="a@x.pl", full_name="Admin", role=Role.ADMIN, hashed_password=pw)
         b1 = User(email="b1@x.pl", full_name="Zarząd 1", role=Role.BOARD, hashed_password=pw)
         b2 = User(email="b2@x.pl", full_name="Zarząd 2", role=Role.BOARD, hashed_password=pw)

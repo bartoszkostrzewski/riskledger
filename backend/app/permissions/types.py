@@ -1,0 +1,124 @@
+"""Słownik silnika uprawnień: akcje, fakty o obiektach i wynik decyzji (same definicje, bez logiki).
+
+Fakty ładuje serwis z bazy; silnik ich nie pobiera.
+"""
+import enum
+from dataclasses import dataclass
+
+from app.identity.roles import Role
+
+
+# ───────────────────────────── Akcje ─────────────────────────────
+class Action(str, enum.Enum):
+    """Operacje podlegające autoryzacji. Wartość trafia do pola `can` w odpowiedziach API."""
+
+    # Konta
+    USER_LIST = "user_list"
+    USER_READ = "user_read"
+    USER_CREATE = "user_create"
+    USER_UPDATE = "user_update"
+    USER_DIRECTORY = "user_directory"   # imię, nazwisko i rola – do wyboru właściciela lub wykonawcy
+    USER_GRANT_ROLE = "user_grant_role"   # nadanie roli bezpośrednio (bez wniosku)
+
+    # Wnioski o role uprzywilejowane
+    ROLE_REQUEST_CREATE = "role_request_create"
+    ROLE_REQUEST_LIST = "role_request_list"
+    ROLE_REQUEST_APPROVE = "role_request_approve"
+    ROLE_REQUEST_REJECT = "role_request_reject"
+
+    # Aktywa
+    ASSET_LIST = "asset_list"
+    ASSET_LIST_ARCHIVED = "asset_list_archived"
+    ASSET_READ = "asset_read"
+    ASSET_CREATE = "asset_create"
+    ASSET_UPDATE = "asset_update"
+    ASSET_CHANGE_OWNER = "asset_change_owner"
+    ASSET_ARCHIVE = "asset_archive"
+    ASSET_RESTORE = "asset_restore"
+
+    # Zagrożenia
+    THREAT_LIST = "threat_list"
+    THREAT_LIST_ARCHIVED = "threat_list_archived"
+    THREAT_READ = "threat_read"
+    THREAT_CREATE = "threat_create"
+    THREAT_UPDATE = "threat_update"
+    THREAT_ARCHIVE = "threat_archive"
+    THREAT_RESTORE = "threat_restore"
+
+    # Audit log
+    AUDIT_READ = "audit_read"           # cały dziennik (audytor)
+    AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
+
+
+# ───────────────────────────── Fakty ─────────────────────────────
+@dataclass(frozen=True)
+class Subject:
+    """Kto pyta. Rola i aktywność pochodzą z bazy z bieżącego żądania, nie z tokenu."""
+    id: int
+    role: Role
+    is_active: bool = True
+
+
+@dataclass(frozen=True)
+class AssetFacts:
+    owner_id: int | None
+    archived: bool = False
+
+
+@dataclass(frozen=True)
+class ThreatFacts:
+    archived: bool = False
+
+
+@dataclass(frozen=True)
+class UserFacts:
+    id: int
+    role: Role
+    is_active: bool = True
+
+
+@dataclass(frozen=True)
+class RoleGrantFacts:
+    """Nadanie roli `role` osobie `target_id` (tworzenie konta albo zmiana roli)."""
+    target_id: int | None
+    role: Role
+
+
+@dataclass(frozen=True)
+class RoleRequestFacts:
+    target_id: int
+    requested_role: Role
+    pending: bool = True
+    # Liczba INNYCH aktywnych członków zarządu – potrzebna do wyjątku jednoosobowego zarządu.
+    other_board_members: int = 1
+    governance_confirmed: bool = False
+
+
+Facts = AssetFacts | ThreatFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
+
+
+# ───────────────────────────── Decyzja ─────────────────────────────
+@dataclass(frozen=True)
+class Decision:
+    """Wynik autoryzacji.
+
+    basis: podstawa uprawnienia (np. "role", "asset_owner"), zapisywana przy decyzjach.
+    hide: odmowa ma wyglądać jak brak obiektu (404), żeby nie zdradzać jego istnienia.
+    exception: oznaczenie wyjątku od rozdziału obowiązków, widoczne dla audytora.
+    """
+    allowed: bool
+    reason: str = ""
+    basis: str | None = None
+    hide: bool = False
+    exception: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.allowed
+
+
+def allow(basis: str = "role", *, exception: str | None = None) -> Decision:
+    return Decision(True, basis=basis, exception=exception)
+
+
+def deny(reason: str, *, hide: bool = False) -> Decision:
+    return Decision(False, reason=reason, hide=hide)

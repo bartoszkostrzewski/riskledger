@@ -1,0 +1,123 @@
+"""Endpointy modułu tożsamości: logowanie, konta i wnioski o role (trzy routery, jeden plik)."""
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.identity import role_requests, security, service
+from app.identity.dependencies import CurrentUser, permit
+from app.identity.models import RoleRequestStatus, User
+from app.identity.schemas import (
+    ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
+    UserCreate, UserDirectoryEntry, UserRead, UserUpdate,
+)
+from app.permissions import Action
+
+Db = Annotated[Session, Depends(get_db)]
+
+
+# ───────────────────────────── Logowanie ─────────────────────────────
+auth_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+
+@auth_router.post("/login", response_model=Token)
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Db):
+    """Logowanie formularzem OAuth2: w polu `username` podaj e-mail."""
+    user = db.scalar(select(User).where(User.email == form.username.strip().lower()))
+    password_ok = security.verify_password(form.password, user.hashed_password if user else None)
+
+    # Ten sam komunikat dla złego hasła, nieznanego e-maila i konta nieaktywnego – nie zdradzamy, które konta istnieją.
+    if user is None or not password_ok or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Nieprawidłowy e-mail lub hasło",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = security.create_access_token(
+        str(user.id),
+        role=user.role.value,
+        secret=settings.jwt_secret,
+        algorithm=settings.jwt_algorithm,
+        expires_minutes=settings.access_token_expire_minutes,
+    )
+    return Token(access_token=token, expires_in=settings.access_token_expire_minutes * 60)
+
+
+@auth_router.get("/me", response_model=UserRead)
+def me(user: CurrentUser):
+    return service.present(user, user)
+
+
+@auth_router.get("/me/responsibilities", response_model=ResponsibilitiesRead)
+def my_responsibilities(user: CurrentUser, db: Db):
+    """Twoje odpowiedzialności: aktywa, których jesteś właścicielem, ryzyka i zadania (sekcja „Moje”)."""
+    return service.my_responsibilities(db, user)
+
+
+# ───────────────────────────── Konta ─────────────────────────────
+# Brak DELETE: konta dezaktywujemy (is_active = false), bo do użytkowników odwołują się
+# aktywa, ryzyka, plany i audit log.
+users_router = APIRouter(prefix="/api/v1/users", tags=["users"])
+
+
+@users_router.get("", response_model=list[UserRead])
+def list_users(user: Annotated[User, Depends(permit(Action.USER_LIST))], db: Db):
+    return [service.present(u, user) for u in service.list_users(db, user)]
+
+
+@users_router.get("/directory", response_model=list[UserDirectoryEntry])
+def user_directory(user: Annotated[User, Depends(permit(Action.USER_DIRECTORY))], db: Db):
+    """Imię, nazwisko i rola wszystkich kont – do wyboru właściciela aktywa lub wykonawcy zadania."""
+    return service.list_directory(db, user)
+
+
+@users_router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+def create_user(payload: UserCreate, user: Annotated[User, Depends(permit(Action.USER_CREATE))], db: Db):
+    return service.present(service.create_user(db, user, payload), user)
+
+
+@users_router.get("/{user_id}", response_model=UserRead)
+def get_user(user_id: int, user: Annotated[User, Depends(permit(Action.USER_READ))], db: Db):
+    return service.present(service.get_user(db, user, user_id), user)
+
+
+@users_router.patch("/{user_id}", response_model=UserRead)
+def update_user(user_id: int, payload: UserUpdate, user: Annotated[User, Depends(permit(Action.USER_UPDATE))], db: Db):
+    return service.present(service.update_user(db, user, user_id, payload), user)
+
+
+# ───────────────────────────── Wnioski o role ─────────────────────────────
+# Role uprzywilejowane (Risk Manager, Zarząd, Audytor): admin składa wniosek, członek zarządu decyduje.
+role_requests_router = APIRouter(prefix="/api/v1/role-requests", tags=["role-requests"])
+
+
+@role_requests_router.get("", response_model=list[RoleRequestRead])
+def list_role_requests(
+    user: Annotated[User, Depends(permit(Action.ROLE_REQUEST_LIST))], db: Db, status: RoleRequestStatus | None = None,
+):
+    return role_requests.list_requests(db, user, status=status)
+
+
+@role_requests_router.post("", response_model=RoleRequestRead, status_code=status.HTTP_201_CREATED)
+def create_role_request(payload: RoleRequestCreate, user: Annotated[User, Depends(permit(Action.ROLE_REQUEST_CREATE))], db: Db):
+    return role_requests.create_request(db, user, payload)
+
+
+@role_requests_router.post("/{request_id}/approve", response_model=RoleRequestRead)
+def approve_role_request(
+    request_id: int, payload: RoleRequestApprove, user: Annotated[User, Depends(permit(Action.ROLE_REQUEST_APPROVE))], db: Db,
+):
+    """Zatwierdza wniosek i zmienia rolę w jednej transakcji. Rozpatruje członek zarządu inny niż osoba z wniosku."""
+    return role_requests.approve(db, user, request_id, payload)
+
+
+@role_requests_router.post("/{request_id}/reject", response_model=RoleRequestRead)
+def reject_role_request(
+    request_id: int, payload: RoleRequestReject, user: Annotated[User, Depends(permit(Action.ROLE_REQUEST_REJECT))], db: Db,
+):
+    return role_requests.reject(db, user, request_id, payload)

@@ -2,11 +2,11 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.audit import recorder as audit
+from app.audit import service as audit
 from app.audit.models import AuditAction
-from app.core.authz import ensure
+from app.core.errors import ensure
 from app.core.errors import BadRequest, Conflict, NotFound
-from app.identity import passwords
+from app.identity import security
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
@@ -52,7 +52,7 @@ def create_user(db: Session, actor: User, payload: UserCreate) -> User:
         email=payload.email,
         full_name=payload.full_name,
         role=payload.role,
-        hashed_password=passwords.hash_password(payload.password),
+        hashed_password=security.hash_password(payload.password),
     )
     db.add(user)
     audit.record(db, actor=actor, action=AuditAction.CREATE, entity=user)
@@ -126,7 +126,7 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
         ensure_responsibilities_allow(db, user, new_role=changes.get("role", user.role), deactivate=deactivates)
 
     if "password" in changes:
-        user.hashed_password = passwords.hash_password(changes.pop("password"))
+        user.hashed_password = security.hash_password(changes.pop("password"))
     for field, value in changes.items():
         setattr(user, field, value)
     audit.record(db, actor=actor, action=AuditAction.UPDATE, entity=user, before=before)

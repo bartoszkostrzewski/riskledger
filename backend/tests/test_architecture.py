@@ -13,8 +13,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 PURE = [
     "permissions",
     "identity/roles.py",
-    "identity/passwords.py",
-    "identity/tokens.py",
+    "identity/security.py",
     "risks/scoring.py",
     "audit/diff.py",
 ]
@@ -43,6 +42,12 @@ def _module_name(path: Path) -> str:
 PURE_MODULES = {_module_name(p) for p in _pure_files()}
 
 
+def test_pure_list_points_to_existing_files():
+    """Po zmianie nazwy pliku stary wpis w PURE po cichu wyłączyłby sprawdzanie – dlatego pilnujemy listy."""
+    missing = [entry for entry in PURE if not (APP / entry).exists()]
+    assert not missing, f"Nieistniejące wpisy w PURE: {missing}"
+
+
 def _imports(path: Path) -> set[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     names: set[str] = set()
@@ -51,7 +56,7 @@ def _imports(path: Path) -> set[str]:
             names.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             names.add(node.module)
-            # „from app.identity import tokens” importuje moduł app.identity.tokens
+            # „from app.identity import security” importuje moduł app.identity.security
             names.update(f"{node.module}.{alias.name}" for alias in node.names)
     return names
 
@@ -65,7 +70,7 @@ def test_pure_module_has_no_framework_imports(path):
 @pytest.mark.parametrize("path", _pure_files(), ids=lambda p: str(p.relative_to(APP)))
 def test_pure_module_imports_only_pure_app_modules(path):
     app_imports = {n for n in _imports(path) if n == "app" or n.startswith("app.")}
-    # Import pakietu nadrzędnego („from app.identity import tokens”) jest w porządku, liczy się moduł docelowy.
+    # Import pakietu nadrzędnego („from app.identity import security”) jest w porządku, liczy się moduł docelowy.
     def ok(name: str) -> bool:
         return (
             name in PURE_MODULES

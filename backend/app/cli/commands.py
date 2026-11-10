@@ -7,9 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  (rejestruje wszystkie modele, żeby relacje ORM się rozwiązały)
-from app.audit import recorder as audit
+from app.audit import service as audit
 from app.audit.models import AuditAction
-from app.identity import passwords
+from app.identity import security
 from app.identity.models import Role, User
 from app.identity.schemas import PASSWORD_MIN_LENGTH, NormalizedEmail
 from app.threats.catalog import THREATS
@@ -26,7 +26,7 @@ def _create_account(db: Session, email: str, full_name: str, password: str, role
     if db.scalar(select(User.id).where(User.email == email)) is not None:
         raise ValueError(f"Użytkownik {email} już istnieje")
 
-    user = User(email=email, full_name=full_name, role=role, hashed_password=passwords.hash_password(password))
+    user = User(email=email, full_name=full_name, role=role, hashed_password=security.hash_password(password))
     db.add(user)
     # Operacja z serwera, poza aplikacją: autorem wpisu jest „system”.
     audit.record(db, actor=None, action=AuditAction.CREATE, entity=user)

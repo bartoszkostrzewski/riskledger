@@ -3,9 +3,9 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.audit import recorder as audit
+from app.audit import service as audit
 from app.audit.models import AuditAction
-from app.core.authz import ensure
+from app.core.errors import ensure
 from app.core.errors import Conflict, NotFound
 from app.identity.dependencies import subject_of
 from app.identity.models import User

@@ -1,11 +1,15 @@
 """Wyjątki domenowe rzucane przez serwisy i ich zamiana na odpowiedzi HTTP.
 
 Serwisy nie znają FastAPI: rzucają te wyjątki, a main.py rejestruje handler.
+`ensure()` łączy silnik uprawnień z serwisami: decyzja odmowna → Forbidden (403) albo NotFound (404).
 """
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+
+from app import permissions
+from app.permissions import Action, Decision, Subject
 
 
 class DomainError(Exception):
@@ -37,6 +41,16 @@ class Conflict(DomainError):
 
 class Unprocessable(DomainError):
     status_code = 422
+
+
+def ensure(subject: Subject, action: Action, facts: Any = None, *, not_found: str = "Nie znaleziono obiektu") -> Decision:
+    decision = permissions.authorize(subject, action, facts)
+    if decision:
+        return decision
+    if decision.hide:
+        # Obiekt spoza zakresu odczytu: odpowiadamy jak przy braku obiektu, żeby nie zdradzać jego istnienia.
+        raise NotFound(not_found)
+    raise Forbidden(decision.reason)
 
 
 def install(app: FastAPI) -> None:

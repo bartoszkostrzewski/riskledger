@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 from app import permissions
 from app.assets.models import Asset
 from app.assets.schemas import AssetCreate, AssetRead, AssetUpdate
-from app.audit import recorder as audit
+from app.audit import service as audit
 from app.audit.models import AuditAction
-from app.core.authz import ensure
+from app.core.errors import ensure
 from app.core.errors import Conflict, NotFound, Unprocessable
 from app.identity.dependencies import subject_of
 from app.identity.models import User

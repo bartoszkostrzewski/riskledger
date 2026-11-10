@@ -8,12 +8,10 @@
 from collections.abc import Iterable
 from typing import Any
 
-from app.permissions.actions import Action
-from app.permissions.decision import Decision, allow, deny
-from app.permissions.facts import (
-    AssetFacts, Facts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, UserFacts,
-)
 from app.permissions.policies import POLICIES
+from app.permissions.types import (
+    Action, AssetFacts, Decision, Facts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, UserFacts, allow, deny,
+)
 
 __all__ = [
     "Action", "Decision", "Subject", "AssetFacts", "ThreatFacts", "UserFacts", "RoleGrantFacts",

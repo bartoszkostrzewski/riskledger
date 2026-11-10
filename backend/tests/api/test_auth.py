@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.config import settings
 from app.models import Role
-from app.identity import tokens
+from app.identity import security
 from tests.conftest import TEST_PASSWORD, headers_for, token_for
 
 
@@ -55,7 +55,7 @@ def test_garbage_token_is_rejected(client):
 
 def test_expired_token_is_rejected(client, make_user):
     user = make_user()
-    old = tokens.create_access_token(
+    old = security.create_access_token(
         str(user.id), role="admin", secret=settings.jwt_secret, algorithm=settings.jwt_algorithm,
         expires_minutes=1, now=datetime.now(timezone.utc) - timedelta(minutes=5),
     )

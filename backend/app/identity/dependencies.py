@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app import permissions
-from app.identity import tokens
+from app.identity import security
 from app.identity.models import User
 from app.permissions import Action, Subject
 
@@ -32,9 +32,9 @@ def get_current_user(
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     try:
-        claims = tokens.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
+        claims = security.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
         user_id = int(claims["sub"])
-    except (tokens.InvalidTokenError, KeyError, ValueError):
+    except (security.InvalidTokenError, KeyError, ValueError):
         raise _unauthorized()
 
     # Użytkownika czytamy z bazy przy każdym żądaniu: dezaktywacja konta lub zmiana roli

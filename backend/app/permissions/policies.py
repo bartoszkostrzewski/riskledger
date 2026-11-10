@@ -7,10 +7,9 @@ from collections.abc import Callable
 from typing import Any
 
 from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
-from app.permissions.actions import Action
-from app.permissions.decision import Decision, allow, deny
-from app.permissions.facts import AssetFacts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts
-from app.permissions.separation import decide_role_request
+from app.permissions.types import (
+    Action, AssetFacts, Decision, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow, deny,
+)
 
 Rule = Callable[[Subject, Any], Decision]
 
@@ -100,6 +99,36 @@ def request_role(subject: Subject, facts: RoleRequestFacts | None) -> Decision:
         return _denied(A)
     if facts is not None and facts.target_id == subject.id:
         return deny("Nie możesz składać wniosku o zmianę własnej roli")
+    return allow("role")
+
+
+# ───────────────────────────── Rozdział obowiązków ─────────────────────────────
+# Nikt nie zatwierdza własnej pracy; wyjątki tylko gdy brak drugiej osoby (jedyny RM, jednoosobowy zarząd). Wyjątek nie jest „furtką”: decyzja dozwolona
+# jako wyjątek niesie oznaczenie `exception`, które serwis zapisuje przy rekordzie, a audytor widzi w kolejce.
+GOVERNANCE_EXCEPTION = "governance"
+
+
+def decide_own_role_request(subject: Subject, facts: RoleRequestFacts) -> Decision:
+    """Członek zarządu rozpatruje wniosek dotyczący jego samego."""
+    if facts.other_board_members > 0:
+        return deny("Wniosek dotyczący Ciebie rozpatruje inny członek zarządu")
+    if not facts.governance_confirmed:
+        return deny(
+            "Jesteś jedynym członkiem zarządu. Rozpatrzenie wniosku dotyczącego Ciebie wymaga jawnego "
+            "potwierdzenia wyjątku governance (governance_exception) i uzasadnienia, np. uchwały wspólników"
+        )
+    return allow("role", exception=GOVERNANCE_EXCEPTION)
+
+
+def decide_role_request(subject: Subject, facts: RoleRequestFacts | None) -> Decision:
+    if subject.role != Role.BOARD:
+        return deny("Wnioski o role uprzywilejowane rozpatruje członek zarządu")
+    if facts is None:
+        return allow("role")
+    if not facts.pending:
+        return deny("Wniosek został już rozpatrzony")
+    if facts.target_id == subject.id:
+        return decide_own_role_request(subject, facts)
     return allow("role")
 
 

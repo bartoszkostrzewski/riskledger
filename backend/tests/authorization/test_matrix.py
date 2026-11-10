@@ -13,7 +13,7 @@ from app.identity.models import RoleRequest, RoleRequestStatus
 from app.identity.roles import Role
 from app.main import app
 from app.permissions import Action, AssetFacts, Subject, ThreatFacts, UserFacts
-from app.permissions.facts import RoleGrantFacts, RoleRequestFacts
+from app.permissions.types import RoleGrantFacts, RoleRequestFacts
 from app.threats.models import Threat, ThreatSource
 from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for

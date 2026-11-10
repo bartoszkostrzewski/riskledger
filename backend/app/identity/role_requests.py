@@ -8,9 +8,9 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.audit import recorder as audit
+from app.audit import service as audit
 from app.audit.models import AuditAction
-from app.core.authz import ensure
+from app.core.errors import ensure
 from app.core.errors import Conflict, NotFound, Unprocessable
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
@@ -18,7 +18,7 @@ from app.identity.roles import PRIVILEGED_ROLES, ROLE_LABEL
 from app.identity.schemas import RoleRequestApprove, RoleRequestCreate, RoleRequestReject
 from app.identity.service import ensure_responsibilities_allow
 from app.permissions import Action
-from app.permissions.facts import RoleRequestFacts
+from app.permissions.types import RoleRequestFacts
 
 NOT_FOUND = "Nie znaleziono wniosku"
 

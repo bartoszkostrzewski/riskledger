@@ -2,14 +2,14 @@ import pytest
 
 from app.cli.commands import create_admin, create_board_member
 from app.models import Role
-from app.identity import passwords
+from app.identity import security
 
 
 def test_create_admin(db):
     user = create_admin(db, "Admin@Firma.pl", "Anna Nowak", "bardzo-dlugie-haslo")
     assert user.role == Role.ADMIN
     assert user.email == "admin@firma.pl"
-    assert passwords.verify_password("bardzo-dlugie-haslo", user.hashed_password)
+    assert security.verify_password("bardzo-dlugie-haslo", user.hashed_password)
 
 
 @pytest.mark.parametrize("email,password", [("admin@firma.pl", "krotkie"), ("nie-email", "bardzo-dlugie-haslo")])
