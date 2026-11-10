@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -19,6 +19,7 @@ role_enum = SAEnum(Role, name="user_role")
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("failed_login_attempts >= 0", name="ck_users_failed_login_attempts"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
@@ -29,6 +30,9 @@ class User(Base):
     # Hasło nadane przez administratora (nowe konto, reset) zna on sam, więc właściciel konta musi je zmienić,
     # zanim zrobi cokolwiek innego. Konta z CLI hasło wpisuje sama osoba, dlatego tam flaga zostaje false.
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Blokada po serii nieudanych logowań (identity/lockout.py).
+    failed_login_attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     assets: Mapped[list["Asset"]] = relationship(back_populates="owner")

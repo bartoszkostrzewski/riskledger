@@ -3,8 +3,10 @@ import { useState } from "react";
 import { apiPatch } from "../../api/client";
 import type { Role, User, UserUpdate } from "../../api/types";
 import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
-import { ROLE_LABEL } from "../../lib/labels";
+import { formatDateTime, ROLE_LABEL } from "../../lib/labels";
 import { Badge, Table, td } from "../ui";
+
+const isLocked = (u: User) => !!u.locked_until && new Date(u.locked_until) > new Date();
 
 /** Lista kont z edycją roli i (de)aktywacją. Własnego konta admin nie może zablokować – pilnuje tego też API. */
 export function UserTable({ users, currentUserId, onChanged }: { users: User[]; currentUserId: number; onChanged: () => void }) {
@@ -57,6 +59,13 @@ export function UserTable({ users, currentUserId, onChanged }: { users: User[]; 
               </td>
               <td className={td}>
                 {u.is_active ? <Badge>Aktywne</Badge> : <Badge className="bg-slate-50 text-slate-400 ring-slate-300/40">Nieaktywne</Badge>}
+                {isLocked(u) && (
+                  <Badge className="ml-1 bg-amber-50 text-amber-800 ring-amber-600/20">
+                    <span title="Zbyt wiele nieudanych logowań. Blokada mija sama; odblokowuje też reset hasła.">
+                      Zablokowane do {formatDateTime(u.locked_until!)}
+                    </span>
+                  </Badge>
+                )}
               </td>
               <td className={`${td} text-right`}>
                 {!self && (

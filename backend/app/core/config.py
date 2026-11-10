@@ -14,5 +14,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=480, ge=1)  # 8 h, jeden dzień pracy
 
+    # Ochrona przed zgadywaniem haseł: tyle nieudanych prób blokuje konto na tyle minut.
+    login_max_failed_attempts: int = Field(default=10, ge=1)
+    login_lockout_minutes: int = Field(default=15, ge=1)
+
 
 settings = Settings()

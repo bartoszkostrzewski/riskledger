@@ -14,6 +14,7 @@ PURE = [
     "permissions",
     "identity/roles.py",
     "identity/security.py",
+    "identity/lockout.py",
     "risks/scoring.py",
     "audit/diff.py",
 ]

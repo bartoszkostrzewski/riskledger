@@ -1,12 +1,15 @@
 """Operacje na kontach użytkowników (transakcyjne, z wpisem w audit logu)."""
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
 from app.audit.models import AuditAction
+from app.core.config import settings
 from app.core.errors import ensure
 from app.core.errors import BadRequest, Conflict, NotFound, Unprocessable
-from app.identity import security
+from app.identity import lockout, security
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
@@ -30,6 +33,44 @@ def _get(db: Session, user_id: int) -> User:
     if user is None:
         raise NotFound(NOT_FOUND)
     return user
+
+
+def _lockout_policy() -> lockout.LockoutPolicy:
+    return lockout.LockoutPolicy(settings.login_max_failed_attempts, settings.login_lockout_minutes)
+
+
+def _lockout_state(user: User) -> lockout.LockoutState:
+    locked_until = user.locked_until
+    if locked_until is not None and locked_until.tzinfo is None:
+        # SQLite (testy) zwraca daty bez strefy; w bazie zapisujemy zawsze UTC.
+        locked_until = locked_until.replace(tzinfo=timezone.utc)
+    return lockout.LockoutState(user.failed_login_attempts, locked_until)
+
+
+def authenticate(db: Session, email: str, password: str, *, now: datetime | None = None) -> User | None:
+    """Zwraca konto przy udanym logowaniu, w każdym innym przypadku None – bez zdradzania przyczyny.
+
+    Zły e-mail, złe hasło, konto nieaktywne i zablokowane dają ten sam wynik i ten sam czas odpowiedzi.
+    """
+    now = now or datetime.now(timezone.utc)
+    # FOR UPDATE: równoległe nieudane próby nie nadpisują sobie licznika.
+    user = db.scalar(select(User).where(User.email == email.strip().lower()).with_for_update())
+    # Hasło sprawdzamy zawsze (także dla nieznanego i zablokowanego konta), żeby czas odpowiedzi był taki sam.
+    password_ok = security.verify_password(password, user.hashed_password if user else None)
+    if user is None:
+        return None   # nieznany e-mail: nic nie zapisujemy, żeby nie tworzyć śladów nieistniejących kont
+
+    state = _lockout_state(user)
+    if lockout.is_locked(state, now):
+        db.rollback()   # zwalnia blokadę wiersza; stan bez zmian, próba nie przedłuża blokady
+        return None
+
+    success = password_ok and user.is_active
+    new_state = lockout.after_success() if success else lockout.after_failure(state, now, _lockout_policy())
+    user.failed_login_attempts = new_state.failed_attempts
+    user.locked_until = new_state.locked_until
+    db.commit()
+    return user if success else None
 
 
 def list_users(db: Session, actor: User) -> list[User]:
@@ -128,6 +169,8 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
 
     if "password" in changes:
         user.hashed_password = security.hash_password(changes.pop("password"))
+        # Nowe hasło to także sposób na odblokowanie konta po serii nieudanych logowań.
+        user.failed_login_attempts, user.locked_until = 0, None
         # Reset cudzego hasła: nowe hasło zna admin, więc właściciel konta musi je zmienić.
         # Własne hasło admin zna sam, więc nie blokujemy go po jego zmianie.
         if user.id != actor.id:

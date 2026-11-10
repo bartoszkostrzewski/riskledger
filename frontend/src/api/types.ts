@@ -24,6 +24,8 @@ export interface User {
   is_active: boolean;
   /** Hasło nadał administrator (nowe konto, reset): do czasu zmiany API odrzuca inne operacje. */
   must_change_password?: boolean;
+  /** Blokada po serii nieudanych logowań: do tej chwili (ISO); data z przeszłości = blokada wygasła. */
+  locked_until?: string | null;
   created_at?: string;
   my_relation?: string[];
   can?: Can;

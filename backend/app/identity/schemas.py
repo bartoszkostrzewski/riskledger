@@ -27,6 +27,9 @@ class UserRead(BaseModel):
     role: Role
     is_active: bool
     must_change_password: bool = Field(description="Hasło nadane przez administratora – trzeba je zmienić")
+    locked_until: datetime | None = Field(
+        description="Konto zablokowane po serii nieudanych logowań do tej chwili; odblokowuje je też reset hasła",
+    )
     created_at: datetime
     my_relation: list[str] = Field(default_factory=list, description="self, gdy to Twoje konto")
     can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, request_role)")

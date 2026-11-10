@@ -3,7 +3,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -26,12 +25,15 @@ auth_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 @auth_router.post("/login", response_model=Token)
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Db):
-    """Logowanie formularzem OAuth2: w polu `username` podaj e-mail."""
-    user = db.scalar(select(User).where(User.email == form.username.strip().lower()))
-    password_ok = security.verify_password(form.password, user.hashed_password if user else None)
+    """Logowanie formularzem OAuth2: w polu `username` podaj e-mail.
 
-    # Ten sam komunikat dla złego hasła, nieznanego e-maila i konta nieaktywnego – nie zdradzamy, które konta istnieją.
-    if user is None or not password_ok or not user.is_active:
+    Po serii nieudanych prób konto jest czasowo blokowane (ustawienia `login_*` w konfiguracji).
+    """
+    user = service.authenticate(db, form.username, form.password)
+
+    # Ten sam komunikat dla złego hasła, nieznanego e-maila, konta nieaktywnego i zablokowanego –
+    # nie zdradzamy, które konta istnieją ani które są zablokowane.
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Nieprawidłowy e-mail lub hasło",
