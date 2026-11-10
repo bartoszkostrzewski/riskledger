@@ -44,19 +44,23 @@ def record(
     action: AuditAction,
     entity: Base,
     before: dict[str, Any] | None = None,
+    changes: dict[str, Any] | None = None,
+    actor_label: str = SYSTEM_ACTOR,
 ) -> AuditLog | None:
     """Dodaje wpis do sesji (bez commita). Edycja bez faktycznych zmian nie jest logowana.
 
-    actor=None oznacza operację systemową (np. z CLI na serwerze): autor zapisany jako „system”.
+    actor=None oznacza operację bez zalogowanej osoby: z CLI na serwerze („system”) albo nieudane
+    logowanie (`actor_label`). `changes` podaje się wprost dla zdarzeń, które nie są edycją encji.
     """
     db.flush()   # nadaje id nowym encjom, zanim je zapiszemy w logu
-    changes = audit_diff.diff(before or {}, snapshot(entity))
-    if action == AuditAction.UPDATE and not changes:
-        return None
+    if changes is None:
+        changes = audit_diff.diff(before or {}, snapshot(entity))
+        if action == AuditAction.UPDATE and not changes:
+            return None
     entry = AuditLog(
         occurred_at=datetime.now(timezone.utc),   # jawnie, a nie z bazy: czas jest częścią hasha
         actor_id=actor.id if actor else None,
-        actor_email=actor.email if actor else SYSTEM_ACTOR,
+        actor_email=actor.email if actor else actor_label,
         action=action,
         entity_type=entity.__tablename__,
         entity_id=entity.id,

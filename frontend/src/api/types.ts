@@ -96,7 +96,9 @@ export interface MitigationPlan {
   completed_at: string | null;
 }
 
-export type AuditAction = "create" | "update" | "archive" | "restore" | "approve" | "reject";
+export type AuditAction =
+  | "create" | "update" | "archive" | "restore" | "approve" | "reject"
+  | "login" | "login_failed" | "account_locked";
 
 /** Wpis audit logu z API: `changes` to diff pól { pole: { old, new } }. */
 export interface AuditLogEntry {

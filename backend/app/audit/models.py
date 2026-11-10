@@ -16,6 +16,10 @@ class AuditAction(str, enum.Enum):
     RESTORE = "restore"
     APPROVE = "approve"
     REJECT = "reject"
+    # Zdarzenia logowania (ISO 27001 A.8.15). Nieznany e-mail nie trafia tutaj – nie ma konta, którego by dotyczył.
+    LOGIN = "login"
+    LOGIN_FAILED = "login_failed"
+    ACCOUNT_LOCKED = "account_locked"
 
 
 class AuditLog(Base):

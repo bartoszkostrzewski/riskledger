@@ -15,6 +15,9 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   restore: "Przywrócenie",
   approve: "Zatwierdzenie",
   reject: "Odrzucenie",
+  login: "Logowanie",
+  login_failed: "Nieudane logowanie",
+  account_locked: "Blokada konta",
 };
 
 const ENTITY_LABEL: Record<string, string> = {

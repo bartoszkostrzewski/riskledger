@@ -69,8 +69,28 @@ def authenticate(db: Session, email: str, password: str, *, now: datetime | None
     new_state = lockout.after_success() if success else lockout.after_failure(state, now, _lockout_policy())
     user.failed_login_attempts = new_state.failed_attempts
     user.locked_until = new_state.locked_until
+    _record_login(db, user, success, state, new_state)
     db.commit()
     return user if success else None
+
+
+# Autor nieudanej próby jest nieznany (ktoś podał e-mail tego konta), więc nie przypisujemy jej właścicielowi.
+UNAUTHENTICATED_ACTOR = "unauthenticated"
+
+
+def _record_login(db: Session, user: User, success: bool,
+                  before: lockout.LockoutState, after: lockout.LockoutState) -> None:
+    """Zdarzenia logowania w audit logu (ISO 27001 A.8.15). Hasła i wpisanego e-maila nie zapisujemy."""
+    if success:
+        audit.record(db, actor=user, action=AuditAction.LOGIN, entity=user, changes={})
+        return
+    if after.locked_until is not None and before.locked_until != after.locked_until:
+        changes = {"locked_until": {"old": None, "new": after.locked_until.isoformat()}}
+        action = AuditAction.ACCOUNT_LOCKED
+    else:
+        changes = {"failed_login_attempts": {"old": before.failed_attempts, "new": after.failed_attempts}}
+        action = AuditAction.LOGIN_FAILED
+    audit.record(db, actor=None, action=action, entity=user, changes=changes, actor_label=UNAUTHENTICATED_ACTOR)
 
 
 def list_users(db: Session, actor: User) -> list[User]:
