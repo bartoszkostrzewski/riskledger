@@ -22,6 +22,8 @@ export interface User {
   full_name: string;
   role: Role;
   is_active: boolean;
+  /** Hasło nadał administrator (nowe konto, reset): do czasu zmiany API odrzuca inne operacje. */
+  must_change_password?: boolean;
   created_at?: string;
   my_relation?: string[];
   can?: Can;

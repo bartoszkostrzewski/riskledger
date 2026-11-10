@@ -5,13 +5,13 @@ from sqlalchemy.orm import Session
 from app.audit import service as audit
 from app.audit.models import AuditAction
 from app.core.errors import ensure
-from app.core.errors import BadRequest, Conflict, NotFound
+from app.core.errors import BadRequest, Conflict, NotFound, Unprocessable
 from app.identity import security
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
 from app import permissions
-from app.identity.schemas import UserCreate, UserRead, UserUpdate
+from app.identity.schemas import PasswordChange, UserCreate, UserRead, UserUpdate
 from app.permissions import Action, RoleGrantFacts, RoleRequestFacts, UserFacts
 from app.permissions.responsibilities import RESPONSIBILITY_LABEL, Responsibility, can_hold
 # Odpowiedzialności to relacje z obiektami innych modułów; czytamy tylko ich modele, nie routery.
@@ -53,6 +53,7 @@ def create_user(db: Session, actor: User, payload: UserCreate) -> User:
         full_name=payload.full_name,
         role=payload.role,
         hashed_password=security.hash_password(payload.password),
+        must_change_password=True,   # hasło startowe zna administrator
     )
     db.add(user)
     audit.record(db, actor=actor, action=AuditAction.CREATE, entity=user)
@@ -127,12 +128,31 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
 
     if "password" in changes:
         user.hashed_password = security.hash_password(changes.pop("password"))
+        # Reset cudzego hasła: nowe hasło zna admin, więc właściciel konta musi je zmienić.
+        # Własne hasło admin zna sam, więc nie blokujemy go po jego zmianie.
+        if user.id != actor.id:
+            user.must_change_password = True
     for field, value in changes.items():
         setattr(user, field, value)
     audit.record(db, actor=actor, action=AuditAction.UPDATE, entity=user, before=before)
     db.commit()
     db.refresh(user)
     return user
+
+
+def change_own_password(db: Session, user: User, payload: PasswordChange) -> None:
+    """Zmiana własnego hasła przez właściciela konta; zdejmuje wymóg zmiany po resecie."""
+    if not security.verify_password(payload.current_password, user.hashed_password):
+        raise BadRequest("Obecne hasło jest nieprawidłowe")
+    if payload.new_password == payload.current_password:
+        raise Unprocessable("Nowe hasło musi różnić się od obecnego")
+
+    before = audit.snapshot(user)
+    user.hashed_password = security.hash_password(payload.new_password)
+    user.must_change_password = False
+    # W logu hash jest maskowany (audit/diff.py), widać tylko fakt zmiany hasła i zdjęcie flagi.
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=user, before=before)
+    db.commit()
 
 
 def present(target: User, actor: User) -> UserRead:

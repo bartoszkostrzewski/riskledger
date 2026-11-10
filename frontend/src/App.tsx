@@ -10,13 +10,17 @@ import { ROLE_LABEL } from "./lib/labels";
 import AdminDashboard from "./pages/AdminDashboard";
 import AuditorDashboard from "./pages/AuditorDashboard";
 import BoardDashboard from "./pages/BoardDashboard";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
 import EmployeeDashboard from "./pages/EmployeeDashboard";
 import LoginPage from "./pages/LoginPage";
 import RiskManagerDashboard from "./pages/RiskManagerDashboard";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user } = useSession();
-  return user ? <>{children}</> : <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
+  // Hasło od administratora: API i tak odrzuci inne operacje, więc od razu pokazujemy formularz zmiany.
+  if (user.must_change_password) return <ChangePasswordPage />;
+  return <>{children}</>;
 }
 
 /** Strażnik trasy po stronie UI. Właściwa kontrola dostępu odbywa się w API. */

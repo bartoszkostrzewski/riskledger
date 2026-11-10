@@ -4,6 +4,10 @@ const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 // nie wyciągnie go z magazynu przeglądarki. Koszt: odświeżenie strony = ponowne logowanie.
 let accessToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
+let onPasswordChangeRequired: (() => void) | null = null;
+
+/** Kod błędu z API, gdy hasło nadane przez administratora trzeba najpierw zmienić. */
+export const PASSWORD_CHANGE_REQUIRED = "password_change_required";
 
 export const setAccessToken = (token: string | null) => {
   accessToken = token;
@@ -14,8 +18,13 @@ export const setUnauthorizedHandler = (handler: (() => void) | null) => {
   onUnauthorized = handler;
 };
 
+/** Wywoływane, gdy API zażąda zmiany hasła (np. admin zresetował je w trakcie sesji). */
+export const setPasswordChangeHandler = (handler: (() => void) | null) => {
+  onPasswordChangeRequired = handler;
+};
+
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -50,7 +59,9 @@ async function request<T>(method: string, path: string, { json, form, signal }: 
   if (res.status === 401 && accessToken) onUnauthorized?.();
   if (!res.ok) {
     const data: unknown = await res.json().catch(() => null);
-    throw new ApiError(res.status, errorMessage(data, `${res.status} ${res.statusText}`));
+    const code = (data as { code?: unknown } | null)?.code;
+    if (res.status === 403 && code === PASSWORD_CHANGE_REQUIRED) onPasswordChangeRequired?.();
+    throw new ApiError(res.status, errorMessage(data, `${res.status} ${res.statusText}`), typeof code === "string" ? code : undefined);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }

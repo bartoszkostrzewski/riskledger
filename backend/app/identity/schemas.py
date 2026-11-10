@@ -26,6 +26,7 @@ class UserRead(BaseModel):
     full_name: str
     role: Role
     is_active: bool
+    must_change_password: bool = Field(description="Hasło nadane przez administratora – trzeba je zmienić")
     created_at: datetime
     my_relation: list[str] = Field(default_factory=list, description="self, gdy to Twoje konto")
     can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, request_role)")
@@ -46,6 +47,12 @@ class UserCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     role: Role
     password: Password
+
+
+class PasswordChange(BaseModel):
+    # Obecne hasło bez min_length: konta sprzed wprowadzenia limitu też muszą móc je podać.
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
 
 
 class UserUpdate(BaseModel):

@@ -10,6 +10,8 @@ def test_create_admin(db):
     assert user.role == Role.ADMIN
     assert user.email == "admin@firma.pl"
     assert security.verify_password("bardzo-dlugie-haslo", user.hashed_password)
+    # Hasło z CLI wpisuje sama osoba, więc nie musi go zmieniać po pierwszym logowaniu.
+    assert user.must_change_password is False
 
 
 @pytest.mark.parametrize("email,password", [("admin@firma.pl", "krotkie"), ("nie-email", "bardzo-dlugie-haslo")])

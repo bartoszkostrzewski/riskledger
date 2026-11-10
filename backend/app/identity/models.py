@@ -26,6 +26,9 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(role_enum, default=Role.EMPLOYEE)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Hasło nadane przez administratora (nowe konto, reset) zna on sam, więc właściciel konta musi je zmienić,
+    # zanim zrobi cokolwiek innego. Konta z CLI hasło wpisuje sama osoba, dlatego tam flaga zostaje false.
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     assets: Mapped[list["Asset"]] = relationship(back_populates="owner")

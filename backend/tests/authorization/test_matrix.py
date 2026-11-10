@@ -135,6 +135,7 @@ ENDPOINTS: dict[Action, Any] = {
 # Endpointy dostępne dla każdego zalogowanego albo bez logowania – poza macierzą akcji.
 OUTSIDE_MATRIX = {
     ("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me"), ("GET", "/api/v1/auth/me/responsibilities"),
+    ("POST", "/api/v1/auth/change-password"),
     ("GET", "/health"),
 }
 

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.errors import Forbidden
 from app import permissions
 from app.identity import security
 from app.identity.models import User
@@ -27,10 +28,14 @@ def _unauthorized(detail: str = "Nieprawidłowe lub wygasłe dane uwierzytelniaj
     )
 
 
-def get_current_user(
+PASSWORD_CHANGE_REQUIRED = "password_change_required"
+
+
+def get_authenticated_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
+    """Ważny token i aktywne konto. Nie sprawdza wymuszonej zmiany hasła – patrz get_current_user."""
     try:
         claims = security.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
         user_id = int(claims["sub"])
@@ -42,6 +47,23 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise _unauthorized()
+    return user
+
+
+# Tylko dla /auth/me i /auth/change-password: tam musi trafić osoba, która dopiero ma zmienić hasło.
+AuthenticatedUser = Annotated[User, Depends(get_authenticated_user)]
+
+
+def get_current_user(user: AuthenticatedUser) -> User:
+    """Zalogowany użytkownik, który może korzystać z aplikacji. Domyślna zależność każdego endpointu.
+
+    Blokadę sprawdzamy tutaj, a nie w poszczególnych endpointach, więc nowy endpoint nie może jej przypadkiem ominąć.
+    """
+    if user.must_change_password:
+        raise Forbidden(
+            "Hasło zostało nadane przez administratora. Zmień je, aby korzystać z aplikacji",
+            code=PASSWORD_CHANGE_REQUIRED,
+        )
     return user
 
 

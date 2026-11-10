@@ -2,7 +2,9 @@
 // Przy przejściu na Keycloak zmieni się tylko ten plik; strony korzystają z useSession()/useCurrentUser().
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { apiGet, apiPostForm, setAccessToken, setUnauthorizedHandler } from "../api/client";
+import {
+  apiGet, apiPost, apiPostForm, setAccessToken, setPasswordChangeHandler, setUnauthorizedHandler,
+} from "../api/client";
 import type { User } from "../api/types";
 
 interface TokenResponse {
@@ -17,6 +19,8 @@ interface Session {
   notice: string | null;
   login: (email: string, password: string) => Promise<void>;
   logout: (reason?: string) => void;
+  /** Zmiana własnego hasła; po sukcesie odświeża dane użytkownika (zdjęta flaga must_change_password). */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -35,7 +39,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => logout("Sesja wygasła lub konto zostało zablokowane. Zaloguj się ponownie."));
-    return () => setUnauthorizedHandler(null);
+    // Reset hasła w trakcie sesji: zamiast błędów na każdym ekranie pokazujemy formularz zmiany hasła.
+    setPasswordChangeHandler(() => setUser((u) => (u ? { ...u, must_change_password: true } : u)));
+    return () => {
+      setUnauthorizedHandler(null);
+      setPasswordChangeHandler(null);
+    };
   }, [logout]);
 
   const login = useCallback(
@@ -59,7 +68,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [logout],
   );
 
-  const value = useMemo<Session>(() => ({ user, notice, login, logout }), [user, notice, login, logout]);
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await apiPost<void>("/api/v1/auth/change-password", {
+      current_password: currentPassword,
+      new_password: newPassword,
+    });
+    setUser(await apiGet<User>("/api/v1/auth/me"));
+  }, []);
+
+  const value = useMemo<Session>(
+    () => ({ user, notice, login, logout, changePassword }),
+    [user, notice, login, logout, changePassword],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -9,10 +9,10 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.identity import role_requests, security, service
-from app.identity.dependencies import CurrentUser, permit
+from app.identity.dependencies import AuthenticatedUser, CurrentUser, permit
 from app.identity.models import RoleRequestStatus, User
 from app.identity.schemas import (
-    ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
+    PasswordChange, ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
     UserCreate, UserDirectoryEntry, UserRead, UserUpdate,
 )
 from app.permissions import Action
@@ -49,8 +49,15 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Db):
 
 
 @auth_router.get("/me", response_model=UserRead)
-def me(user: CurrentUser):
+def me(user: AuthenticatedUser):
+    """Dostępne także przy wymuszonej zmianie hasła: frontend po polu `must_change_password` pokazuje formularz."""
     return service.present(user, user)
+
+
+@auth_router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(payload: PasswordChange, user: AuthenticatedUser, db: Db):
+    """Zmiana własnego hasła. Po resecie przez administratora to jedyna operacja (poza /me), na którą API pozwala."""
+    service.change_own_password(db, user, payload)
 
 
 @auth_router.get("/me/responsibilities", response_model=ResponsibilitiesRead)
