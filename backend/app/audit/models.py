@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, func
+from sqlalchemy import JSON, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, SmallInteger, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -38,5 +38,11 @@ class AuditLog(Base):
     entity_id: Mapped[int] = mapped_column(Integer)
     # {"pole": {"old": ..., "new": ...}}; JSONB w Postgresie, zwykły JSON w SQLite (testy).
     changes: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+
+    # Łańcuch hashy (audit/chain.py). UNIQUE na prev_hash: dwa wpisy nie mogą wskazywać tego samego
+    # poprzednika, więc baza odrzuci „rozwidlenie” łańcucha zamiast po cichu je zapisać.
+    prev_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    hash: Mapped[str] = mapped_column(String(64))
+    hash_version: Mapped[int] = mapped_column(SmallInteger)
 
     actor: Mapped[User | None] = relationship()

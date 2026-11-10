@@ -3,14 +3,16 @@
     docker compose exec backend python -m app.cli create-admin --email admin@firma.pl --name "Anna Nowak"
     docker compose exec backend python -m app.cli create-board-member --email prezes@firma.pl --name "Jan Kowalski"
     docker compose exec backend python -m app.cli seed-threats
+    docker compose exec backend python -m app.cli audit-checkpoint
 
 Hasło jest pobierane interaktywnie (nie trafia do historii poleceń) albo ze zmiennej
 RISKLEDGER_ADMIN_PASSWORD, gdy potrzebny jest tryb nieinteraktywny (np. skrypt).
 """
 import argparse
+import json
 import sys
 
-from app.cli.commands import create_admin, create_board_member, read_password, seed_threats
+from app.cli.commands import audit_checkpoint, create_admin, create_board_member, read_password, seed_threats
 from app.core.database import SessionLocal
 from app.identity.role_requests import active_admin_count
 from app.identity.roles import admin_limit_warning
@@ -29,7 +31,15 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--email", required=True)
         p.add_argument("--name", required=True, help="Imię i nazwisko")
     sub.add_parser("seed-threats", help="Wgraj startowy katalog zagrożeń (ISO 27005)")
+    sub.add_parser("audit-checkpoint", help="Sprawdź łańcuch audit logu i wypisz checkpoint (JSON) do zapisania poza systemem")
     args = parser.parse_args(argv)
+
+    if args.command == "audit-checkpoint":
+        with SessionLocal() as db:
+            checkpoint = audit_checkpoint(db)
+        print(json.dumps(checkpoint, ensure_ascii=False, indent=2))
+        # Kod wyjścia 1 przy uszkodzonym łańcuchu – skrypt (np. zadanie cykliczne) wykryje problem bez parsowania.
+        return 0 if checkpoint["chain_valid"] else 1
 
     if args.command == "seed-threats":
         with SessionLocal() as db:

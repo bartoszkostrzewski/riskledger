@@ -108,6 +108,23 @@ export interface AuditLogEntry {
   entity_type: string;
   entity_id: number;
   changes: Record<string, { old: unknown; new: unknown }>;
+  prev_hash: string;
+  hash: string;
+  hash_version: number;
+}
+
+/** Wynik GET /api/v1/audit-log/verify: przeliczenie łańcucha hashy od pierwszego wpisu. */
+export interface AuditVerifyResult {
+  valid: boolean;
+  entries_checked: number;
+  last_entry_id: number | null;
+  chain_hash: string;
+  first_broken_id: number | null;
+  reason: string | null;
+  checkpoint_matches: boolean | null;
+  algorithm: string;
+  hash_version: number;
+  verified_at: string;
 }
 
 /** Katalog osób (bez e-maili) – dostępny dla każdego zalogowanego. */

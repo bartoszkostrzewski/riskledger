@@ -17,6 +17,7 @@ PURE = [
     "identity/lockout.py",
     "risks/scoring.py",
     "audit/diff.py",
+    "audit/chain.py",
 ]
 FORBIDDEN = ("sqlalchemy", "fastapi", "starlette", "alembic")
 

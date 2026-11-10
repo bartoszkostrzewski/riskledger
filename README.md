@@ -64,7 +64,13 @@ w audit logu. **Ograniczenie:** osoba z uprawnieniami superusera bazy danych mo�
 
 **Audit log jest tylko do dopisywania także w bazie:** trigger w PostgreSQL odrzuca `UPDATE`, `DELETE`
 i `TRUNCATE` na tabeli `audit_log`, a konta z wpisami w dzienniku nie da się usunąć. Superuser bazy może
-trigger wyłączyć; taką ingerencję ma wykryć łańcuch hashy wpisów.
+trigger wyłączyć, ale taką ingerencję wykryje łańcuch hashy: każdy wpis zawiera hash poprzedniego.
+
+- Audytor sprawdza łańcuch przez `GET /api/v1/audit-log/verify`.
+- Checkpoint (hash ostatniego wpisu) do zapisania poza systemem, np. w raporcie audytora:
+  `docker compose exec backend python -m app.cli audit-checkpoint`. Kod wyjścia 1 oznacza uszkodzony łańcuch.
+- Przy kolejnym audycie podaj go do weryfikacji (`?checkpoint_entry_id=...&checkpoint_hash=...`): wykryje to
+  także usunięcie ostatnich wpisów albo przeliczenie całego łańcucha od nowa.
 
 ## Praca na co dzień
 

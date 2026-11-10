@@ -1,10 +1,12 @@
+from dataclasses import asdict
+from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.audit import service
-from app.audit.schemas import AuditLogRead
+from app.audit import chain, service
+from app.audit.schemas import AuditLogRead, AuditVerifyRead
 from app.core.database import get_db
 from app.identity.dependencies import permit
 from app.identity.models import User
@@ -32,4 +34,26 @@ def list_audit_log(
     """
     return service.list_entries(
         db, user, entity_type=entity_type, entity_id=entity_id, actor_id=actor_id, skip=skip, limit=limit,
+    )
+
+
+@router.get("/verify", response_model=AuditVerifyRead)
+def verify_audit_log(
+    user: Annotated[User, Depends(permit(Action.AUDIT_VERIFY))],
+    db: Db,
+    checkpoint_entry_id: Annotated[int | None, Query(ge=1)] = None,
+    checkpoint_hash: Annotated[str | None, Query(pattern="^[0-9a-f]{64}$")] = None,
+):
+    """Przelicza łańcuch hashy od pierwszego wpisu (tylko audytor).
+
+    Podaj zapisany wcześniej checkpoint (`checkpoint_entry_id` + `checkpoint_hash`), żeby wykryć także
+    usunięcie ostatnich wpisów albo przepisanie łańcucha od nowa.
+    """
+    if (checkpoint_entry_id is None) != (checkpoint_hash is None):
+        raise HTTPException(status_code=422, detail="Checkpoint wymaga obu pól: checkpoint_entry_id i checkpoint_hash")
+    checkpoint = chain.Checkpoint(checkpoint_entry_id, checkpoint_hash) if checkpoint_entry_id else None
+    result = service.verify_for(db, user, checkpoint)
+    return AuditVerifyRead(
+        **asdict(result), algorithm=chain.ALGORITHM, hash_version=chain.HASH_VERSION,
+        verified_at=datetime.now(timezone.utc),
     )

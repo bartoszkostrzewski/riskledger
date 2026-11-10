@@ -1,6 +1,8 @@
 import { Fragment, useState } from "react";
 
 import { useAuditLog, useManagedUsers, useRoleRequests } from "../api/hooks";
+import { MAX_RECOMMENDED_ADMINS } from "../auth/roles";
+import { IntegrityCheck } from "../components/audit/IntegrityCheck";
 import { RoleRequestTable } from "../components/roles/RoleRequestTable";
 import type { AuditAction, AuditLogEntry } from "../api/types";
 import { Badge, Card, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
@@ -74,12 +76,18 @@ export default function AuditorDashboard() {
         <StatCard
           label="Konta administratorów"
           value={admins.length}
-          tone={admins.length > 2 ? "warning" : "good"}
-          hint={admins.length > 2 ? "Więcej niż 2 – sprawdź zasadność" : "W normie (≤ 2)"}
+          tone={admins.length > MAX_RECOMMENDED_ADMINS ? "warning" : "good"}
+          hint={admins.length > MAX_RECOMMENDED_ADMINS
+            ? `Więcej niż ${MAX_RECOMMENDED_ADMINS} – sprawdź zasadność`
+            : `W normie (≤ ${MAX_RECOMMENDED_ADMINS})`}
         />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">
+        <Card title="Integralność audit logu" className="lg:col-span-3">
+          <IntegrityCheck />
+        </Card>
+
         <Card title="Audit log" className="lg:col-span-3">
           <div className="mb-4 flex flex-wrap gap-3">
             <label className="text-sm">

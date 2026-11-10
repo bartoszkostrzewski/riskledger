@@ -1,12 +1,14 @@
 """Operacje wywoływane z CLI, oddzielone od argparse, żeby dało się je testować."""
 import getpass
 import os
+from datetime import datetime, timezone
 
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  (rejestruje wszystkie modele, żeby relacje ORM się rozwiązały)
+from app.audit import chain
 from app.audit import service as audit
 from app.audit.models import AuditAction
 from app.identity import security
@@ -60,6 +62,25 @@ def seed_threats(db: Session) -> int:
     db.add_all(new)
     db.commit()
     return len(new)
+
+
+def audit_checkpoint(db: Session) -> dict:
+    """Przelicza łańcuch audit logu i zwraca checkpoint do zapisania poza systemem (np. w raporcie audytora).
+
+    Później porównuje się go z `GET /api/v1/audit-log/verify?checkpoint_entry_id=...&checkpoint_hash=...`.
+    """
+    result = audit.verify_chain(db)
+    return {
+        "algorithm": chain.ALGORITHM,
+        "hash_version": chain.HASH_VERSION,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "entries": result.entries_checked,
+        "last_entry_id": result.last_entry_id,
+        "chain_hash": result.chain_hash,
+        "chain_valid": result.valid,
+        "first_broken_id": result.first_broken_id,
+        "reason": result.reason,
+    }
 
 
 def read_password() -> str:

@@ -176,4 +176,6 @@ POLICIES: dict[Action, Rule] = {
     # ── Audit log: niezależność audytu (ISO 27001 9.2) – pełny dziennik czyta wyłącznie audytor. ──
     Action.AUDIT_READ: roles(AUD),
     Action.AUDIT_READ_OWN: roles(EMP, AUD),
+    # Weryfikacja integralności to część niezależnej kontroli – tylko audytor.
+    Action.AUDIT_VERIFY: roles(AUD),
 }

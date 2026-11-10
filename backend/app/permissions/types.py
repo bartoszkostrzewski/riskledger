@@ -48,6 +48,7 @@ class Action(str, enum.Enum):
     # Audit log
     AUDIT_READ = "audit_read"           # cały dziennik (audytor)
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
+    AUDIT_VERIFY = "audit_verify"       # sprawdzenie łańcucha hashy (audytor)
 
 
 # ───────────────────────────── Fakty ─────────────────────────────

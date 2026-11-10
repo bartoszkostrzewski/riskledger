@@ -90,6 +90,7 @@ RULES: list[Rule] = [
     # ── Audit log: pełny tylko audytor; pracownik własne działania ──
     r(Action.AUDIT_READ, AUD),
     r(Action.AUDIT_READ_OWN, EMP, AUD),
+    r(Action.AUDIT_VERIFY, AUD),
 ]
 
 

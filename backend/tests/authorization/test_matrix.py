@@ -130,6 +130,7 @@ ENDPOINTS: dict[Action, Any] = {
     # Pełny dziennik = także cudze działania; własne działania = bez filtra (API zawęża sam).
     Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
+    Action.AUDIT_VERIFY: lambda w: Call("GET", "/api/v1/audit-log/verify"),
 }
 
 # Endpointy dostępne dla każdego zalogowanego albo bez logowania – poza macierzą akcji.
