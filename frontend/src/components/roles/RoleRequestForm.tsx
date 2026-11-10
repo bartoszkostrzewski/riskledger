@@ -5,7 +5,7 @@ import type { Role, RoleRequest, User } from "../../api/types";
 import { ROLE_LABEL } from "../../lib/labels";
 import { buttonClass, inputClass } from "../ui";
 
-const PRIVILEGED: Role[] = ["risk_manager", "board", "auditor"];
+const PRIVILEGED: Role[] = ["admin", "risk_manager", "board", "auditor"];
 
 /** Wniosek o rolę uprzywilejowaną składany przez admina. Rola zmienia się dopiero po decyzji zarządu. */
 export function RoleRequestForm({ users, currentUserId, onCreated }: {

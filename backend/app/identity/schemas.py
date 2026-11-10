@@ -59,7 +59,7 @@ class UserUpdate(BaseModel):
 # ───────────────────────────── Wnioski o role ─────────────────────────────
 class RoleRequestCreate(BaseModel):
     user_id: int
-    role: Role = Field(description="Rola uprzywilejowana: risk_manager, board albo auditor")
+    role: Role = Field(description="Rola uprzywilejowana: admin, risk_manager, board albo auditor")
     justification: str = Field(min_length=10, max_length=2000, description="Uzasadnienie biznesowe wniosku")
 
 

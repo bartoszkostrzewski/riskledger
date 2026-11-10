@@ -29,13 +29,14 @@ def _role_of(client, admin, user_id):
 
 
 # ───────────────────────────── Bezpośrednie nadawanie ról ─────────────────────────────
-@pytest.mark.parametrize("role", ["employee", "admin"])
+@pytest.mark.parametrize("role", ["employee"])
 def test_admin_grants_basic_roles_directly(client, admin, role):
     r = client.post("/api/v1/users", json={**NEW_USER, "role": role}, headers=headers_for(admin))
     assert r.status_code == 201
 
 
-@pytest.mark.parametrize("role", ["risk_manager", "board", "auditor"])
+# "admin" na liście to test regresji: wcześniej admin mógł bez niczyjej zgody tworzyć kolejnych adminów.
+@pytest.mark.parametrize("role", ["admin", "risk_manager", "board", "auditor"])
 def test_privileged_roles_need_a_request(client, admin, make_user, role):
     r = client.post("/api/v1/users", json={**NEW_USER, "role": role}, headers=headers_for(admin))
     assert r.status_code == 403
@@ -66,7 +67,7 @@ def test_admin_files_request_and_role_stays_until_approval(client, admin, board,
 
 def test_request_for_basic_role_is_rejected(client, admin, make_user):
     user = make_user(Role.EMPLOYEE)
-    assert _request(client, admin, user.id, role="admin").status_code == 422
+    assert _request(client, admin, user.id, role="employee").status_code == 422
 
 
 def test_admin_cannot_request_role_for_themselves(client, admin):
@@ -101,6 +102,18 @@ def test_board_member_approves_and_role_changes(client, admin, board, make_user)
     assert body["status"] == "approved" and body["decided_by_id"] == board.id
     assert body["governance_exception"] is False
     assert _role_of(client, admin, user.id) == "risk_manager"
+
+
+def test_admin_role_is_granted_only_after_board_approval(client, admin, board, make_user):
+    user = make_user(Role.EMPLOYEE)
+    r = _request(client, admin, user.id, role="admin", justification="Drugi administrator na czas urlopu")
+    assert r.status_code == 201, r.text
+    # Do decyzji zarządu konto ma dotychczasową rolę.
+    assert _role_of(client, admin, user.id) == "employee"
+
+    r = client.post(f"{URL}/{r.json()['id']}/approve", json={"note": "Zgoda"}, headers=headers_for(board))
+    assert r.status_code == 200, r.text
+    assert _role_of(client, admin, user.id) == "admin"
 
 
 def test_reject_requires_note_and_keeps_role(client, admin, board, make_user):

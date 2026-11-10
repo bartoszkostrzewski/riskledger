@@ -6,7 +6,7 @@ Zmiana reguły dostępu = świadoma zmiana w tym pliku (widoczna w diffie i w pr
 basis:
   "none"        – użytkownik nie ma odpowiedzialności za obiekt (np. cudze aktywo)
   "asset_owner" – użytkownik jest właścicielem aktywa
-  "privileged_role" – nadanie roli uprzywilejowanej (Risk Manager, Zarząd, Audytor) bez wniosku
+  "privileged_role" – nadanie roli uprzywilejowanej (Administrator, Risk Manager, Zarząd, Audytor) bez wniosku
   "own_request"   – wniosek o rolę dotyczy samego rozpatrującego (jedyny członek zarządu, bez wyjątku governance)
 state:
   "active" / "archived"
@@ -47,8 +47,8 @@ RULES: list[Rule] = [
     r(Action.USER_CREATE, A),
     r(Action.USER_UPDATE, A),
     r(Action.USER_DIRECTORY, *ALL),
-    r(Action.USER_GRANT_ROLE, A),                          # Pracownik albo Administrator: od razu
-    r(Action.USER_GRANT_ROLE, basis="privileged_role"),    # nikt: tylko przez wniosek
+    r(Action.USER_GRANT_ROLE, A),                          # tylko Pracownik: od razu
+    r(Action.USER_GRANT_ROLE, basis="privileged_role"),    # nikt: tylko przez wniosek (także Administrator)
 
     # ── Wnioski o role: składa admin, rozpatruje zarząd; nikt nie rozpatruje własnego ──
     r(Action.ROLE_REQUEST_CREATE, A),

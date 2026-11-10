@@ -41,7 +41,7 @@ export default function AdminDashboard() {
           tone={admins.length > 2 ? "warning" : "good"}
           hint={admins.length > 2 ? "Więcej niż 2 – ogranicz liczbę adminów" : "Zalecane: najwyżej 2"}
         />
-        <StatCard label="Role uprzywilejowane" value={userCount(active.filter((u) => u.role !== "employee" && u.role !== "admin").length)} hint="RM, zarząd, audytor" />
+        <StatCard label="Role uprzywilejowane" value={userCount(active.filter((u) => u.role !== "employee").length)} hint="admin, RM, zarząd, audytor" />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">

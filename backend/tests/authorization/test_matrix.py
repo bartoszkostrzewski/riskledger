@@ -32,7 +32,7 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
     if name in ("USER_READ", "USER_UPDATE"):
         return UserFacts(id=other, role=OWNER_ROLE)
     if sc.action == Action.USER_GRANT_ROLE:
-        return RoleGrantFacts(target_id=other, role=Role.RISK_MANAGER if sc.basis == "privileged_role" else Role.ADMIN)
+        return RoleGrantFacts(target_id=other, role=Role.ADMIN if sc.basis == "privileged_role" else Role.EMPLOYEE)
     if sc.action == Action.ROLE_REQUEST_CREATE:
         return RoleRequestFacts(target_id=other, requested_role=Role.RISK_MANAGER)
     if sc.action in (Action.ROLE_REQUEST_APPROVE, Action.ROLE_REQUEST_REJECT):
@@ -96,7 +96,7 @@ ENDPOINTS: dict[Action, Any] = {
     Action.USER_UPDATE: lambda w: Call("PATCH", "/api/v1/users/{user_id}", {"full_name": "Zmienione Nazwisko"}),
     Action.USER_DIRECTORY: lambda w: Call("GET", "/api/v1/users/directory"),
     Action.USER_GRANT_ROLE: lambda w: Call("PATCH", "/api/v1/users/{colleague_id}", {
-        "role": "risk_manager" if w.basis == "privileged_role" else "admin",
+        "role": "admin" if w.basis == "privileged_role" else "employee",
     }),
 
     Action.ROLE_REQUEST_CREATE: lambda w: Call("POST", "/api/v1/role-requests", {

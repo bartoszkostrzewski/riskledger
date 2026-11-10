@@ -92,7 +92,7 @@ def update_user(user_id: int, payload: UserUpdate, user: Annotated[User, Depends
 
 
 # ───────────────────────────── Wnioski o role ─────────────────────────────
-# Role uprzywilejowane (Risk Manager, Zarząd, Audytor): admin składa wniosek, członek zarządu decyduje.
+# Role uprzywilejowane (Administrator, Risk Manager, Zarząd, Audytor): admin składa wniosek, członek zarządu decyduje.
 role_requests_router = APIRouter(prefix="/api/v1/role-requests", tags=["role-requests"])
 
 

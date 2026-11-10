@@ -26,4 +26,6 @@ ROLE_LABEL: dict[Role, str] = {
 BUSINESS_ROLES: frozenset[Role] = frozenset({Role.RISK_MANAGER, Role.EMPLOYEE, Role.BOARD, Role.AUDITOR})
 
 # Role uprzywilejowane nadaje się wyłącznie przez wniosek zatwierdzany przez członka zarządu.
-PRIVILEGED_ROLES: frozenset[Role] = frozenset({Role.RISK_MANAGER, Role.BOARD, Role.AUDITOR})
+# Admin też: inaczej administrator mógłby sam tworzyć kolejne konta administracyjne bez niczyjej zgody.
+# Bezpośrednio nadaje się tylko rolę Pracownik. Wyjątek: create-admin w CLI (pierwsze konto, awaria).
+PRIVILEGED_ROLES: frozenset[Role] = frozenset({Role.ADMIN, Role.RISK_MANAGER, Role.BOARD, Role.AUDITOR})

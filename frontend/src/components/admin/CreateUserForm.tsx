@@ -52,7 +52,7 @@ export function CreateUserForm({ onCreated }: { onCreated: (user: User) => void 
           ))}
         </select>
         <span className="mt-1 block text-xs text-slate-500">
-          Risk Manager, Zarząd i Audytor: utwórz konto jako Pracownik i złóż wniosek o rolę.
+          Administrator, Risk Manager, Zarząd i Audytor: utwórz konto jako Pracownik i złóż wniosek o rolę.
         </span>
       </label>
       <label className="block text-sm">

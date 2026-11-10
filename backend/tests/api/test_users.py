@@ -60,11 +60,12 @@ def test_list_includes_inactive_users(client, admin, make_user):
 
 
 def test_deactivate_and_change_role(client, admin, make_user):
-    user = make_user(Role.EMPLOYEE)
-    r = client.patch(f"/api/v1/users/{user.id}", json={"is_active": False, "role": "admin"}, headers=admin)
+    # Odebranie roli uprzywilejowanej (zmiana na Pracownika) nie wymaga wniosku.
+    user = make_user(Role.BOARD)
+    r = client.patch(f"/api/v1/users/{user.id}", json={"is_active": False, "role": "employee"}, headers=admin)
     assert r.status_code == 200
     assert r.json()["is_active"] is False
-    assert r.json()["role"] == "admin"
+    assert r.json()["role"] == "employee"
 
 
 def test_password_reset_by_admin(client, admin, make_user):
@@ -123,24 +124,18 @@ def _asset_owned_by(db, owner):
     return asset
 
 
-def test_role_change_blocked_by_responsibilities(client, admin, db, make_user):
+def test_deactivation_blocked_by_responsibilities(client, admin, db, make_user):
+    # Zmianę roli przy odpowiedzialnościach sprawdza test zatwierdzania wniosku (test_role_requests.py),
+    # bo role, które nie mogą mieć odpowiedzialności (admin, audytor), nadaje się już tylko wnioskiem.
     owner = make_user(Role.EMPLOYEE)
     asset = _asset_owned_by(db, owner)
-    r = client.patch(f"/api/v1/users/{owner.id}", json={"role": "admin"}, headers=admin)
+    r = client.patch(f"/api/v1/users/{owner.id}", json={"is_active": False}, headers=admin)
     assert r.status_code == 409
     body = r.json()
     assert "przepisać" in body["detail"]
     assert body["conflicts"] == [{"type": "asset", "id": asset.id, "name": "Laptop", "responsibility": "asset_owner"}]
     # Nic nie zostało przepisane ani zmienione automatycznie.
-    assert client.get(f"/api/v1/users/{owner.id}", headers=admin).json()["role"] == "employee"
-
-
-def test_deactivation_blocked_by_responsibilities(client, admin, db, make_user):
-    owner = make_user(Role.EMPLOYEE)
-    _asset_owned_by(db, owner)
-    r = client.patch(f"/api/v1/users/{owner.id}", json={"is_active": False}, headers=admin)
-    assert r.status_code == 409
-    assert r.json()["conflicts"][0]["type"] == "asset"
+    assert client.get(f"/api/v1/users/{owner.id}", headers=admin).json()["is_active"] is True
 
 
 def test_archived_assets_do_not_block_deactivation(client, admin, db, make_user):

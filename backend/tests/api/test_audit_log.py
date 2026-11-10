@@ -61,12 +61,13 @@ def test_user_creation_masks_password(client, admin, auditor):
 
 def test_user_update_logs_only_changed_fields(client, admin, auditor):
     user_id = client.post("/api/v1/users", json=NEW_USER, headers=headers_for(admin)).json()["id"]
-    client.patch(f"/api/v1/users/{user_id}", json={"role": "admin", "full_name": "Jan Kowalski"},
+    # full_name bez zmian, is_active zmienione: w logu ma być tylko is_active.
+    client.patch(f"/api/v1/users/{user_id}", json={"is_active": False, "full_name": "Jan Kowalski"},
                  headers=headers_for(admin))
 
     entry = get_log(client, auditor, entity_type="users", entity_id=user_id)[0]
     assert entry["action"] == "update"
-    assert entry["changes"] == {"role": {"old": "employee", "new": "admin"}}
+    assert entry["changes"] == {"is_active": {"old": True, "new": False}}
 
 
 def test_noop_update_is_not_logged(client, admin, auditor):
