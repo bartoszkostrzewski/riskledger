@@ -32,7 +32,7 @@ class UserRead(BaseModel):
     )
     created_at: datetime
     my_relation: list[str] = Field(default_factory=list, description="self, gdy to Twoje konto")
-    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, request_role)")
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, change_role, change_active, reset_password, request_role)")
 
 
 class UserDirectoryEntry(BaseModel):
@@ -109,6 +109,8 @@ class RoleRequestRead(BaseModel):
         default_factory=list,
         description="Ostrzeżenia dla rozpatrującego, np. o przekroczeniu zalecanej liczby administratorów",
     )
+    my_relation: list[str] = Field(default_factory=list, description="subject, gdy wniosek dotyczy Ciebie")
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (decide)")
 
 
 class ResponsibilityItem(BaseModel):

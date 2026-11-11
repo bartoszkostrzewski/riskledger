@@ -1,7 +1,6 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { useAssets, usePlans, useRisks, useRoleRequests, useThreats } from "../../api/hooks";
-import { useCurrentUser } from "../../auth/session";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
@@ -11,7 +10,6 @@ import { isAboveAppetite, isOverdue, LEVELS, LEVEL_STYLE, RISK_APPETITE } from "
 
 /** Widok zarządu: obraz ryzyka (odczyt) i decyzje zarządu – na razie wnioski o role uprzywilejowane. */
 export default function BoardDashboard() {
-  const me = useCurrentUser();
   const requests = useRoleRequests();
   const pendingRequests = requests.data.filter((r) => r.status === "pending");
   const { data: allRisks } = useRisks();
@@ -37,7 +35,7 @@ export default function BoardDashboard() {
         <Card title={`Wnioski o role do decyzji (${pendingRequests.length})`}>
           {requests.error
             ? <p className="text-sm text-red-700">Nie udało się pobrać wniosków: {requests.error}</p>
-            : <RoleRequestTable requests={pendingRequests} decide currentUserId={me.id} onChanged={requests.reload} />}
+            : <RoleRequestTable requests={pendingRequests} decide onChanged={requests.reload} />}
         </Card>
       </div>
 

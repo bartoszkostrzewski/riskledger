@@ -8,12 +8,12 @@ import { buttonClass, inputClass } from "../../shared/ui";
 const PRIVILEGED: Role[] = ["admin", "risk_manager", "board", "auditor"];
 
 /** Wniosek o rolę uprzywilejowaną składany przez admina. Rola zmienia się dopiero po decyzji zarządu. */
-export function RoleRequestForm({ users, currentUserId, onCreated }: {
+export function RoleRequestForm({ users, onCreated }: {
   users: User[];
-  currentUserId: number;
   onCreated: () => void;
 }) {
-  const candidates = users.filter((u) => u.is_active && u.id !== currentUserId);
+  // Kogo można wskazać, mówi API (`can.request_role`): aktywne konta poza własnym.
+  const candidates = users.filter((u) => u.can?.request_role);
   const [userId, setUserId] = useState<number | "">("");
   const [role, setRole] = useState<Role>("risk_manager");
   const [justification, setJustification] = useState("");

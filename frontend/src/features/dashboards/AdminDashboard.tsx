@@ -3,7 +3,6 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useHealth, useManagedUsers, useRoleRequests } from "../../api/hooks";
 import type { Role } from "../../api/types";
 import { MAX_RECOMMENDED_ADMINS } from "../../auth/roles";
-import { useCurrentUser } from "../../auth/session";
 import { CreateUserForm } from "../users/CreateUserForm";
 import { UserTable } from "../users/UserTable";
 import { RoleRequestForm } from "../role-requests/RoleRequestForm";
@@ -16,7 +15,6 @@ import { ROLE_LABEL } from "../../shared/lib/labels";
  * te widzi odpowiednio Risk Manager i Audytor (rozdział obowiązków).
  */
 export default function AdminDashboard() {
-  const me = useCurrentUser();
   const users = useManagedUsers();
   const requests = useRoleRequests();
   const health = useHealth();
@@ -52,7 +50,7 @@ export default function AdminDashboard() {
           {users.error ? (
             <p className="text-sm text-red-700">Nie udało się pobrać listy kont: {users.error}</p>
           ) : (
-            <UserTable users={users.data} currentUserId={me.id} onChanged={users.reload} />
+            <UserTable users={users.data} onChanged={users.reload} />
           )}
         </Card>
 
@@ -61,7 +59,7 @@ export default function AdminDashboard() {
         </Card>
 
         <Card title="Wniosek o rolę uprzywilejowaną">
-          <RoleRequestForm users={users.data} currentUserId={me.id} onCreated={requests.reload} />
+          <RoleRequestForm users={users.data} onCreated={requests.reload} />
         </Card>
 
         <Card title="Wnioski o role" className="lg:col-span-2">

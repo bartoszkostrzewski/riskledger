@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 import type { RiskLevel } from "../api/types";
 import { LEVEL_LABEL } from "./lib/labels";
@@ -109,3 +109,38 @@ export const inputClass =
 
 export const buttonClass =
   "rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60";
+
+export const smallButtonClass =
+  "rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+
+/**
+ * Przycisk akcji sterowany polem `can` z API. Niedostępna akcja jest widoczna, ale wyłączona, a podpowiedź
+ * mówi dlaczego – użytkownik wie, że funkcja istnieje i do kogo się zwrócić. Zapis i tak sprawdza API.
+ */
+export function ActionButton({
+  allowed, deniedReason, busy = false, className = smallButtonClass, children, ...rest
+}: {
+  allowed: boolean | undefined;
+  deniedReason: string;
+  busy?: boolean;
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled">) {
+  return (
+    // {...rest} najpierw: title i disabled ustalone tutaj nie mogą zostać przypadkiem nadpisane.
+    <button type="button" {...rest} className={className} disabled={!allowed || busy}
+      title={allowed ? rest.title : deniedReason}>
+      {children}
+    </button>
+  );
+}
+
+/** Plakietka relacji z obiektem z pola `my_relation` (np. „To Ty”, „Dotyczy Ciebie”). */
+export function RelationBadge({ relation }: { relation: string[] | undefined }) {
+  const label = relation?.map((r) => RELATION_LABEL[r]).find(Boolean);
+  return label ? <Badge className="ml-2 bg-sky-50 text-sky-800 ring-sky-600/20">{label}</Badge> : null;
+}
+
+const RELATION_LABEL: Record<string, string> = {
+  self: "To Ty",
+  subject: "Dotyczy Ciebie",
+  asset_owner: "Jesteś właścicielem",
+};

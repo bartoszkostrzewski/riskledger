@@ -4,7 +4,7 @@ import { apiPatch } from "../../api/client";
 import type { Role, User, UserUpdate } from "../../api/types";
 import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
 import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
-import { Badge, buttonClass, inputClass, Table, td } from "../../shared/ui";
+import { ActionButton, Badge, buttonClass, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 
 const isLocked = (u: User) => !!u.locked_until && new Date(u.locked_until) > new Date();
 
@@ -17,8 +17,6 @@ function generatePassword(length = 16): string {
   const bytes = crypto.getRandomValues(new Uint32Array(length));
   return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("");
 }
-
-const smallButton = "rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50";
 
 /**
  * Reset hasła przez admina: nowe hasło zna on sam, więc API wymusi jego zmianę przy logowaniu.
@@ -50,16 +48,19 @@ function PasswordResetForm({ user, onDone, onCancel }: { user: User; onDone: (pa
         <input className={`${inputClass} font-mono`} required minLength={PASSWORD_MIN} maxLength={128} autoComplete="off"
           value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
-      <button type="button" className={smallButton} onClick={() => setPassword(generatePassword())}>Wygeneruj</button>
+      <button type="button" className={smallButtonClass} onClick={() => setPassword(generatePassword())}>Wygeneruj</button>
       <button type="submit" disabled={saving} className={buttonClass}>{saving ? "Zapisywanie…" : "Ustaw hasło"}</button>
-      <button type="button" className={smallButton} onClick={onCancel}>Anuluj</button>
+      <button type="button" className={smallButtonClass} onClick={onCancel}>Anuluj</button>
       {error && <p role="alert" className="w-full text-sm text-red-700">{error}</p>}
     </form>
   );
 }
 
-/** Lista kont z edycją roli i (de)aktywacją. Własnego konta admin nie może zablokować – pilnuje tego też API. */
-export function UserTable({ users, currentUserId, onChanged }: { users: User[]; currentUserId: number; onChanged: () => void }) {
+/**
+ * Lista kont z edycją roli, (de)aktywacją i resetem hasła. Co wolno, mówi pole `can` z API
+ * (np. własnego konta admin nie zablokuje) – tabela nie powtarza tych reguł.
+ */
+export function UserTable({ users, onChanged }: { users: User[]; onChanged: () => void }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetFor, setResetFor] = useState<number | null>(null);
@@ -92,14 +93,17 @@ export function UserTable({ users, currentUserId, onChanged }: { users: User[]; 
       </p>
       <Table head={["Imię i nazwisko", "E-mail", "Rola", "Status", ""]} empty={users.length === 0}>
         {users.map((u) => {
-          const self = u.id === currentUserId;
+          const can = u.can ?? {};
+          const self = u.my_relation?.includes("self") ?? false;
           const busy = busyId === u.id;
+          // Konto z rolą uprzywilejowaną wraca jako Pracownik; rolę nadaje ponownie wniosek (pilnuje tego API).
+          const asEmployee = !u.is_active && !DIRECTLY_GRANTED_ROLES.includes(u.role);
           return (
             <Fragment key={u.id}>
             <tr className={u.is_active ? "" : "text-slate-400"}>
               <td className={td}>
                 {u.full_name}
-                {self && <span className="ml-2 text-xs text-slate-500">(Ty)</span>}
+                <RelationBadge relation={u.my_relation} />
               </td>
               <td className={`${td} text-slate-500`}>{u.email}</td>
               <td className={td}>
@@ -107,8 +111,8 @@ export function UserTable({ users, currentUserId, onChanged }: { users: User[]; 
                   aria-label={`Rola: ${u.full_name}`}
                   className="rounded border border-slate-300 bg-white px-1.5 py-1 text-sm disabled:bg-slate-50"
                   value={u.role}
-                  disabled={self || busy}
-                  title={self ? "Nie możesz zmienić własnej roli" : undefined}
+                  disabled={!can.change_role || busy}
+                  title={can.change_role ? undefined : self ? "Nie możesz zmienić własnej roli" : "Brak uprawnień do zmiany roli"}
                   onChange={(e) => update(u, { role: e.target.value as Role })}
                 >
                   {/* Role uprzywilejowane zmienia tylko wniosek; tu widać je, ale nie da się ich wybrać. */}
@@ -130,28 +134,26 @@ export function UserTable({ users, currentUserId, onChanged }: { users: User[]; 
                 )}
               </td>
               <td className={`${td} whitespace-nowrap text-right`}>
-                {!self && u.is_active && (
-                  <button type="button" disabled={busy} className={`${smallButton} mr-2`}
-                    title="Nowe hasło trzeba będzie zmienić przy logowaniu. Reset zdejmuje też blokadę konta."
-                    onClick={() => { setResetFor(resetFor === u.id ? null : u.id); setNotice(null); }}>
-                    Resetuj hasło
-                  </button>
-                )}
-                {!self && (() => {
-                  // Konto z rolą uprzywilejowaną wraca jako Pracownik; rolę nadaje ponownie wniosek (pilnuje tego API).
-                  const asEmployee = !u.is_active && !DIRECTLY_GRANTED_ROLES.includes(u.role);
-                  return (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => update(u, asEmployee ? { is_active: true, role: "employee" } : { is_active: !u.is_active })}
-                      title={asEmployee ? `Rolę „${ROLE_LABEL[u.role]}” trzeba nadać ponownie wnioskiem` : undefined}
-                      className={smallButton}
-                    >
-                      {u.is_active ? "Dezaktywuj" : asEmployee ? "Aktywuj jako Pracownik" : "Aktywuj"}
-                    </button>
-                  );
-                })()}
+                <ActionButton
+                  allowed={can.reset_password}
+                  deniedReason={self ? "Własne hasło zmienisz w ustawieniach konta (z podaniem obecnego)"
+                    : !u.is_active ? "Najpierw aktywuj konto" : "Brak uprawnień do resetu hasła"}
+                  busy={busy}
+                  className={`${smallButtonClass} mr-2`}
+                  title="Nowe hasło trzeba będzie zmienić przy logowaniu. Reset zdejmuje też blokadę konta."
+                  onClick={() => { setResetFor(resetFor === u.id ? null : u.id); setNotice(null); }}
+                >
+                  Resetuj hasło
+                </ActionButton>
+                <ActionButton
+                  allowed={can.change_active}
+                  deniedReason={self ? "Nie możesz dezaktywować własnego konta" : "Brak uprawnień"}
+                  busy={busy}
+                  title={asEmployee ? `Rolę „${ROLE_LABEL[u.role]}” trzeba nadać ponownie wnioskiem` : undefined}
+                  onClick={() => update(u, asEmployee ? { is_active: true, role: "employee" } : { is_active: !u.is_active })}
+                >
+                  {u.is_active ? "Dezaktywuj" : asEmployee ? "Aktywuj jako Pracownik" : "Aktywuj"}
+                </ActionButton>
               </td>
             </tr>
             {resetFor === u.id && (

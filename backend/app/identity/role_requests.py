@@ -19,6 +19,7 @@ from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import MAX_RECOMMENDED_ADMINS, PRIVILEGED_ROLES, ROLE_LABEL, admin_limit_warning
 from app.identity.schemas import RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject
 from app.identity.service import ensure_responsibilities_allow, other_active_board_members
+from app import permissions
 from app.permissions import Action
 from app.permissions.types import RoleRequestFacts
 
@@ -29,22 +30,32 @@ def active_admin_count(db: Session) -> int:
     return db.scalar(select(func.count()).select_from(User).where(User.role == Role.ADMIN, User.is_active.is_(True)))
 
 
-def present_all(db: Session, requests: list[RoleRequest]) -> list[RoleRequestRead]:
-    """Wnioski z ostrzeżeniami dla rozpatrującego (liczone na bieżąco, nie zapisywane)."""
+def present_all(db: Session, requests: list[RoleRequest], actor: User) -> list[RoleRequestRead]:
+    """Wnioski z ostrzeżeniami oraz `can`/`my_relation` dla oglądającego (liczone na bieżąco, nie zapisywane)."""
+    subject = subject_of(actor)
     admins = None
+    other_board = other_active_board_members(db, actor.id)   # jedno zapytanie na całą listę
     result = []
     for request in requests:
+        pending = request.status == RoleRequestStatus.PENDING
         warnings: list[str] = []
-        if request.status == RoleRequestStatus.PENDING and request.requested_role == Role.ADMIN:
-            admins = active_admin_count(db) if admins is None else admins   # jedno zapytanie na całą listę
+        if pending and request.requested_role == Role.ADMIN:
+            admins = active_admin_count(db) if admins is None else admins
             if warning := admin_limit_warning(admins + 1):
                 warnings.append(warning)
-        result.append(RoleRequestRead.model_validate(request).model_copy(update={"warnings": warnings}))
+        # „Czy w ogóle mogę rozstrzygnąć”: liczymy z potwierdzonym wyjątkiem governance, bo przy jednoosobowym
+        # zarządzie decyzja jest możliwa właśnie jako wyjątek. Sam zapis i tak sprawdza silnik ponownie.
+        facts = RoleRequestFacts(target_id=request.user_id, requested_role=request.requested_role, pending=pending,
+                                 other_board_members=other_board, governance_confirmed=True)
+        can = {"decide": pending and permissions.authorize(subject, Action.ROLE_REQUEST_APPROVE, facts).allowed}
+        relation = ["subject"] if request.user_id == actor.id else []
+        result.append(RoleRequestRead.model_validate(request).model_copy(
+            update={"warnings": warnings, "can": can, "my_relation": relation}))
     return result
 
 
-def present(db: Session, request: RoleRequest) -> RoleRequestRead:
-    return present_all(db, [request])[0]
+def present(db: Session, request: RoleRequest, actor: User) -> RoleRequestRead:
+    return present_all(db, [request], actor)[0]
 
 
 

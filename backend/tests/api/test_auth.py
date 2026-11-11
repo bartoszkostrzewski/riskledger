@@ -86,7 +86,8 @@ def test_me_includes_relation_and_can(client, make_user):
     user = make_user(Role.EMPLOYEE)
     body = client.get("/api/v1/auth/me", headers=headers_for(user)).json()
     assert body["my_relation"] == ["self"]
-    assert body["can"] == {"edit": False, "request_role": False}
+    assert body["can"] == {"edit": False, "change_role": False, "change_active": False,
+                           "reset_password": False, "request_role": False}
 
 
 def test_my_responsibilities(client, db, make_user):

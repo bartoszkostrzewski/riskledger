@@ -249,14 +249,22 @@ def change_own_password(db: Session, user: User, payload: PasswordChange) -> Non
 
 
 def present(target: User, actor: User) -> UserRead:
+    """Konto z polami `can` i `my_relation`: frontend włącza przyciski według nich, a nie według własnych warunków."""
     subject = subject_of(actor)
+    is_self = target.id == actor.id
+    edit = permissions.authorize(subject, Action.USER_UPDATE, facts_of(target)).allowed
     can = {
-        "edit": permissions.authorize(subject, Action.USER_UPDATE, facts_of(target)).allowed,
+        "edit": edit,
+        # Własnej roli i aktywności admin nie zmienia (ochrona przed odcięciem dostępu, patrz update_user).
+        "change_role": edit and not is_self,
+        "change_active": edit and not is_self,
+        # Własne hasło zmienia się przez /auth/change-password, z podaniem obecnego.
+        "reset_password": edit and not is_self and target.is_active,
         "request_role": permissions.authorize(
             subject, Action.ROLE_REQUEST_CREATE, RoleRequestFacts(target_id=target.id, requested_role=target.role),
         ).allowed and target.is_active,
     }
-    relation = ["self"] if target.id == actor.id else []
+    relation = ["self"] if is_self else []
     return UserRead.model_validate(target).model_copy(update={"can": can, "my_relation": relation})
 
 

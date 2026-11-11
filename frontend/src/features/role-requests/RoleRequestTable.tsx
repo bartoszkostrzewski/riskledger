@@ -3,7 +3,7 @@ import { useState } from "react";
 import { apiPost } from "../../api/client";
 import type { RoleRequest } from "../../api/types";
 import { formatDateTime, ROLE_LABEL, ROLE_REQUEST_STATUS_LABEL } from "../../shared/lib/labels";
-import { Badge, buttonClass, inputClass, Table, td } from "../../shared/ui";
+import { Badge, buttonClass, inputClass, RelationBadge, Table, td } from "../../shared/ui";
 
 const STATUS_STYLE = {
   pending: "bg-amber-50 text-amber-800 ring-amber-600/20",
@@ -59,11 +59,10 @@ function DecisionForm({ request, isOwn, onDone }: { request: RoleRequest; isOwn:
   );
 }
 
-export function RoleRequestTable({ requests, decide, currentUserId, onChanged }: {
+export function RoleRequestTable({ requests, decide, onChanged }: {
   requests: RoleRequest[];
-  /** Pokazuj formularz decyzji przy oczekujących wnioskach (panel zarządu). */
+  /** Kolumna decyzji (panel zarządu). Formularz pojawia się tylko tam, gdzie API daje `can.decide`. */
   decide?: boolean;
-  currentUserId?: number;
   onChanged?: () => void;
 }) {
   return (
@@ -72,6 +71,7 @@ export function RoleRequestTable({ requests, decide, currentUserId, onChanged }:
         <tr key={r.id} className="align-top">
           <td className={td}>
             {r.user_name}
+            <RelationBadge relation={r.my_relation} />
             <span className="block font-mono text-xs text-slate-600">{r.user_email}</span>
             <span className="block text-xs text-slate-500">wniosek #{r.id}, {r.requested_by_name}, {formatDateTime(r.created_at)}</span>
           </td>
@@ -89,8 +89,15 @@ export function RoleRequestTable({ requests, decide, currentUserId, onChanged }:
             )}
           </td>
           <td className={`${td} min-w-56`}>
-            {decide && r.status === "pending" ? (
-              <DecisionForm request={r} isOwn={r.user_id === currentUserId} onDone={() => onChanged?.()} />
+            {decide && r.can?.decide ? (
+              <DecisionForm request={r} isOwn={r.my_relation?.includes("subject") ?? false} onDone={() => onChanged?.()} />
+            ) : decide && r.status === "pending" ? (
+              // Oczekuje, ale nie na tę osobę – np. wniosek o nią samą, gdy w zarządzie są inni.
+              <span className="text-xs text-slate-500">
+                {r.my_relation?.includes("subject")
+                  ? "Wniosek dotyczy Ciebie – rozpatruje go inny członek zarządu."
+                  : "Nie możesz rozpatrzyć tego wniosku."}
+              </span>
             ) : r.decided_by_name ? (
               <span className="text-sm">
                 {r.decided_by_name}

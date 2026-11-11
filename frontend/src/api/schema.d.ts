@@ -729,6 +729,18 @@ export interface components {
              * @description Ostrzeżenia dla rozpatrującego, np. o przekroczeniu zalecanej liczby administratorów
              */
             warnings?: string[];
+            /**
+             * My Relation
+             * @description subject, gdy wniosek dotyczy Ciebie
+             */
+            my_relation?: string[];
+            /**
+             * Can
+             * @description Wskazówka dla UI (decide)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
         };
         /** RoleRequestReject */
         RoleRequestReject: {
@@ -873,7 +885,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (edit, request_role)
+             * @description Wskazówka dla UI (edit, change_role, change_active, reset_password, request_role)
              */
             can?: {
                 [key: string]: boolean;
