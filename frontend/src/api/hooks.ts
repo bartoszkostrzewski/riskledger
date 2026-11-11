@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import * as mock from "../mocks/data";
 import { apiGet } from "./client";
-import type { Asset, AuditLogEntry, MitigationPlan, Risk, RoleRequest, Threat, User } from "./types";
+import type { Asset, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RoleRequest, Threat, User } from "./types";
 
 export interface Loadable<T> {
   data: T;
@@ -56,7 +56,7 @@ export const useRoleRequests = () => useApi<RoleRequest[]>("/api/v1/role-request
 
 // ── Mocki (brak endpointów) ──
 /** Katalog osób do wyświetlania nazwisk w mockowanych danych (odpowiedzialni, autorzy zdarzeń). */
-export const useUserDirectory = (): Loadable<User[]> => fromMock(mock.users);
+export const useUserDirectory = (): Loadable<DirectoryEntry[]> => fromMock(mock.users);
 export const useAssets = (): Loadable<Asset[]> => fromMock(mock.assets);
 export const useThreats = (): Loadable<Threat[]> => fromMock(mock.threats);
 export const useRisks = (): Loadable<Risk[]> => fromMock(mock.risks);

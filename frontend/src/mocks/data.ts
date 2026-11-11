@@ -1,6 +1,6 @@
 // Dane przykładowe dla paneli – używane, dopóki nie powstaną endpointy.
 // Nie importuj tego modułu bezpośrednio w stronach; korzystaj z hooków w src/api/hooks.ts.
-import type { Asset, MitigationPlan, Risk, Threat, User } from "../api/types";
+import type { Asset, DirectoryEntry, MitigationPlan, Risk, Threat } from "../api/types";
 import { riskLevel } from "../lib/risk";
 
 const daysFromNow = (n: number) => {
@@ -10,22 +10,23 @@ const daysFromNow = (n: number) => {
 };
 const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
 
-export const users: User[] = [
-  { id: 1, email: "admin@firma.pl", full_name: "Anna Nowak", role: "admin", is_active: true },
-  { id: 2, email: "rm@firma.pl", full_name: "Piotr Wiśniewski", role: "risk_manager", is_active: true },
-  { id: 3, email: "it@firma.pl", full_name: "Marek Zieliński", role: "employee", is_active: true },
-  { id: 4, email: "hr@firma.pl", full_name: "Ewa Kamińska", role: "employee", is_active: true },
-  { id: 5, email: "prezes@firma.pl", full_name: "Jan Kowalski", role: "board", is_active: true },
-  { id: 6, email: "stazysta@firma.pl", full_name: "Tomasz Lewandowski", role: "employee", is_active: false },
+// Katalog osób ma ten sam kształt co GET /api/v1/users/directory (bez e-maili).
+export const users: DirectoryEntry[] = [
+  { id: 1, full_name: "Anna Nowak", role: "admin", is_active: true },
+  { id: 2, full_name: "Piotr Wiśniewski", role: "risk_manager", is_active: true },
+  { id: 3, full_name: "Marek Zieliński", role: "employee", is_active: true },
+  { id: 4, full_name: "Ewa Kamińska", role: "employee", is_active: true },
+  { id: 5, full_name: "Jan Kowalski", role: "board", is_active: true },
+  { id: 6, full_name: "Tomasz Lewandowski", role: "employee", is_active: false },
 ];
 
 export const threats: Threat[] = [
-  { id: 1, code: "T-01", name: "Ransomware", source: "human_deliberate" },
-  { id: 2, code: "T-02", name: "Phishing / przejęcie konta", source: "human_deliberate" },
-  { id: 3, code: "T-03", name: "Awaria sprzętu", source: "technical" },
-  { id: 4, code: "T-04", name: "Błąd konfiguracji", source: "human_accidental" },
-  { id: 5, code: "T-05", name: "Pożar / zalanie", source: "environmental" },
-  { id: 6, code: "T-06", name: "Wyciek danych przez pracownika", source: "human_deliberate" },
+  { id: 1, code: "T-01", name: "Ransomware", source: "human_deliberate", archived_at: null },
+  { id: 2, code: "T-02", name: "Phishing / przejęcie konta", source: "human_deliberate", archived_at: null },
+  { id: 3, code: "T-03", name: "Awaria sprzętu", source: "technical", archived_at: null },
+  { id: 4, code: "T-04", name: "Błąd konfiguracji", source: "human_accidental", archived_at: null },
+  { id: 5, code: "T-05", name: "Pożar / zalanie", source: "environmental", archived_at: null },
+  { id: 6, code: "T-06", name: "Wyciek danych przez pracownika", source: "human_deliberate", archived_at: null },
 ];
 
 const asset = (
@@ -34,7 +35,7 @@ const asset = (
 ): Asset => ({
   id, name, description: null, asset_type, classification, location,
   confidentiality: c, integrity: i, availability: a, owner_id,
-  criticality: Math.max(c, i, a), created_at: hoursAgo(24 * (30 - id)),
+  criticality: Math.max(c, i, a), created_at: hoursAgo(24 * (30 - id)), archived_at: null,
 });
 
 export const assets: Asset[] = [
