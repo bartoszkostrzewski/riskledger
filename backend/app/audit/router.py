@@ -47,7 +47,8 @@ def verify_audit_log(
     """Przelicza łańcuch hashy od pierwszego wpisu (tylko audytor).
 
     Podaj zapisany wcześniej checkpoint (`checkpoint_entry_id` + `checkpoint_hash`), żeby wykryć także
-    usunięcie ostatnich wpisów albo przepisanie łańcucha od nowa.
+    usunięcie ostatnich wpisów albo przepisanie łańcucha od nowa. Każda weryfikacja zostaje w dzienniku
+    jako `integrity_verified` (dowód regularnego przeglądu).
     """
     if (checkpoint_entry_id is None) != (checkpoint_hash is None):
         raise HTTPException(status_code=422, detail="Checkpoint wymaga obu pól: checkpoint_entry_id i checkpoint_hash")

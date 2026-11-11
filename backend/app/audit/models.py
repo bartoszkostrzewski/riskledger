@@ -20,6 +20,8 @@ class AuditAction(str, enum.Enum):
     LOGIN = "login"
     LOGIN_FAILED = "login_failed"
     ACCOUNT_LOCKED = "account_locked"
+    # Dowód, że dziennik jest regularnie przeglądany (ISO 27001 A.8.15): kto sprawdził łańcuch, kiedy i z jakim wynikiem.
+    INTEGRITY_VERIFIED = "integrity_verified"
 
 
 class AuditLog(Base):

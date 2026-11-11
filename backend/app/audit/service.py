@@ -66,6 +66,10 @@ def record(
         entity_id=entity.id,
         changes=changes,
     )
+    return _append(db, entry)
+
+
+def _append(db: Session, entry: AuditLog) -> AuditLog:
     _link(db, entry)
     db.add(entry)
     # Flush od razu: kolejny wpis w tej samej transakcji musi zobaczyć ten jako poprzednika.
@@ -104,8 +108,36 @@ def verify_chain(db: Session, checkpoint: chain.Checkpoint | None = None) -> cha
 
 
 def verify_for(db: Session, user: User, checkpoint: chain.Checkpoint | None = None) -> chain.VerifyResult:
+    """Weryfikacja przez audytora. Każde sprawdzenie (także nieudane) zostaje w dzienniku."""
     ensure(subject_of(user), Action.AUDIT_VERIFY)
-    return verify_chain(db, checkpoint)
+    result = verify_chain(db, checkpoint)
+    _record_verification(db, user, result, checkpoint)
+    db.commit()
+    return result
+
+
+def _record_verification(
+    db: Session, user: User, result: chain.VerifyResult, checkpoint: chain.Checkpoint | None,
+) -> None:
+    """Wpis wskazuje ostatni sprawdzony wpis (0 przy pustym dzienniku). Sam też trafia do łańcucha,
+    więc późniejsze usunięcie śladu kontroli wyjdzie przy następnej weryfikacji."""
+    outcome = {
+        "valid": result.valid,
+        "entries_checked": result.entries_checked,
+        "chain_hash": result.chain_hash,
+        "first_broken_id": result.first_broken_id,
+        "checkpoint_entry_id": checkpoint.last_entry_id if checkpoint else None,
+        "checkpoint_matches": result.checkpoint_matches,
+    }
+    _append(db, AuditLog(
+        occurred_at=datetime.now(timezone.utc),
+        actor_id=user.id,
+        actor_email=user.email,
+        action=AuditAction.INTEGRITY_VERIFIED,
+        entity_type=AuditLog.__tablename__,
+        entity_id=result.last_entry_id or 0,
+        changes={key: {"old": None, "new": value} for key, value in outcome.items()},
+    ))
 
 
 # ───────────────────────────── Odczyt ─────────────────────────────

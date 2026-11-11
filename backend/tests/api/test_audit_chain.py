@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.audit.chain import GENESIS_HASH
-from app.audit.models import AuditLog
+from app.audit.models import AuditAction, AuditLog
 from app.cli import __main__ as cli
 from app.models import Role
 from tests.conftest import headers_for
@@ -39,6 +39,38 @@ def test_untouched_log_verifies(client, auditor, three_entries):
     assert body["algorithm"] == "sha256" and body["hash_version"] == 1
 
 
+def test_verification_is_recorded(client, db, make_user, three_entries):
+    auditor = make_user(Role.AUDITOR)
+    last = db.scalars(select(AuditLog).order_by(AuditLog.id.desc())).first()
+    params = {"checkpoint_entry_id": last.id, "checkpoint_hash": last.hash}
+    client.get(VERIFY, params=params, headers=headers_for(auditor))
+
+    entry = db.scalars(select(AuditLog).order_by(AuditLog.id.desc())).first()
+    assert entry.action == AuditAction.INTEGRITY_VERIFIED and entry.actor_id == auditor.id
+    assert entry.entity_type == "audit_log" and entry.entity_id == last.id
+    assert entry.changes["valid"]["new"] is True and entry.changes["entries_checked"]["new"] == 3
+    assert entry.changes["chain_hash"]["new"] == last.hash and entry.changes["checkpoint_matches"]["new"] is True
+    # Wpis o weryfikacji jest częścią łańcucha, a stary checkpoint nadal się zgadza.
+    body = client.get(VERIFY, params=params, headers=headers_for(auditor)).json()
+    assert body["valid"] is True and body["entries_checked"] == 4 and body["checkpoint_matches"] is True
+
+
+def test_failed_verification_is_recorded(client, db, auditor, three_entries):
+    first = db.scalars(select(AuditLog).order_by(AuditLog.id)).first()
+    db.execute(update(AuditLog).where(AuditLog.id == first.id).values(entity_id=999))
+    db.commit()
+    client.get(VERIFY, headers=auditor)
+    entry = db.scalars(select(AuditLog).order_by(AuditLog.id.desc())).first()
+    assert entry.action == AuditAction.INTEGRITY_VERIFIED
+    assert entry.changes["valid"]["new"] is False and entry.changes["first_broken_id"]["new"] == first.id
+
+
+def test_verifying_empty_log(client, db, auditor):
+    assert client.get(VERIFY, headers=auditor).json()["entries_checked"] == 0
+    entry = db.scalars(select(AuditLog)).one()
+    assert entry.action == AuditAction.INTEGRITY_VERIFIED and entry.entity_id == 0
+
+
 def test_tampering_is_detected(client, db, auditor, three_entries):
     # W SQLite nie ma triggera, więc możemy „podrobić” wpis tak, jak zrobiłby to ktoś z dostępem do bazy.
     second = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()[1]
@@ -63,7 +95,9 @@ def test_checkpoint_detects_removed_last_entries(client, db, auditor, three_entr
     params = {"checkpoint_entry_id": entries[-1].id, "checkpoint_hash": entries[-1].hash}
     assert client.get(VERIFY, params=params, headers=auditor).json()["checkpoint_matches"] is True
 
-    db.delete(entries[-1])
+    # Fałszerz usuwa całą końcówkę (z wpisem o weryfikacji), więc reszta łańcucha sama w sobie jest spójna.
+    for entry in db.scalars(select(AuditLog).where(AuditLog.id >= entries[-1].id)).all():
+        db.delete(entry)
     db.commit()
     body = client.get(VERIFY, params=params, headers=auditor).json()
     assert body["valid"] is False and body["checkpoint_matches"] is False

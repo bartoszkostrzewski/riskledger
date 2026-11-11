@@ -378,7 +378,8 @@ export interface paths {
          * @description Przelicza łańcuch hashy od pierwszego wpisu (tylko audytor).
          *
          *     Podaj zapisany wcześniej checkpoint (`checkpoint_entry_id` + `checkpoint_hash`), żeby wykryć także
-         *     usunięcie ostatnich wpisów albo przepisanie łańcucha od nowa.
+         *     usunięcie ostatnich wpisów albo przepisanie łańcucha od nowa. Każda weryfikacja zostaje w dzienniku
+         *     jako `integrity_verified` (dowód regularnego przeglądu).
          */
         get: operations["verify_audit_log_api_v1_audit_log_verify_get"];
         put?: never;
@@ -525,7 +526,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "create" | "update" | "archive" | "restore" | "approve" | "reject" | "login" | "login_failed" | "account_locked";
+        AuditAction: "create" | "update" | "archive" | "restore" | "approve" | "reject" | "login" | "login_failed" | "account_locked" | "integrity_verified";
         /** AuditLogRead */
         AuditLogRead: {
             /** Id */

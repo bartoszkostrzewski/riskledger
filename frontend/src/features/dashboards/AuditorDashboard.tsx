@@ -18,6 +18,7 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   login: "Logowanie",
   login_failed: "Nieudane logowanie",
   account_locked: "Blokada konta",
+  integrity_verified: "Weryfikacja integralności",
 };
 
 const ENTITY_LABEL: Record<string, string> = {
@@ -25,6 +26,7 @@ const ENTITY_LABEL: Record<string, string> = {
   threats: "Zagrożenia",
   users: "Konta",
   role_requests: "Wnioski o role",
+  audit_log: "Audit log",
 };
 
 const formatValue = (v: unknown) => (v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
