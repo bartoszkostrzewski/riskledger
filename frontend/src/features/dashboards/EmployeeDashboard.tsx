@@ -1,9 +1,9 @@
-import { DEMO_OWNER_ID, useAssets, usePlans, useRisks, useThreats } from "../api/hooks";
-import { useCurrentUser } from "../auth/session";
-import { Badge, Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
-import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, formatDate, PLAN_STATUS_LABEL, RISK_STATUS_LABEL } from "../lib/labels";
-import { byId } from "../lib/lookup";
-import { isOverdue } from "../lib/risk";
+import { DEMO_OWNER_ID, useAssets, usePlans, useRisks, useThreats } from "../../api/hooks";
+import { useCurrentUser } from "../../auth/session";
+import { Badge, Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, formatDate, PLAN_STATUS_LABEL, RISK_STATUS_LABEL } from "../../shared/lib/labels";
+import { byId } from "../../shared/lib/lookup";
+import { isOverdue } from "../../shared/lib/risk";
 
 /** Panel pracownika: aktywa, których jest właścicielem, ryzyka na nich i przypisane mu zadania (sekcja „Moje”). */
 export default function EmployeeDashboard() {

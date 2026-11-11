@@ -3,8 +3,8 @@ import { Fragment, useState, type FormEvent } from "react";
 import { apiPatch } from "../../api/client";
 import type { Role, User, UserUpdate } from "../../api/types";
 import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
-import { formatDateTime, ROLE_LABEL } from "../../lib/labels";
-import { Badge, buttonClass, inputClass, Table, td } from "../ui";
+import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
+import { Badge, buttonClass, inputClass, Table, td } from "../../shared/ui";
 
 const isLocked = (u: User) => !!u.locked_until && new Date(u.locked_until) > new Date();
 

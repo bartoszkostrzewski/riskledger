@@ -1,15 +1,15 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { useHealth, useManagedUsers, useRoleRequests } from "../api/hooks";
-import type { Role } from "../api/types";
-import { MAX_RECOMMENDED_ADMINS } from "../auth/roles";
-import { useCurrentUser } from "../auth/session";
-import { CreateUserForm } from "../components/admin/CreateUserForm";
-import { UserTable } from "../components/admin/UserTable";
-import { RoleRequestForm } from "../components/roles/RoleRequestForm";
-import { RoleRequestTable } from "../components/roles/RoleRequestTable";
-import { Badge, Card, PageHeader, StatCard, StatGrid } from "../components/ui";
-import { ROLE_LABEL } from "../lib/labels";
+import { useHealth, useManagedUsers, useRoleRequests } from "../../api/hooks";
+import type { Role } from "../../api/types";
+import { MAX_RECOMMENDED_ADMINS } from "../../auth/roles";
+import { useCurrentUser } from "../../auth/session";
+import { CreateUserForm } from "../users/CreateUserForm";
+import { UserTable } from "../users/UserTable";
+import { RoleRequestForm } from "../role-requests/RoleRequestForm";
+import { RoleRequestTable } from "../role-requests/RoleRequestTable";
+import { Badge, Card, PageHeader, StatCard, StatGrid } from "../../shared/ui";
+import { ROLE_LABEL } from "../../shared/lib/labels";
 
 /**
  * Panel administratora: konta, role i stan systemu. Bez danych biznesowych (aktywa, ryzyka) i bez audit logu –

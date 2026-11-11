@@ -1,6 +1,6 @@
 import type { Risk } from "../api/types";
-import { LEVEL_LABEL } from "../lib/labels";
-import { LEVELS, LEVEL_STYLE, riskLevel } from "../lib/risk";
+import { LEVEL_LABEL } from "./lib/labels";
+import { LEVELS, LEVEL_STYLE, riskLevel } from "./lib/risk";
 
 const SCALE = [1, 2, 3, 4, 5];
 

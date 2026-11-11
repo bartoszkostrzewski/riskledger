@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import type { RiskLevel } from "../api/types";
-import { LEVEL_LABEL } from "../lib/labels";
-import { LEVEL_STYLE } from "../lib/risk";
+import { LEVEL_LABEL } from "./lib/labels";
+import { LEVEL_STYLE } from "./lib/risk";
 
 export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (

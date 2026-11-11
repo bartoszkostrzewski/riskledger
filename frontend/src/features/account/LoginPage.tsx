@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 
-import { ApiError } from "../api/client";
-import { HOME_BY_ROLE } from "../auth/roles";
-import { useSession } from "../auth/session";
+import { ApiError } from "../../api/client";
+import { HOME_BY_ROLE } from "../../auth/roles";
+import { useSession } from "../../auth/session";
 
 export default function LoginPage() {
   const { user, notice, login } = useSession();

@@ -1,12 +1,12 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { useAssets, usePlans, useRisks, useThreats, useUserDirectory } from "../api/hooks";
-import type { PlanStatus } from "../api/types";
-import { RiskHeatmap } from "../components/RiskHeatmap";
-import { Badge, Card, LevelBadge, MockNotice, MockTag, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
-import { ASSET_TYPE_LABEL, formatDate, PLAN_STATUS_LABEL } from "../lib/labels";
-import { byId } from "../lib/lookup";
-import { isAboveAppetite, isOverdue, RISK_APPETITE } from "../lib/risk";
+import { useAssets, usePlans, useRisks, useThreats, useUserDirectory } from "../../api/hooks";
+import type { PlanStatus } from "../../api/types";
+import { RiskHeatmap } from "../../shared/RiskHeatmap";
+import { Badge, Card, LevelBadge, MockNotice, MockTag, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { ASSET_TYPE_LABEL, formatDate, PLAN_STATUS_LABEL } from "../../shared/lib/labels";
+import { byId } from "../../shared/lib/lookup";
+import { isAboveAppetite, isOverdue, RISK_APPETITE } from "../../shared/lib/risk";
 
 const PLAN_STATUSES: PlanStatus[] = ["planned", "in_progress", "done"];
 

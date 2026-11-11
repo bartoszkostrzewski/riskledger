@@ -1,13 +1,13 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { useAssets, usePlans, useRisks, useRoleRequests, useThreats } from "../api/hooks";
-import { useCurrentUser } from "../auth/session";
-import { RoleRequestTable } from "../components/roles/RoleRequestTable";
-import { RiskHeatmap } from "../components/RiskHeatmap";
-import { Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
-import { LEVEL_LABEL, TREATMENT_LABEL } from "../lib/labels";
-import { byId } from "../lib/lookup";
-import { isAboveAppetite, isOverdue, LEVELS, LEVEL_STYLE, RISK_APPETITE } from "../lib/risk";
+import { useAssets, usePlans, useRisks, useRoleRequests, useThreats } from "../../api/hooks";
+import { useCurrentUser } from "../../auth/session";
+import { RoleRequestTable } from "../role-requests/RoleRequestTable";
+import { RiskHeatmap } from "../../shared/RiskHeatmap";
+import { Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { LEVEL_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
+import { byId } from "../../shared/lib/lookup";
+import { isAboveAppetite, isOverdue, LEVELS, LEVEL_STYLE, RISK_APPETITE } from "../../shared/lib/risk";
 
 /** Widok zarządu: obraz ryzyka (odczyt) i decyzje zarządu – na razie wnioski o role uprzywilejowane. */
 export default function BoardDashboard() {

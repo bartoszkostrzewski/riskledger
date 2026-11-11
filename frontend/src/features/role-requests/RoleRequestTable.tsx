@@ -2,8 +2,8 @@ import { useState } from "react";
 
 import { apiPost } from "../../api/client";
 import type { RoleRequest } from "../../api/types";
-import { formatDateTime, ROLE_LABEL, ROLE_REQUEST_STATUS_LABEL } from "../../lib/labels";
-import { Badge, buttonClass, inputClass, Table, td } from "../ui";
+import { formatDateTime, ROLE_LABEL, ROLE_REQUEST_STATUS_LABEL } from "../../shared/lib/labels";
+import { Badge, buttonClass, inputClass, Table, td } from "../../shared/ui";
 
 const STATUS_STYLE = {
   pending: "bg-amber-50 text-amber-800 ring-amber-600/20",

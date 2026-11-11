@@ -2,7 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 
 import { HOME_BY_ROLE } from "../auth/roles";
 import { useCurrentUser, useSession } from "../auth/session";
-import { ROLE_LABEL } from "../lib/labels";
+import { ROLE_LABEL } from "../shared/lib/labels";
 
 export function Layout() {
   const user = useCurrentUser();

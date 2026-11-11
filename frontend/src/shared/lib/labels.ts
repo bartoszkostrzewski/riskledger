@@ -1,6 +1,6 @@
 import type {
   AssetType, Classification, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus, TreatmentStrategy,
-} from "../api/types";
+} from "../../api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "Administrator",

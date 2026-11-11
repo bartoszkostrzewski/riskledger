@@ -1,19 +1,19 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
-import type { Role } from "./api/types";
-import { HOME_BY_ROLE } from "./auth/roles";
-import { useCurrentUser, useSession } from "./auth/session";
-import { Layout } from "./components/Layout";
-import { Card } from "./components/ui";
-import { ROLE_LABEL } from "./lib/labels";
-import AdminDashboard from "./pages/AdminDashboard";
-import AuditorDashboard from "./pages/AuditorDashboard";
-import BoardDashboard from "./pages/BoardDashboard";
-import ChangePasswordPage from "./pages/ChangePasswordPage";
-import EmployeeDashboard from "./pages/EmployeeDashboard";
-import LoginPage from "./pages/LoginPage";
-import RiskManagerDashboard from "./pages/RiskManagerDashboard";
+import type { Role } from "../api/types";
+import { HOME_BY_ROLE } from "../auth/roles";
+import { useCurrentUser, useSession } from "../auth/session";
+import { Layout } from "./Layout";
+import { Card } from "../shared/ui";
+import { ROLE_LABEL } from "../shared/lib/labels";
+import AdminDashboard from "../features/dashboards/AdminDashboard";
+import AuditorDashboard from "../features/dashboards/AuditorDashboard";
+import BoardDashboard from "../features/dashboards/BoardDashboard";
+import ChangePasswordPage from "../features/account/ChangePasswordPage";
+import EmployeeDashboard from "../features/dashboards/EmployeeDashboard";
+import LoginPage from "../features/account/LoginPage";
+import RiskManagerDashboard from "../features/dashboards/RiskManagerDashboard";
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user } = useSession();

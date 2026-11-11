@@ -1,4 +1,4 @@
-import type { RiskLevel } from "../api/types";
+import type { RiskLevel } from "../../api/types";
 
 // Kopia progów z backend/app/services/risk.py – wyłącznie do kolorowania macierzy w UI.
 // Źródłem prawdy jest backend (pole `level` w odpowiedzi API).

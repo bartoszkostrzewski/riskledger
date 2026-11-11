@@ -3,8 +3,8 @@ import { useState, type FormEvent } from "react";
 import { apiPost } from "../../api/client";
 import type { Role, User, UserCreate } from "../../api/types";
 import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
-import { ROLE_LABEL } from "../../lib/labels";
-import { buttonClass, inputClass } from "../ui";
+import { ROLE_LABEL } from "../../shared/lib/labels";
+import { buttonClass, inputClass } from "../../shared/ui";
 
 const EMPTY: UserCreate = { email: "", full_name: "", role: "employee", password: "" };
 const PASSWORD_MIN = 12; // zgodnie z backendem (identity/schemas.py: PASSWORD_MIN_LENGTH)

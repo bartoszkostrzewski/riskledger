@@ -2,8 +2,8 @@ import { useState, type FormEvent } from "react";
 
 import { apiPost } from "../../api/client";
 import type { Role, RoleRequest, User } from "../../api/types";
-import { ROLE_LABEL } from "../../lib/labels";
-import { buttonClass, inputClass } from "../ui";
+import { ROLE_LABEL } from "../../shared/lib/labels";
+import { buttonClass, inputClass } from "../../shared/ui";
 
 const PRIVILEGED: Role[] = ["admin", "risk_manager", "board", "auditor"];
 

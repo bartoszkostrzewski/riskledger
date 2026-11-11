@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
-import { ApiError } from "../api/client";
-import { useSession } from "../auth/session";
+import { ApiError } from "../../api/client";
+import { useSession } from "../../auth/session";
 
 const PASSWORD_MIN = 12; // zgodnie z backendem (identity/schemas.PASSWORD_MIN_LENGTH)
 const inputClass =

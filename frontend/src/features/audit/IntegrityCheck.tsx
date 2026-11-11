@@ -2,8 +2,8 @@ import { useState, type FormEvent } from "react";
 
 import { apiGet } from "../../api/client";
 import type { AuditVerifyResult } from "../../api/types";
-import { formatDateTime } from "../../lib/labels";
-import { buttonClass, inputClass } from "../ui";
+import { formatDateTime } from "../../shared/lib/labels";
+import { buttonClass, inputClass } from "../../shared/ui";
 
 /**
  * Weryfikacja integralności audit logu (łańcuch hashy). Opcjonalny checkpoint – zapisany wcześniej poza

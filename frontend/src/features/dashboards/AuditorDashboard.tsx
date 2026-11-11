@@ -1,12 +1,12 @@
 import { Fragment, useState } from "react";
 
-import { useAuditLog, useManagedUsers, useRoleRequests } from "../api/hooks";
-import { MAX_RECOMMENDED_ADMINS } from "../auth/roles";
-import { IntegrityCheck } from "../components/audit/IntegrityCheck";
-import { RoleRequestTable } from "../components/roles/RoleRequestTable";
-import type { AuditAction, AuditLogEntry } from "../api/types";
-import { Badge, Card, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../components/ui";
-import { formatDateTime, ROLE_LABEL } from "../lib/labels";
+import { useAuditLog, useManagedUsers, useRoleRequests } from "../../api/hooks";
+import { MAX_RECOMMENDED_ADMINS } from "../../auth/roles";
+import { IntegrityCheck } from "../audit/IntegrityCheck";
+import { RoleRequestTable } from "../role-requests/RoleRequestTable";
+import type { AuditAction, AuditLogEntry } from "../../api/types";
+import { Badge, Card, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
 
 const ACTION_LABEL: Record<AuditAction, string> = {
   create: "Utworzenie",

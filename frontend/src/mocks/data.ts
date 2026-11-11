@@ -1,7 +1,7 @@
 // Dane przykładowe dla paneli – używane, dopóki nie powstaną endpointy.
 // Nie importuj tego modułu bezpośrednio w stronach; korzystaj z hooków w src/api/hooks.ts.
 import type { Asset, DirectoryEntry, MitigationPlan, Risk, Threat } from "../api/types";
-import { riskLevel } from "../lib/risk";
+import { riskLevel } from "../shared/lib/risk";
 
 const daysFromNow = (n: number) => {
   const d = new Date();
