@@ -1,5 +1,5 @@
 import type {
-  AssetType, Classification, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus, TreatmentStrategy,
+  AssetType, Classification, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus, ThreatSource, TreatmentStrategy,
 } from "../../api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -72,4 +72,12 @@ export const CIA_LABEL: Record<number, string> = {
   1: "niska",
   2: "średnia",
   3: "wysoka",
+};
+
+/** Źródło zagrożenia (ISO 27005): działanie celowe, przypadkowe, techniczne, środowiskowe. */
+export const THREAT_SOURCE_LABEL: Record<ThreatSource, string> = {
+  human_deliberate: "Człowiek – celowe",
+  human_accidental: "Człowiek – przypadkowe",
+  technical: "Techniczne",
+  environmental: "Środowiskowe",
 };

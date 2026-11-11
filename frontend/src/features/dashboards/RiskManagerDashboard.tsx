@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 
-import { useAssets, usePlans, useRisks, useSampleAssets, useSampleDirectory, useThreats } from "../../api/hooks";
+import { useAssets, usePlans, useRisks, useSampleAssets, useSampleDirectory, useSampleThreats } from "../../api/hooks";
 import type { PlanStatus } from "../../api/types";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Badge, Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
@@ -18,7 +18,7 @@ export default function RiskManagerDashboard() {
   // Przykładowe ryzyka wskazują na przykładowe aktywa; aktywa bez właściciela są już prawdziwe.
   const assets = byId(useSampleAssets().data);
   const { data: assetList } = useAssets();
-  const threats = byId(useThreats().data);
+  const threats = byId(useSampleThreats().data);
   const users = byId(useSampleDirectory().data);
 
   const risks = allRisks.filter((r) => r.status !== "closed");

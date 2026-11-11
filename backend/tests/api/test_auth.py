@@ -106,13 +106,17 @@ def test_my_responsibilities(client, db, make_user):
     assert body["risk_owner"] == [] and body["assignee"] == []
 
 
-@pytest.mark.parametrize("role, expected", [
-    (Role.RISK_MANAGER, {"list_assets": True, "create_asset": True, "assign_asset_owner": True, "view_archived_assets": True}),
-    (Role.EMPLOYEE, {"list_assets": True, "create_asset": True, "assign_asset_owner": False, "view_archived_assets": False}),
-    (Role.BOARD, {"list_assets": True, "create_asset": False, "assign_asset_owner": False, "view_archived_assets": True}),
-    (Role.AUDITOR, {"list_assets": True, "create_asset": False, "assign_asset_owner": False, "view_archived_assets": True}),
-    (Role.ADMIN, {"list_assets": False, "create_asset": False, "assign_asset_owner": False, "view_archived_assets": False}),
+ABILITIES = {"list_assets", "create_asset", "assign_asset_owner", "view_archived_assets",
+             "list_threats", "create_threat", "view_archived_threats"}
+
+
+@pytest.mark.parametrize("role, granted", [
+    (Role.RISK_MANAGER, ABILITIES),
+    (Role.EMPLOYEE, {"list_assets", "create_asset", "list_threats"}),
+    (Role.BOARD, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats"}),
+    (Role.AUDITOR, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats"}),
+    (Role.ADMIN, set()),   # bez dostępu do danych biznesowych
 ])
-def test_me_abilities(client, make_user, role, expected):
+def test_me_abilities(client, make_user, role, granted):
     body = client.get("/api/v1/auth/me", headers=headers_for(make_user(role))).json()
-    assert body["abilities"] == expected
+    assert body["abilities"] == {name: name in granted for name in ABILITIES}

@@ -12,6 +12,8 @@ export type AssetCreate = Schemas["AssetCreate"];
 export type AssetUpdate = Schemas["AssetUpdate"];
 export type Classification = Schemas["Classification"];
 export type ThreatSource = Schemas["ThreatSource"];
+export type ThreatCreate = Schemas["ThreatCreate"];
+export type ThreatUpdate = Schemas["ThreatUpdate"];
 export type AuditAction = Schemas["AuditAction"];
 export type RoleRequestStatus = Schemas["RoleRequestStatus"];
 

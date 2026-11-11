@@ -280,6 +280,9 @@ def present_me(user: User) -> MeRead:
         "create_asset": ok(Action.ASSET_CREATE),
         "assign_asset_owner": ok(Action.ASSET_CHANGE_OWNER),
         "view_archived_assets": ok(Action.ASSET_LIST_ARCHIVED),
+        "list_threats": ok(Action.THREAT_LIST),
+        "create_threat": ok(Action.THREAT_CREATE),
+        "view_archived_threats": ok(Action.THREAT_LIST_ARCHIVED),
     }
     return MeRead(**present(user, user).model_dump(), abilities=abilities)
 

@@ -676,7 +676,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI (list_assets, create_asset, assign_asset_owner, view_archived_assets)
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats
              */
             abilities?: {
                 [key: string]: boolean;

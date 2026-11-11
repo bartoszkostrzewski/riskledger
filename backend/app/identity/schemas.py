@@ -41,7 +41,8 @@ class MeRead(UserRead):
     (np. przycisk „Dodaj aktywo”), żeby frontend nie powielał reguł ról."""
     abilities: dict[str, bool] = Field(
         default_factory=dict,
-        description="Wskazówka dla UI (list_assets, create_asset, assign_asset_owner, view_archived_assets)",
+        description="Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, "
+                    "list_threats, create_threat, view_archived_threats",
     )
 
 

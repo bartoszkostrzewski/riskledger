@@ -44,6 +44,7 @@ const NO_ENTRIES: AuditLogEntry[] = [];
 const NO_REQUESTS: RoleRequest[] = [];
 const NO_ASSETS: Asset[] = [];
 const NO_DIRECTORY: DirectoryEntry[] = [];
+const NO_THREATS: Threat[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -63,12 +64,16 @@ export const useAssets = (includeArchived = false) =>
 /** Katalog osób (bez e-maili): nazwiska w tabelach i wybór właściciela (`eligible_for`). */
 export const useUserDirectory = () => useApi<DirectoryEntry[]>("/api/v1/users/directory", NO_DIRECTORY);
 
+/** Katalog zagrożeń, posortowany po kodzie. */
+export const useThreats = (includeArchived = false) =>
+  useApi<Threat[]>(`/api/v1/threats?limit=200${includeArchived ? "&include_archived=true" : ""}`, NO_THREATS);
+
 // ── Mocki (brak endpointów) ──
 // Przykładowe ryzyka i plany wskazują na przykładowe aktywa i osoby, więc karty z nimi korzystają
 // z tego samego, spójnego zestawu, a nie z prawdziwych aktywów.
 export const useSampleAssets = (): Loadable<Asset[]> => fromMock(mock.assets);
 export const useSampleDirectory = (): Loadable<DirectoryEntry[]> => fromMock(mock.users);
-export const useThreats = (): Loadable<Threat[]> => fromMock(mock.threats);
+export const useSampleThreats = (): Loadable<Threat[]> => fromMock(mock.threats);
 export const useRisks = (): Loadable<Risk[]> => fromMock(mock.risks);
 export const usePlans = (): Loadable<MitigationPlan[]> => fromMock(mock.plans);
 

@@ -1,6 +1,6 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { usePlans, useRisks, useRoleRequests, useSampleAssets, useThreats } from "../../api/hooks";
+import { usePlans, useRisks, useRoleRequests, useSampleAssets, useSampleThreats } from "../../api/hooks";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
@@ -15,7 +15,7 @@ export default function BoardDashboard() {
   const { data: allRisks } = useRisks();
   const { data: plans } = usePlans();
   const assets = byId(useSampleAssets().data);
-  const threats = byId(useThreats().data);
+  const threats = byId(useSampleThreats().data);
 
   const risks = allRisks.filter((r) => r.status !== "closed");
   const aboveAppetite = risks.filter((r) => isAboveAppetite(r.score));
