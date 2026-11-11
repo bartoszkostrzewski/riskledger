@@ -12,12 +12,12 @@ const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString
 
 // Katalog osób ma ten sam kształt co GET /api/v1/users/directory (bez e-maili).
 export const users: DirectoryEntry[] = [
-  { id: 1, full_name: "Anna Nowak", role: "admin", is_active: true },
-  { id: 2, full_name: "Piotr Wiśniewski", role: "risk_manager", is_active: true },
-  { id: 3, full_name: "Marek Zieliński", role: "employee", is_active: true },
-  { id: 4, full_name: "Ewa Kamińska", role: "employee", is_active: true },
-  { id: 5, full_name: "Jan Kowalski", role: "board", is_active: true },
-  { id: 6, full_name: "Tomasz Lewandowski", role: "employee", is_active: false },
+  { id: 1, full_name: "Anna Nowak", role: "admin", is_active: true, eligible_for: [] },
+  { id: 2, full_name: "Piotr Wiśniewski", role: "risk_manager", is_active: true, eligible_for: ["asset_owner", "assignee"] },
+  { id: 3, full_name: "Marek Zieliński", role: "employee", is_active: true, eligible_for: ["asset_owner", "risk_owner", "assignee"] },
+  { id: 4, full_name: "Ewa Kamińska", role: "employee", is_active: true, eligible_for: ["asset_owner", "risk_owner", "assignee"] },
+  { id: 5, full_name: "Jan Kowalski", role: "board", is_active: true, eligible_for: ["asset_owner", "risk_owner"] },
+  { id: 6, full_name: "Tomasz Lewandowski", role: "employee", is_active: false, eligible_for: ["asset_owner", "risk_owner", "assignee"] },
 ];
 
 export const threats: Threat[] = [

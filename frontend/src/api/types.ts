@@ -8,6 +8,8 @@ type Schemas = components["schemas"];
 // ───────────────────────────── Z OpenAPI ─────────────────────────────
 export type Role = Schemas["Role"];
 export type AssetType = Schemas["AssetType"];
+export type AssetCreate = Schemas["AssetCreate"];
+export type AssetUpdate = Schemas["AssetUpdate"];
 export type Classification = Schemas["Classification"];
 export type ThreatSource = Schemas["ThreatSource"];
 export type AuditAction = Schemas["AuditAction"];
@@ -18,6 +20,9 @@ export type UserCreate = Schemas["UserCreate"];
 export type UserUpdate = Schemas["UserUpdate"];
 /** Katalog osób (bez e-maili) – dostępny dla każdego zalogowanego. */
 export type DirectoryEntry = Schemas["UserDirectoryEntry"];
+/** Zalogowana osoba: konto + `abilities` (operacje bez konkretnego obiektu, np. dodanie aktywa). */
+export type Me = Schemas["MeRead"];
+export type Responsibility = Schemas["Responsibility"];
 
 export type Asset = Schemas["AssetRead"];
 export type Threat = Schemas["ThreatRead"];

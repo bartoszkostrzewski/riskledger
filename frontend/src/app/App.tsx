@@ -8,6 +8,7 @@ import { Layout } from "./Layout";
 import { Card } from "../shared/ui";
 import { ROLE_LABEL } from "../shared/lib/labels";
 import AdminDashboard from "../features/dashboards/AdminDashboard";
+import AssetsPage from "../features/assets/AssetsPage";
 import AuditorDashboard from "../features/dashboards/AuditorDashboard";
 import BoardDashboard from "../features/dashboards/BoardDashboard";
 import ChangePasswordPage from "../features/account/ChangePasswordPage";
@@ -38,6 +39,19 @@ function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** Strażnik trasy według `abilities` z API (np. admin nie ma dostępu do danych biznesowych). */
+function RequireAbility({ ability, children }: { ability: string; children: ReactNode }) {
+  const user = useCurrentUser();
+  if (!user.abilities?.[ability]) {
+    return (
+      <Card title="Brak dostępu (403)">
+        <p className="text-sm text-slate-600">Twoja rola („{ROLE_LABEL[user.role]}”) nie ma dostępu do tego widoku.</p>
+      </Card>
+    );
+  }
+  return <>{children}</>;
+}
+
 function HomeRedirect() {
   const user = useCurrentUser();
   return <Navigate to={HOME_BY_ROLE[user.role]} replace />;
@@ -54,6 +68,7 @@ export default function App() {
         <Route path="employee" element={<RequireRole role="employee"><EmployeeDashboard /></RequireRole>} />
         <Route path="auditor" element={<RequireRole role="auditor"><AuditorDashboard /></RequireRole>} />
         <Route path="risk-manager" element={<RequireRole role="risk_manager"><RiskManagerDashboard /></RequireRole>} />
+        <Route path="assets" element={<RequireAbility ability="list_assets"><AssetsPage /></RequireAbility>} />
         <Route path="*" element={<HomeRedirect />} />
       </Route>
     </Routes>

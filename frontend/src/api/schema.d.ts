@@ -632,6 +632,56 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * MeRead
+         * @description Zalogowany użytkownik. `abilities` mówi UI, które operacje bez konkretnego obiektu są dostępne
+         *     (np. przycisk „Dodaj aktywo”), żeby frontend nie powielał reguł ról.
+         */
+        MeRead: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            role: components["schemas"]["Role"];
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Must Change Password
+             * @description Hasło nadane przez administratora – trzeba je zmienić
+             */
+            must_change_password: boolean;
+            /**
+             * Locked Until
+             * @description Konto zablokowane po serii nieudanych logowań do tej chwili; odblokowuje je też reset hasła
+             */
+            locked_until: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * My Relation
+             * @description self, gdy to Twoje konto
+             */
+            my_relation?: string[];
+            /**
+             * Can
+             * @description Wskazówka dla UI (edit, change_role, change_active, reset_password, request_role)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+            /**
+             * Abilities
+             * @description Wskazówka dla UI (list_assets, create_asset, assign_asset_owner, view_archived_assets)
+             */
+            abilities?: {
+                [key: string]: boolean;
+            };
+        };
         /** PasswordChange */
         PasswordChange: {
             /** Current Password */
@@ -651,6 +701,11 @@ export interface components {
             /** Assignee */
             assignee: components["schemas"]["ResponsibilityItem"][];
         };
+        /**
+         * Responsibility
+         * @enum {string}
+         */
+        Responsibility: "asset_owner" | "risk_owner" | "assignee";
         /** ResponsibilityItem */
         ResponsibilityItem: {
             /** Type */
@@ -852,6 +907,11 @@ export interface components {
             role: components["schemas"]["Role"];
             /** Is Active */
             is_active: boolean;
+            /**
+             * Eligible For
+             * @description Odpowiedzialności, które ta osoba może pełnić (np. asset_owner)
+             */
+            readonly eligible_for: components["schemas"]["Responsibility"][];
         };
         /** UserRead */
         UserRead: {
@@ -975,7 +1035,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRead"];
+                    "application/json": components["schemas"]["MeRead"];
                 };
             };
         };

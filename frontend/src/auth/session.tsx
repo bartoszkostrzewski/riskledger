@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   apiGet, apiPost, apiPostForm, setAccessToken, setPasswordChangeHandler, setUnauthorizedHandler,
 } from "../api/client";
-import type { User } from "../api/types";
+import type { Me } from "../api/types";
 
 interface TokenResponse {
   access_token: string;
@@ -14,7 +14,7 @@ interface TokenResponse {
 }
 
 interface Session {
-  user: User | null;
+  user: Me | null;
   /** Komunikat dla ekranu logowania, np. o wygaśnięciu sesji. */
   notice: string | null;
   login: (email: string, password: string) => Promise<void>;
@@ -26,7 +26,7 @@ interface Session {
 const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const expiryTimer = useRef<number | undefined>(undefined);
 
@@ -52,7 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const token = await apiPostForm<TokenResponse>("/api/v1/auth/login", { username: email, password });
       setAccessToken(token.access_token);
       try {
-        setUser(await apiGet<User>("/api/v1/auth/me"));
+        setUser(await apiGet<Me>("/api/v1/auth/me"));
       } catch (e) {
         setAccessToken(null);
         throw e;
@@ -73,7 +73,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       current_password: currentPassword,
       new_password: newPassword,
     });
-    setUser(await apiGet<User>("/api/v1/auth/me"));
+    setUser(await apiGet<Me>("/api/v1/auth/me"));
   }, []);
 
   const value = useMemo<Session>(
@@ -90,7 +90,7 @@ export function useSession(): Session {
 }
 
 /** Zalogowany użytkownik – tylko w komponentach za <RequireAuth>. */
-export function useCurrentUser(): User {
+export function useCurrentUser(): Me {
   const { user } = useSession();
   if (!user) throw new Error("useCurrentUser wymaga zalogowanego użytkownika");
   return user;

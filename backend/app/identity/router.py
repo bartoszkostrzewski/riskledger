@@ -12,7 +12,7 @@ from app.identity.dependencies import AuthenticatedUser, CurrentUser, permit
 from app.identity.models import RoleRequestStatus, User
 from app.identity.schemas import (
     PasswordChange, ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
-    UserCreate, UserDirectoryEntry, UserRead, UserUpdate,
+    MeRead, UserCreate, UserDirectoryEntry, UserRead, UserUpdate,
 )
 from app.permissions import Action
 
@@ -50,10 +50,10 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Db):
     return Token(access_token=token, expires_in=settings.access_token_expire_minutes * 60)
 
 
-@auth_router.get("/me", response_model=UserRead)
+@auth_router.get("/me", response_model=MeRead)
 def me(user: AuthenticatedUser):
     """Dostępne także przy wymuszonej zmianie hasła: frontend po polu `must_change_password` pokazuje formularz."""
-    return service.present(user, user)
+    return service.present_me(user)
 
 
 @auth_router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)

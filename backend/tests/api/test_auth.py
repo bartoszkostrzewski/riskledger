@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from app.core.config import settings
 from app.models import Role
 from app.identity import security
@@ -102,3 +104,15 @@ def test_my_responsibilities(client, db, make_user):
     body = r.json()
     assert [a["name"] for a in body["asset_owner"]] == ["CRM"]
     assert body["risk_owner"] == [] and body["assignee"] == []
+
+
+@pytest.mark.parametrize("role, expected", [
+    (Role.RISK_MANAGER, {"list_assets": True, "create_asset": True, "assign_asset_owner": True, "view_archived_assets": True}),
+    (Role.EMPLOYEE, {"list_assets": True, "create_asset": True, "assign_asset_owner": False, "view_archived_assets": False}),
+    (Role.BOARD, {"list_assets": True, "create_asset": False, "assign_asset_owner": False, "view_archived_assets": True}),
+    (Role.AUDITOR, {"list_assets": True, "create_asset": False, "assign_asset_owner": False, "view_archived_assets": True}),
+    (Role.ADMIN, {"list_assets": False, "create_asset": False, "assign_asset_owner": False, "view_archived_assets": False}),
+])
+def test_me_abilities(client, make_user, role, expected):
+    body = client.get("/api/v1/auth/me", headers=headers_for(make_user(role))).json()
+    assert body["abilities"] == expected

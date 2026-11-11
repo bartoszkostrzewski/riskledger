@@ -113,7 +113,25 @@ def test_directory_is_available_to_everyone_without_emails(client, auth_headers,
     make_user(Role.EMPLOYEE)
     r = client.get("/api/v1/users/directory", headers=auth_headers(role))
     assert r.status_code == 200
-    assert r.json() and all(set(entry) == {"id", "full_name", "role", "is_active"} for entry in r.json())
+    assert r.json() and all(
+        set(entry) == {"id", "full_name", "role", "is_active", "eligible_for"} for entry in r.json()
+    )
+
+
+def test_directory_lists_eligible_responsibilities(client, make_user):
+    # admin i audytor nie mogą mieć odpowiedzialności (rozdział obowiązków, niezależność audytu).
+    expected = {
+        Role.EMPLOYEE: ["asset_owner", "risk_owner", "assignee"],
+        Role.RISK_MANAGER: ["asset_owner", "assignee"],
+        Role.BOARD: ["asset_owner", "risk_owner"],
+        Role.AUDITOR: [],
+        Role.ADMIN: [],
+    }
+    ids = {role: make_user(role).id for role in expected}
+    body = client.get("/api/v1/users/directory", headers=headers_for(make_user(Role.EMPLOYEE))).json()
+    entries = {e["id"]: e for e in body}
+    for role, eligible in expected.items():
+        assert entries[ids[role]]["eligible_for"] == eligible
 
 
 def _asset_owned_by(db, owner):

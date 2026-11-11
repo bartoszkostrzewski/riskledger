@@ -16,7 +16,7 @@ from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
 from app import permissions
-from app.identity.schemas import PasswordChange, UserCreate, UserRead, UserUpdate
+from app.identity.schemas import MeRead, PasswordChange, UserCreate, UserRead, UserUpdate
 from app.permissions import Action, RoleGrantFacts, RoleRequestFacts, UserFacts
 from app.permissions.responsibilities import RESPONSIBILITY_LABEL, Responsibility, can_hold
 # Odpowiedzialności to relacje z obiektami innych modułów; czytamy tylko ich modele, nie routery.
@@ -266,6 +266,22 @@ def present(target: User, actor: User) -> UserRead:
     }
     relation = ["self"] if is_self else []
     return UserRead.model_validate(target).model_copy(update={"can": can, "my_relation": relation})
+
+
+def present_me(user: User) -> MeRead:
+    """Własne konto z `abilities`: operacje dostępne bez wskazania konkretnego obiektu."""
+    subject = subject_of(user)
+
+    def ok(action: Action) -> bool:
+        return permissions.authorize(subject, action).allowed
+
+    abilities = {
+        "list_assets": ok(Action.ASSET_LIST),
+        "create_asset": ok(Action.ASSET_CREATE),
+        "assign_asset_owner": ok(Action.ASSET_CHANGE_OWNER),
+        "view_archived_assets": ok(Action.ASSET_LIST_ARCHIVED),
+    }
+    return MeRead(**present(user, user).model_dump(), abilities=abilities)
 
 
 def my_responsibilities(db: Session, user: User) -> dict[str, list[dict]]:

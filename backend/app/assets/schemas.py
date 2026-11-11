@@ -14,7 +14,7 @@ class AssetBase(BaseModel):
     description: str | None = None
     asset_type: AssetType
     classification: Classification = Classification.INTERNAL
-    location: str | None = None
+    location: str | None = Field(default=None, max_length=200)
     confidentiality: CiaScore
     integrity: CiaScore
     availability: CiaScore
@@ -31,7 +31,7 @@ class AssetUpdate(BaseModel):
     description: str | None = None
     asset_type: AssetType | None = None
     classification: Classification | None = None
-    location: str | None = None
+    location: str | None = Field(default=None, max_length=200)
     confidentiality: CiaScore | None = None
     integrity: CiaScore | None = None
     availability: CiaScore | None = None

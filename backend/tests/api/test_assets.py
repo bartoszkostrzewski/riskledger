@@ -47,6 +47,11 @@ def test_cia_outside_scale_is_rejected(client, rm):
     assert r.status_code == 422
 
 
+def test_too_long_location_is_rejected_before_database(client, rm):
+    # Kolumna ma 200 znaków; bez limitu w schemacie Postgres zwróciłby błąd 500 zamiast 422.
+    assert client.post("/api/v1/assets", json={**ASSET, "location": "x" * 201}, headers=rm).status_code == 422
+
+
 def test_cia_is_required(client, rm):
     payload = {k: v for k, v in ASSET.items() if k != "availability"}
     assert client.post("/api/v1/assets", json=payload, headers=rm).status_code == 422

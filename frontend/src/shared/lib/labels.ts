@@ -66,3 +66,10 @@ export const formatDate = (iso: string | null) =>
 
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" });
+
+/** Skala CIA aktywa (1–3). */
+export const CIA_LABEL: Record<number, string> = {
+  1: "niska",
+  2: "średnia",
+  3: "wysoka",
+};

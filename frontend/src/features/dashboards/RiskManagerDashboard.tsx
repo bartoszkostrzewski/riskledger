@@ -1,9 +1,10 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Link } from "react-router-dom";
 
-import { useAssets, usePlans, useRisks, useThreats, useUserDirectory } from "../../api/hooks";
+import { useAssets, usePlans, useRisks, useSampleAssets, useSampleDirectory, useThreats } from "../../api/hooks";
 import type { PlanStatus } from "../../api/types";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
-import { Badge, Card, LevelBadge, MockNotice, MockTag, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { Badge, Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { ASSET_TYPE_LABEL, formatDate, PLAN_STATUS_LABEL } from "../../shared/lib/labels";
 import { byId } from "../../shared/lib/lookup";
 import { isAboveAppetite, isOverdue, RISK_APPETITE } from "../../shared/lib/risk";
@@ -14,10 +15,11 @@ const PLAN_STATUSES: PlanStatus[] = ["planned", "in_progress", "done"];
 export default function RiskManagerDashboard() {
   const { data: allRisks } = useRisks();
   const { data: plans } = usePlans();
+  // Przykładowe ryzyka wskazują na przykładowe aktywa; aktywa bez właściciela są już prawdziwe.
+  const assets = byId(useSampleAssets().data);
   const { data: assetList } = useAssets();
-  const assets = byId(assetList);
   const threats = byId(useThreats().data);
-  const users = byId(useUserDirectory().data);
+  const users = byId(useSampleDirectory().data);
 
   const risks = allRisks.filter((r) => r.status !== "closed");
   const toAssess = risks.filter((r) => r.status === "identified");
@@ -46,7 +48,7 @@ export default function RiskManagerDashboard() {
   return (
     <>
       <PageHeader title="Panel Risk Managera" subtitle="Ocena ryzyk, postępowanie z ryzykiem i nadzór nad planami mitygacji" />
-      <MockNotice />
+      <MockNotice>Ryzyka i plany mitygacji to dane przykładowe. Karta „Aktywa bez właściciela” pokazuje prawdziwą ewidencję.</MockNotice>
 
       <StatGrid>
         <StatCard label="Do oceny" value={toAssess.length} hint="Status: zidentyfikowane" tone={toAssess.length ? "warning" : "good"} />
@@ -115,7 +117,7 @@ export default function RiskManagerDashboard() {
           </Table>
         </Card>
 
-        <Card title="Aktywa bez właściciela" action={<MockTag />}>
+        <Card title="Aktywa bez właściciela" action={<Link to="/assets" className="text-xs text-slate-600 hover:underline">Ewidencja →</Link>}>
           <ul className="space-y-2 text-sm">
             {orphanAssets.map((a) => (
               <li key={a.id} className="flex justify-between gap-2">

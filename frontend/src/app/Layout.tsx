@@ -7,6 +7,8 @@ import { ROLE_LABEL } from "../shared/lib/labels";
 export function Layout() {
   const user = useCurrentUser();
   const { logout } = useSession();
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    `block rounded-md px-3 py-2 text-sm ${isActive ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`;
 
   return (
     <div className="min-h-screen md:flex">
@@ -16,15 +18,8 @@ export function Layout() {
           <p className="text-xs text-slate-400">ISO/IEC 27001 · 27005</p>
         </div>
         <nav className="px-3 pb-4">
-          <NavLink
-            to={HOME_BY_ROLE[user.role]}
-            className={({ isActive }) =>
-              `block rounded-md px-3 py-2 text-sm ${isActive ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`
-            }
-          >
-            Panel: {ROLE_LABEL[user.role]}
-          </NavLink>
-          {/* Kolejne pozycje (Aktywa, Ryzyka, Plany…) dojdą wraz z kolejnymi modułami. */}
+          <NavLink to={HOME_BY_ROLE[user.role]} className={linkClass}>Panel: {ROLE_LABEL[user.role]}</NavLink>
+          {user.abilities?.list_assets && <NavLink to="/assets" className={linkClass}>Aktywa</NavLink>}
         </nav>
       </aside>
 

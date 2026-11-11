@@ -42,6 +42,8 @@ export function useApi<T>(path: string, initial: T) {
 const NO_USERS: User[] = [];
 const NO_ENTRIES: AuditLogEntry[] = [];
 const NO_REQUESTS: RoleRequest[] = [];
+const NO_ASSETS: Asset[] = [];
+const NO_DIRECTORY: DirectoryEntry[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -54,16 +56,21 @@ export const useAuditLog = (query = "") =>
 /** Wnioski o role: admin (składa), zarząd (rozpatruje), audytor (odczyt). */
 export const useRoleRequests = () => useApi<RoleRequest[]>("/api/v1/role-requests", NO_REQUESTS);
 
+/** Aktywa widoczne dla zalogowanej osoby; `can` i `my_relation` przy każdym rekordzie. */
+export const useAssets = (includeArchived = false) =>
+  useApi<Asset[]>(`/api/v1/assets?limit=200${includeArchived ? "&include_archived=true" : ""}`, NO_ASSETS);
+
+/** Katalog osób (bez e-maili): nazwiska w tabelach i wybór właściciela (`eligible_for`). */
+export const useUserDirectory = () => useApi<DirectoryEntry[]>("/api/v1/users/directory", NO_DIRECTORY);
+
 // ── Mocki (brak endpointów) ──
-/** Katalog osób do wyświetlania nazwisk w mockowanych danych (odpowiedzialni, autorzy zdarzeń). */
-export const useUserDirectory = (): Loadable<DirectoryEntry[]> => fromMock(mock.users);
-export const useAssets = (): Loadable<Asset[]> => fromMock(mock.assets);
+// Przykładowe ryzyka i plany wskazują na przykładowe aktywa i osoby, więc karty z nimi korzystają
+// z tego samego, spójnego zestawu, a nie z prawdziwych aktywów.
+export const useSampleAssets = (): Loadable<Asset[]> => fromMock(mock.assets);
+export const useSampleDirectory = (): Loadable<DirectoryEntry[]> => fromMock(mock.users);
 export const useThreats = (): Loadable<Threat[]> => fromMock(mock.threats);
 export const useRisks = (): Loadable<Risk[]> => fromMock(mock.risks);
 export const usePlans = (): Loadable<MitigationPlan[]> => fromMock(mock.plans);
-
-/** Właściciel, którego aktywa pokazujemy, dopóki aktywa pochodzą z mocków. */
-export const DEMO_OWNER_ID = 3;
 
 /** GET /health – działa bez logowania. */
 export function useHealth() {

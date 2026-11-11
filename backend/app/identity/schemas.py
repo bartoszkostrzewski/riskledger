@@ -1,9 +1,10 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, computed_field
 
 from app.identity.models import Role, RoleRequestStatus
+from app.permissions.responsibilities import Responsibility, can_hold
 
 PASSWORD_MIN_LENGTH = 12
 # Długie hasło (fraza) jest lepsze niż wymuszanie znaków specjalnych (NIST SP 800-63B).
@@ -35,6 +36,15 @@ class UserRead(BaseModel):
     can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, change_role, change_active, reset_password, request_role)")
 
 
+class MeRead(UserRead):
+    """Zalogowany użytkownik. `abilities` mówi UI, które operacje bez konkretnego obiektu są dostępne
+    (np. przycisk „Dodaj aktywo”), żeby frontend nie powielał reguł ról."""
+    abilities: dict[str, bool] = Field(
+        default_factory=dict,
+        description="Wskazówka dla UI (list_assets, create_asset, assign_asset_owner, view_archived_assets)",
+    )
+
+
 class UserDirectoryEntry(BaseModel):
     """Katalog osób dla wszystkich zalogowanych: bez e-maili i dat (minimalizacja danych)."""
     model_config = ConfigDict(from_attributes=True)
@@ -43,6 +53,11 @@ class UserDirectoryEntry(BaseModel):
     full_name: str
     role: Role
     is_active: bool
+
+    @computed_field(description="Odpowiedzialności, które ta osoba może pełnić (np. asset_owner)")
+    @property
+    def eligible_for(self) -> list[Responsibility]:
+        return [r for r in Responsibility if can_hold(self.role, r)]
 
 
 class UserCreate(BaseModel):
