@@ -10,6 +10,7 @@ from app import models  # noqa: F401  (rejestruje wszystkie modele przed pierwsz
 from app.assets import router as assets
 from app.audit import router as audit_log
 from app.identity import router as identity
+from app.risks import router as risks
 from app.threats import router as threats
 
 configure_logging()
@@ -34,6 +35,7 @@ app.include_router(identity.users_router)
 app.include_router(identity.role_requests_router)
 app.include_router(assets.router)
 app.include_router(threats.router)
+app.include_router(risks.router)
 app.include_router(audit_log.router)
 
 

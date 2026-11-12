@@ -29,13 +29,17 @@ export const threats: Threat[] = [
   { id: 6, code: "T-06", name: "Wyciek danych przez pracownika", source: "human_deliberate", archived_at: null },
 ];
 
+// Jak w backendzie (risks/scoring.py): krytyczność 1→1, 2→3, 3→5.
+const SUGGESTED_IMPACT: Record<number, number> = { 1: 1, 2: 3, 3: 5 };
+
 const asset = (
   id: number, name: string, asset_type: Asset["asset_type"], classification: Asset["classification"],
   c: number, i: number, a: number, owner_id: number | null, location: string | null = null,
 ): Asset => ({
   id, name, description: null, asset_type, classification, location,
   confidentiality: c, integrity: i, availability: a, owner_id,
-  criticality: Math.max(c, i, a), created_at: hoursAgo(24 * (30 - id)), archived_at: null,
+  criticality: Math.max(c, i, a), suggested_impact: SUGGESTED_IMPACT[Math.max(c, i, a)],
+  created_at: hoursAgo(24 * (30 - id)), archived_at: null,
 });
 
 export const assets: Asset[] = [

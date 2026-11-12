@@ -283,6 +283,8 @@ def present_me(user: User) -> MeRead:
         "list_threats": ok(Action.THREAT_LIST),
         "create_threat": ok(Action.THREAT_CREATE),
         "view_archived_threats": ok(Action.THREAT_LIST_ARCHIVED),
+        "list_risks": ok(Action.RISK_LIST),
+        "create_risk": ok(Action.RISK_CREATE),
     }
     return MeRead(**present(user, user).model_dump(), abilities=abilities)
 

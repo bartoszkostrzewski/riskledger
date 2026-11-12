@@ -1,0 +1,293 @@
+"""Operacje na ryzykach: fakty z bazy → silnik uprawnień → zmiana + wpis w audit logu w jednej transakcji.
+
+Kolejność sprawdzeń w każdej operacji: odczyt (cudze ryzyko = 404) → uprawnienie (403) → stan obiektu (409).
+"""
+from datetime import datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app import permissions
+from app.assets.models import Asset
+from app.assets.service import facts_of as asset_facts
+from app.audit import service as audit
+from app.audit.models import AuditAction
+from app.core.errors import Conflict, NotFound, Unprocessable, ensure
+from app.identity.dependencies import subject_of
+from app.identity.models import User
+from app.identity.roles import ROLE_LABEL
+from app.permissions import Action, RiskFacts, ThreatFacts
+from app.permissions.responsibilities import Responsibility, can_hold, eligible_label
+from app.risks import scoring
+from app.risks.models import Risk, RiskAssessment, RiskStatus, TreatmentStrategy
+from app.risks.schemas import (
+    AssessmentCreate, AssessmentRead, RiskCreate, RiskRead, RiskUpdate, TreatmentChoice,
+)
+from app.threats.models import Threat
+
+NOT_FOUND = "Nie znaleziono ryzyka"
+# Ryzyko zamknięte albo na zarchiwizowanym aktywie jest tylko do odczytu.
+CLOSED_STATUSES = frozenset({RiskStatus.CLOSED})
+
+
+def facts_of(risk: Risk) -> RiskFacts:
+    return RiskFacts(asset_owner_id=risk.asset.owner_id, risk_owner_id=risk.risk_owner_id)
+
+
+def _load_options():
+    return (selectinload(Risk.asset), selectinload(Risk.threat),
+            selectinload(Risk.risk_owner), selectinload(Risk.reported_by))
+
+
+def _get(db: Session, risk_id: int, *, lock: bool = False) -> Risk:
+    query = select(Risk).where(Risk.id == risk_id).options(*_load_options())
+    if lock:
+        # Ocena i decyzje zmieniają bieżący stan ryzyka: równoległe zapisy idą po kolei.
+        query = query.with_for_update(of=Risk)
+    risk = db.scalar(query)
+    if risk is None:
+        raise NotFound(NOT_FOUND)
+    return risk
+
+
+def _readable(db: Session, user: User, risk_id: int, *, lock: bool = False) -> Risk:
+    risk = _get(db, risk_id, lock=lock)
+    ensure(subject_of(user), Action.RISK_READ, facts_of(risk), not_found=NOT_FOUND)
+    return risk
+
+
+def _ensure_open(risk: Risk) -> None:
+    if risk.status in CLOSED_STATUSES:
+        raise Conflict("Ryzyko jest zamknięte")
+    if risk.asset.archived_at is not None:
+        raise Conflict("Aktywo tego ryzyka jest zarchiwizowane. Przywróć je, aby zmieniać ryzyko")
+
+
+def _ensure_risk_owner_assignable(db: Session, owner_id: int | None) -> None:
+    if owner_id is None:
+        return
+    owner = db.get(User, owner_id)
+    if owner is None:
+        raise NotFound("Właściciel ryzyka (user) nie istnieje")
+    if not owner.is_active:
+        raise Unprocessable("Właścicielem ryzyka nie może być nieaktywne konto")
+    if not can_hold(owner.role, Responsibility.RISK_OWNER):
+        raise Unprocessable(
+            f"Właścicielem ryzyka może być: {eligible_label(Responsibility.RISK_OWNER)}. "
+            f"Rola „{ROLE_LABEL[owner.role]}” nie może być właścicielem ryzyka"
+        )
+
+
+def _apply_assessment(db: Session, user: User, risk: Risk, payload: AssessmentCreate) -> RiskAssessment:
+    """Nowy wpis w historii ocen + kopia wartości w ryzyku (bieżąca ocena = ostatni wpis)."""
+    entry = RiskAssessment(risk_id=risk.id, assessed_by_id=user.id, **payload.model_dump())
+    db.add(entry)
+    for field in ("likelihood", "impact", "residual_likelihood", "residual_impact"):
+        setattr(risk, field, getattr(payload, field))
+    if risk.status == RiskStatus.IDENTIFIED:
+        risk.status = RiskStatus.ASSESSED
+    db.flush()
+    audit.record(db, actor=user, action=AuditAction.CREATE, entity=entry)
+    return entry
+
+
+# ───────────────────────────── Odczyt ─────────────────────────────
+def list_risks(
+    db: Session, user: User, *,
+    asset_id: int | None, threat_id: int | None, status: RiskStatus | None, level: str | None,
+    risk_owner_id: int | None, skip: int, limit: int,
+) -> list[Risk]:
+    subject = subject_of(user)
+    ensure(subject, Action.RISK_LIST)
+    query = select(Risk).options(*_load_options()).order_by(Risk.id)
+    if asset_id is not None:
+        query = query.where(Risk.asset_id == asset_id)
+    if threat_id is not None:
+        query = query.where(Risk.threat_id == threat_id)
+    if status is not None:
+        query = query.where(Risk.status == status)
+    if risk_owner_id is not None:
+        query = query.where(Risk.risk_owner_id == risk_owner_id)
+    # Filtr rekord po rekordzie (lista nie pokaże więcej niż GET /{id}); poziom liczy scoring, więc też tutaj.
+    visible = [
+        r for r in db.scalars(query).all()
+        if permissions.authorize(subject, Action.RISK_READ, facts_of(r)) and (level is None or r.level == level)
+    ]
+    return visible[skip:skip + limit]
+
+
+def get_risk(db: Session, user: User, risk_id: int) -> Risk:
+    return _readable(db, user, risk_id)
+
+
+def list_assessments(db: Session, user: User, risk_id: int) -> list[AssessmentRead]:
+    risk = _get(db, risk_id)
+    ensure(subject_of(user), Action.RISK_HISTORY, facts_of(risk), not_found=NOT_FOUND)
+    entries = db.scalars(
+        select(RiskAssessment).where(RiskAssessment.risk_id == risk.id)
+        .options(selectinload(RiskAssessment.assessed_by)).order_by(RiskAssessment.id.desc())
+    ).all()
+    return [_present_assessment(e) for e in entries]
+
+
+# ───────────────────────────── Zapis ─────────────────────────────
+def create_risk(db: Session, user: User, payload: RiskCreate) -> Risk:
+    subject = subject_of(user)
+    asset = db.get(Asset, payload.asset_id)
+    if asset is None:
+        raise NotFound("Nie znaleziono aktywa")
+    ensure(subject, Action.ASSET_READ, asset_facts(asset), not_found="Nie znaleziono aktywa")
+    threat = db.get(Threat, payload.threat_id)
+    if threat is None:
+        raise NotFound("Nie znaleziono zagrożenia")
+    ensure(subject, Action.THREAT_READ, ThreatFacts(archived=threat.archived_at is not None),
+           not_found="Nie znaleziono zagrożenia")
+
+    facts = RiskFacts(asset_owner_id=asset.owner_id, risk_owner_id=payload.risk_owner_id)
+    ensure(subject, Action.RISK_CREATE, facts)
+    if payload.assessment is not None:
+        ensure(subject, Action.RISK_ASSESS, facts)
+    if payload.risk_owner_id is not None:
+        ensure(subject, Action.RISK_ASSIGN_OWNER, facts)
+
+    if asset.archived_at is not None:
+        raise Conflict("Aktywo jest zarchiwizowane. Ryzyka zgłasza się dla aktywów w ewidencji")
+    if threat.archived_at is not None:
+        raise Conflict("Zagrożenie jest zarchiwizowane. Wybierz zagrożenie z aktualnego katalogu")
+    _ensure_risk_owner_assignable(db, payload.risk_owner_id)
+    duplicate = select(Risk.id).where(Risk.asset_id == asset.id, Risk.threat_id == threat.id)
+    if db.scalar(duplicate) is not None:
+        raise Conflict("To ryzyko jest już w rejestrze (to samo aktywo i zagrożenie)")
+
+    risk = Risk(
+        asset_id=asset.id, threat_id=threat.id, description=payload.description,
+        vulnerability=payload.vulnerability, risk_owner_id=payload.risk_owner_id,
+        reported_by_id=user.id, status=RiskStatus.IDENTIFIED,
+    )
+    db.add(risk)
+    try:
+        db.flush()
+    except IntegrityError:
+        # Równoległe zgłoszenie tej samej pary: wygrywa pierwsze, UNIQUE odrzuca drugie.
+        db.rollback()
+        raise Conflict("To ryzyko jest już w rejestrze (to samo aktywo i zagrożenie)") from None
+    if payload.assessment is not None:
+        _apply_assessment(db, user, risk, payload.assessment)
+    audit.record(db, actor=user, action=AuditAction.CREATE, entity=risk)
+    db.commit()
+    return _get(db, risk.id)
+
+
+def update_risk(db: Session, user: User, risk_id: int, payload: RiskUpdate) -> Risk:
+    subject = subject_of(user)
+    risk = _readable(db, user, risk_id, lock=True)
+    facts = facts_of(risk)
+    ensure(subject, Action.RISK_UPDATE, facts)
+    changes = payload.model_dump(exclude_unset=True)
+    owner_changes = "risk_owner_id" in changes and changes["risk_owner_id"] != risk.risk_owner_id
+    if owner_changes:
+        ensure(subject, Action.RISK_ASSIGN_OWNER, facts)
+    _ensure_open(risk)
+    if owner_changes:
+        _ensure_risk_owner_assignable(db, changes["risk_owner_id"])
+
+    before = audit.snapshot(risk)
+    for field, value in changes.items():
+        setattr(risk, field, value)
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=risk, before=before)
+    db.commit()
+    return _get(db, risk.id)
+
+
+def assess_risk(db: Session, user: User, risk_id: int, payload: AssessmentCreate) -> Risk:
+    risk = _readable(db, user, risk_id, lock=True)
+    ensure(subject_of(user), Action.RISK_ASSESS, facts_of(risk))
+    _ensure_open(risk)
+
+    before = audit.snapshot(risk)
+    _apply_assessment(db, user, risk, payload)
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=risk, before=before)
+    db.commit()
+    return _get(db, risk.id)
+
+
+def choose_treatment(db: Session, user: User, risk_id: int, payload: TreatmentChoice) -> Risk:
+    risk = _readable(db, user, risk_id, lock=True)
+    ensure(subject_of(user), Action.RISK_CHOOSE_TREATMENT, facts_of(risk))
+    _ensure_open(risk)
+    if not risk.assessed:
+        raise Conflict("Najpierw Risk Manager musi ocenić ryzyko")
+
+    before = audit.snapshot(risk)
+    risk.treatment = payload.treatment
+    # Akceptacja to osobna decyzja (z apetytem na ryzyko), więc do tego czasu ryzyko zostaje ocenione.
+    risk.status = RiskStatus.ASSESSED if payload.treatment == TreatmentStrategy.ACCEPT else RiskStatus.TREATING
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=risk, before=before)
+    db.commit()
+    return _get(db, risk.id)
+
+
+# ───────────────────────────── Odpowiedź ─────────────────────────────
+def last_assessed(db: Session, risk_ids: list[int]) -> dict[int, datetime]:
+    if not risk_ids:
+        return {}
+    rows = db.execute(
+        select(RiskAssessment.risk_id, func.max(RiskAssessment.assessed_at))
+        .where(RiskAssessment.risk_id.in_(risk_ids)).group_by(RiskAssessment.risk_id)
+    ).all()
+    return dict(rows)
+
+
+def present(risk: Risk, user: User, assessed_at: datetime | None) -> RiskRead:
+    """Odpowiedź z `my_relation` i `can` liczonymi przez silnik (uprawnienie ∧ stan obiektu), jak w aktywach."""
+    subject, facts = subject_of(user), facts_of(risk)
+
+    def ok(action: Action) -> bool:
+        return permissions.authorize(subject, action, facts).allowed
+
+    open_ = risk.status not in CLOSED_STATUSES and risk.asset.archived_at is None
+    can = {
+        "assess": ok(Action.RISK_ASSESS) and open_,
+        "edit": ok(Action.RISK_UPDATE) and open_,
+        "assign_owner": ok(Action.RISK_UPDATE) and ok(Action.RISK_ASSIGN_OWNER) and open_,
+        "choose_treatment": ok(Action.RISK_CHOOSE_TREATMENT) and open_ and risk.assessed,
+    }
+    relation = [name for name, owner in (("risk_owner", risk.risk_owner_id), ("asset_owner", risk.asset.owner_id))
+                if owner == user.id]
+    return RiskRead(
+        id=risk.id, asset_id=risk.asset_id, asset_name=risk.asset.name, asset_criticality=risk.asset.criticality,
+        suggested_impact=scoring.suggested_impact(risk.asset.criticality),
+        threat_id=risk.threat_id, threat_code=risk.threat.code, threat_name=risk.threat.name,
+        description=risk.description, vulnerability=risk.vulnerability,
+        likelihood=risk.likelihood, impact=risk.impact, score=risk.score, level=risk.level,
+        residual_likelihood=risk.residual_likelihood, residual_impact=risk.residual_impact,
+        residual_score=risk.residual_score, residual_level=risk.residual_level, assessed_at=assessed_at,
+        proposed_treatment=risk.proposed_treatment, treatment=risk.treatment, status=risk.status,
+        risk_owner_id=risk.risk_owner_id, risk_owner_name=risk.risk_owner.full_name if risk.risk_owner else None,
+        reported_by_id=risk.reported_by_id, reported_by_name=risk.reported_by.full_name if risk.reported_by else None,
+        created_at=risk.created_at, my_relation=relation, can=can,
+    )
+
+
+def present_one(db: Session, risk: Risk, user: User) -> RiskRead:
+    return present(risk, user, last_assessed(db, [risk.id]).get(risk.id))
+
+
+def present_many(db: Session, risks: list[Risk], user: User) -> list[RiskRead]:
+    dates = last_assessed(db, [r.id for r in risks])
+    return [present(r, user, dates.get(r.id)) for r in risks]
+
+
+def _present_assessment(entry: RiskAssessment) -> AssessmentRead:
+    score = scoring.risk_score(entry.likelihood, entry.impact)
+    residual = (scoring.risk_score(entry.residual_likelihood, entry.residual_impact)
+                if entry.residual_likelihood is not None and entry.residual_impact is not None else None)
+    return AssessmentRead(
+        id=entry.id, likelihood=entry.likelihood, impact=entry.impact, score=score,
+        level=scoring.risk_level(score), residual_likelihood=entry.residual_likelihood,
+        residual_impact=entry.residual_impact, residual_score=residual,
+        residual_level=scoring.risk_level(residual) if residual is not None else None,
+        rationale=entry.rationale, assessed_by_id=entry.assessed_by_id,
+        assessed_by_name=entry.assessed_by.full_name, assessed_at=entry.assessed_at,
+    )

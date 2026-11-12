@@ -1,9 +1,10 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from app.assets.models import AssetType, Classification
+from app.risks import scoring
 from app.risks.scoring import CIA_MAX, CIA_MIN
 
 CiaScore = Annotated[int, Field(ge=CIA_MIN, le=CIA_MAX, description="Skala 1–3")]
@@ -60,3 +61,8 @@ class AssetRead(AssetBase):
         default_factory=dict,
         description="Wskazówka dla UI (edit, change_owner, archive, restore). Zapis i tak autoryzuje się ponownie",
     )
+
+    @computed_field(description="Podpowiedź skutku (1–5) z krytyczności: 1→1, 2→3, 3→5. Risk Manager może ją zmienić")
+    @property
+    def suggested_impact(self) -> int:
+        return scoring.suggested_impact(self.criticality)

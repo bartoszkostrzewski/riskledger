@@ -9,13 +9,13 @@ Relacje:
 from app.assets.models import Asset, AssetType, Classification
 from app.audit.models import AuditAction, AuditLog
 from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
-from app.risks.models import MitigationPlan, PlanStatus, Risk, RiskStatus, TreatmentStrategy
+from app.risks.models import MitigationPlan, PlanStatus, Risk, RiskAssessment, RiskStatus, TreatmentStrategy
 from app.threats.models import Threat, ThreatSource
 
 __all__ = [
     "Asset", "AssetType", "Classification",
     "AuditAction", "AuditLog",
     "Role", "RoleRequest", "RoleRequestStatus", "User",
-    "MitigationPlan", "PlanStatus", "Risk", "RiskStatus", "TreatmentStrategy",
+    "MitigationPlan", "PlanStatus", "Risk", "RiskAssessment", "RiskStatus", "TreatmentStrategy",
     "Threat", "ThreatSource",
 ]

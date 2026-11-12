@@ -45,8 +45,18 @@ class Action(str, enum.Enum):
     THREAT_ARCHIVE = "threat_archive"
     THREAT_RESTORE = "threat_restore"
 
+    # Ryzyka
+    RISK_LIST = "risk_list"
+    RISK_READ = "risk_read"
+    RISK_HISTORY = "risk_history"                    # historia ocen
+    RISK_CREATE = "risk_create"                      # zgłoszenie (właściciel aktywa) albo rejestracja (RM)
+    RISK_ASSESS = "risk_assess"                      # ocena P×S nieodłączna i szczątkowa
+    RISK_UPDATE = "risk_update"                      # opis, podatność, proponowana strategia
+    RISK_ASSIGN_OWNER = "risk_assign_owner"
+    RISK_CHOOSE_TREATMENT = "risk_choose_treatment"  # decyzja właściciela ryzyka
+
     # Audit log
-    AUDIT_READ = "audit_read"           # cały dziennik (audytor)
+    AUDIT_READ = "audit_read"          # cały dziennik (audytor)
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
     AUDIT_VERIFY = "audit_verify"       # sprawdzenie łańcucha hashy (audytor)
 
@@ -69,6 +79,13 @@ class AssetFacts:
 @dataclass(frozen=True)
 class ThreatFacts:
     archived: bool = False
+
+
+@dataclass(frozen=True)
+class RiskFacts:
+    """Ryzyko z perspektywy uprawnień: odpowiedzialności wynikają z aktywa i z samego ryzyka."""
+    asset_owner_id: int | None
+    risk_owner_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -97,7 +114,7 @@ class RoleRequestFacts:
     governance_confirmed: bool = False
 
 
-Facts = AssetFacts | ThreatFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
+Facts = AssetFacts | ThreatFacts | RiskFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
 
 
 # ───────────────────────────── Decyzja ─────────────────────────────

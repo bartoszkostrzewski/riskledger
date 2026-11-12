@@ -6,6 +6,7 @@ Zmiana reguły dostępu = świadoma zmiana w tym pliku (widoczna w diffie i w pr
 basis:
   "none"        – użytkownik nie ma odpowiedzialności za obiekt (np. cudze aktywo)
   "asset_owner" – użytkownik jest właścicielem aktywa
+  "risk_owner"  – użytkownik jest właścicielem ryzyka (aktywo należy do kogoś innego)
   "privileged_role" – nadanie roli uprzywilejowanej (Administrator, Risk Manager, Zarząd, Audytor) bez wniosku
   "own_request"   – wniosek o rolę dotyczy samego rozpatrującego (jedyny członek zarządu, bez wyjątku governance)
 state:
@@ -86,6 +87,24 @@ RULES: list[Rule] = [
     r(Action.THREAT_UPDATE, RM),
     r(Action.THREAT_ARCHIVE, RM),
     r(Action.THREAT_RESTORE, RM, state="archived"),
+
+    # ── Ryzyka: RM ocenia i wyznacza właściciela, właściciel ryzyka wybiera strategię; pracownik widzi tylko swoje ──
+    r(Action.RISK_LIST, *BUSINESS),
+    r(Action.RISK_READ, RM, B, AUD, hidden_from=(EMP,)),
+    r(Action.RISK_READ, *BUSINESS, basis="asset_owner"),
+    r(Action.RISK_READ, *BUSINESS, basis="risk_owner"),
+    r(Action.RISK_HISTORY, RM, B, AUD, hidden_from=(EMP,)),
+    r(Action.RISK_HISTORY, *BUSINESS, basis="risk_owner"),
+    r(Action.RISK_CREATE, RM),                                # na cudzym aktywie
+    r(Action.RISK_CREATE, RM, EMP, basis="asset_owner"),      # zgłoszenie na własnym aktywie
+    # Pracownik nie ocenia ani nie edytuje żadnego ryzyka: 403 na poziomie roli, niezależnie od id.
+    r(Action.RISK_ASSESS, RM),
+    r(Action.RISK_ASSESS, RM, basis="risk_owner"),            # właściciel ryzyka go nie ocenia
+    r(Action.RISK_UPDATE, RM),
+    r(Action.RISK_ASSIGN_OWNER, RM),
+    r(Action.RISK_ASSIGN_OWNER, RM, basis="asset_owner"),     # właściciel aktywa nie wyznacza właściciela ryzyka
+    r(Action.RISK_CHOOSE_TREATMENT, hidden_from=(EMP,)),      # nikt poza właścicielem ryzyka, także RM
+    r(Action.RISK_CHOOSE_TREATMENT, EMP, B, basis="risk_owner"),
 
     # ── Audit log: pełny tylko audytor; pracownik własne działania ──
     r(Action.AUDIT_READ, AUD),

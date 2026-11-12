@@ -10,11 +10,12 @@ from typing import Any
 
 from app.permissions.policies import POLICIES
 from app.permissions.types import (
-    Action, AssetFacts, Decision, Facts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, UserFacts, allow, deny,
+    Action, AssetFacts, Decision, Facts, RiskFacts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, UserFacts,
+    allow, deny,
 )
 
 __all__ = [
-    "Action", "Decision", "Subject", "AssetFacts", "ThreatFacts", "UserFacts", "RoleGrantFacts",
+    "Action", "Decision", "Subject", "AssetFacts", "ThreatFacts", "RiskFacts", "UserFacts", "RoleGrantFacts",
     "RoleRequestFacts", "Facts",
     "authorize", "can", "allow", "deny",
 ]

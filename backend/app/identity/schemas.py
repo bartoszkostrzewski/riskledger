@@ -42,7 +42,7 @@ class MeRead(UserRead):
     abilities: dict[str, bool] = Field(
         default_factory=dict,
         description="Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, "
-                    "list_threats, create_threat, view_archived_threats",
+                    "list_threats, create_threat, view_archived_threats, list_risks, create_risk",
     )
 
 

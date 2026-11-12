@@ -8,7 +8,7 @@ from typing import Any
 
 from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
 from app.permissions.types import (
-    Action, AssetFacts, Decision, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow, deny,
+    Action, AssetFacts, Decision, RiskFacts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow, deny,
 )
 
 Rule = Callable[[Subject, Any], Decision]
@@ -79,6 +79,43 @@ def asset_update(subject: Subject, facts: AssetFacts | None) -> Decision:
             return allow("asset_owner")
         return deny("Możesz edytować tylko aktywa, których jesteś właścicielem. Pozostałe edytuje Risk Manager")
     return deny("Brak uprawnień. Aktywo edytuje Risk Manager albo jego właściciel (Pracownik)")
+
+
+# ───────────────────────────── Ryzyka ─────────────────────────────
+def read_risk(subject: Subject, facts: RiskFacts | None) -> Decision:
+    """RM, zarząd i audytor widzą wszystkie ryzyka; pracownik tylko te, za które odpowiada."""
+    if subject.role == A:
+        return deny(NO_BUSINESS_DATA)
+    if subject.role in (RM, B, AUD) or facts is None:
+        return allow("role")
+    if facts.risk_owner_id == subject.id:
+        return allow("risk_owner")
+    if facts.asset_owner_id == subject.id:
+        return allow("asset_owner")
+    # Cudze ryzyko: odpowiadamy jak przy braku obiektu.
+    return deny("Nie znaleziono ryzyka", hide=True)
+
+
+def risk_create(subject: Subject, facts: RiskFacts | None) -> Decision:
+    if subject.role == RM:
+        return allow("role")
+    if subject.role == EMP:
+        # Właściciel aktywa zgłasza ryzyko na swoim aktywie (status `identified`, bez oceny).
+        if facts is None or facts.asset_owner_id == subject.id:
+            return allow("asset_owner")
+        return deny("Ryzyko zgłaszasz tylko dla aktywów, których jesteś właścicielem. Pozostałe rejestruje Risk Manager")
+    return business(RM, EMP)(subject, facts)
+
+
+def choose_treatment(subject: Subject, facts: RiskFacts | None) -> Decision:
+    """Strategię wybiera właściciel ryzyka; Risk Manager może ją tylko zaproponować."""
+    if subject.role == RM:
+        return deny("Strategię postępowania wybiera właściciel ryzyka. Risk Manager może ją zaproponować")
+    if subject.role not in (EMP, B):
+        return deny("Strategię postępowania wybiera właściciel ryzyka (Pracownik albo członek zarządu)")
+    if facts is None or facts.risk_owner_id == subject.id:
+        return allow("risk_owner")
+    return deny("Strategię wybiera właściciel tego ryzyka")
 
 
 # ───────────────────────────── Role ─────────────────────────────
@@ -172,6 +209,16 @@ POLICIES: dict[Action, Rule] = {
     Action.THREAT_UPDATE: roles(RM),
     Action.THREAT_ARCHIVE: roles(RM),
     Action.THREAT_RESTORE: roles(RM),
+
+    # ── Ryzyka: RM ocenia i wyznacza właściciela, właściciel ryzyka wybiera strategię (rozdział ról). ──
+    Action.RISK_LIST: business(*BUSINESS),
+    Action.RISK_READ: read_risk,
+    Action.RISK_HISTORY: read_risk,
+    Action.RISK_CREATE: risk_create,
+    Action.RISK_ASSESS: business(RM),
+    Action.RISK_UPDATE: business(RM),
+    Action.RISK_ASSIGN_OWNER: business(RM),
+    Action.RISK_CHOOSE_TREATMENT: choose_treatment,
 
     # ── Audit log: niezależność audytu (ISO 27001 9.2) – pełny dziennik czyta wyłącznie audytor. ──
     Action.AUDIT_READ: roles(AUD),

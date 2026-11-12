@@ -12,8 +12,9 @@ from app.assets.models import Asset, AssetType
 from app.identity.models import RoleRequest, RoleRequestStatus
 from app.identity.roles import Role
 from app.main import app
-from app.permissions import Action, AssetFacts, Subject, ThreatFacts, UserFacts
+from app.permissions import Action, AssetFacts, RiskFacts, Subject, ThreatFacts, UserFacts
 from app.permissions.types import RoleGrantFacts, RoleRequestFacts
+from app.risks.models import Risk, RiskStatus
 from app.threats.models import Threat, ThreatSource
 from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for
@@ -27,6 +28,9 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
     name = sc.action.name
     if name.startswith("ASSET_") and name not in ("ASSET_LIST", "ASSET_LIST_ARCHIVED"):
         return AssetFacts(owner_id=me if sc.basis == "asset_owner" else other, archived=archived)
+    if name.startswith("RISK_") and name != "RISK_LIST":
+        return RiskFacts(asset_owner_id=me if sc.basis == "asset_owner" else other,
+                         risk_owner_id=me if sc.basis == "risk_owner" else None)
     if name.startswith("THREAT_") and name not in ("THREAT_LIST", "THREAT_LIST_ARCHIVED", "THREAT_CREATE"):
         return ThreatFacts(archived=archived)
     if name in ("USER_READ", "USER_UPDATE"):
@@ -79,6 +83,8 @@ class World:
     asset_id: int = 0
     asset_owner_id: int = 0
     threat_id: int = 0
+    threat2_id: int = 0       # zagrożenie bez ryzyka na aktywie (nowe zgłoszenie)
+    risk_id: int = 0
     user_id: int = 0          # „inna osoba”: właściciel cudzego aktywa, autor cudzych działań
     colleague_id: int = 0     # osoba bez odpowiedzialności (cel zmiany roli, nowy właściciel)
     request_id: int = 0       # oczekujący wniosek o rolę
@@ -127,6 +133,15 @@ ENDPOINTS: dict[Action, Any] = {
     Action.THREAT_ARCHIVE: lambda w: Call("POST", "/api/v1/threats/{threat_id}/archive"),
     Action.THREAT_RESTORE: lambda w: Call("POST", "/api/v1/threats/{threat_id}/restore"),
 
+    Action.RISK_LIST: lambda w: Call("GET", "/api/v1/risks"),
+    Action.RISK_READ: lambda w: Call("GET", "/api/v1/risks/{risk_id}"),
+    Action.RISK_HISTORY: lambda w: Call("GET", "/api/v1/risks/{risk_id}/assessments"),
+    Action.RISK_CREATE: lambda w: Call("POST", "/api/v1/risks", {"asset_id": w.asset_id, "threat_id": w.threat2_id}),
+    Action.RISK_ASSESS: lambda w: Call("POST", "/api/v1/risks/{risk_id}/assessments", {"likelihood": 4, "impact": 3}),
+    Action.RISK_UPDATE: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"vulnerability": "Brak kopii offline"}),
+    Action.RISK_ASSIGN_OWNER: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"risk_owner_id": w.colleague_id}),
+    Action.RISK_CHOOSE_TREATMENT: lambda w: Call("POST", "/api/v1/risks/{risk_id}/treatment", {"treatment": "mitigate"}),
+
     # Pełny dziennik = także cudze działania; własne działania = bez filtra (API zawęża sam).
     Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
@@ -153,22 +168,33 @@ def world(db, make_user):
         asset = Asset(name="Serwer", asset_type=AssetType.HARDWARE, confidentiality=2, integrity=2,
                       availability=2, owner_id=owner_id, archived_at=archived_at)
         threat = Threat(name="Awaria", source=ThreatSource.TECHNICAL, archived_at=archived_at)
+        threat2 = Threat(name="Pożar", source=ThreatSource.ENVIRONMENTAL, archived_at=archived_at)
         target = me if sc.basis == "own_request" else colleague
         request = RoleRequest(user_id=target.id, requested_role=Role.AUDITOR, previous_role=target.role,
                               justification="Audytor wewnętrzny na 2027 r.", requested_by_id=requester.id,
                               status=RoleRequestStatus.PENDING)
-        db.add_all([asset, threat, request])
+        db.add_all([asset, threat, threat2, request])
+        db.flush()
+        # Ryzyko już ocenione: wybór strategii wymaga oceny.
+        risk = Risk(asset_id=asset.id, threat_id=threat.id, likelihood=3, impact=3, status=RiskStatus.ASSESSED,
+                    risk_owner_id=me.id if sc.basis == "risk_owner" else None)
+        db.add(risk)
         db.commit()
-        return World(sc.basis, me, asset.id, owner_id, threat.id, other.id, colleague.id, request.id)
+        return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
+                     request.id)
     return build
+
+
+def _url(call: Call, w: World) -> str:
+    return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
+                            colleague_id=w.colleague_id, request_id=w.request_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
 def test_endpoint(sc: Scenario, client, world):
     w = world(sc)
     call = ENDPOINTS[sc.action](w)
-    url = call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, user_id=w.user_id,
-                           colleague_id=w.colleague_id, request_id=w.request_id)
+    url = _url(call, w)
     r = client.request(call.method, url, json=call.body, params=call.params, headers=headers_for(w.me))
     if sc.allowed:
         assert r.status_code in (200, 201), r.text
@@ -207,6 +233,10 @@ CAN_KEYS = {
     Action.THREAT_UPDATE: ("edit", "/api/v1/threats/{}"),
     Action.THREAT_ARCHIVE: ("archive", "/api/v1/threats/{}"),
     Action.THREAT_RESTORE: ("restore", "/api/v1/threats/{}"),
+    Action.RISK_ASSESS: ("assess", "/api/v1/risks/{}"),
+    Action.RISK_UPDATE: ("edit", "/api/v1/risks/{}"),
+    Action.RISK_ASSIGN_OWNER: ("assign_owner", "/api/v1/risks/{}"),
+    Action.RISK_CHOOSE_TREATMENT: ("choose_treatment", "/api/v1/risks/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
 }
 
@@ -215,15 +245,16 @@ CAN_KEYS = {
 def test_can_matches_endpoint(sc: Scenario, client, world):
     w = world(sc)
     key, read_path = CAN_KEYS[sc.action]
-    object_id = w.user_id if sc.action == Action.USER_UPDATE else (
-        w.threat_id if sc.action.name.startswith("THREAT_") else w.asset_id)
+    object_id = (w.user_id if sc.action == Action.USER_UPDATE
+                 else w.threat_id if sc.action.name.startswith("THREAT_")
+                 else w.risk_id if sc.action.name.startswith("RISK_")
+                 else w.asset_id)
     read = client.get(read_path.format(object_id), headers=headers_for(w.me))
     if read.status_code != 200:
         pytest.skip("obiekt poza zakresem odczytu – brak pola `can` do porównania")
     can = read.json()["can"][key]
 
     call = ENDPOINTS[sc.action](w)
-    url = call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, user_id=w.user_id,
-                           colleague_id=w.colleague_id, request_id=w.request_id)
+    url = _url(call, w)
     r = client.request(call.method, url, json=call.body, params=call.params, headers=headers_for(w.me))
     assert can is (r.status_code in (200, 201)), f"can.{key}={can}, a endpoint zwrócił {r.status_code}"

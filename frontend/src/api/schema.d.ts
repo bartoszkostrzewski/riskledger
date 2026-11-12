@@ -344,6 +344,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Risks
+         * @description Ryzyka widoczne dla pytającego: pracownik dostaje tylko te, za które odpowiada (aktywo albo ryzyko).
+         */
+        get: operations["list_risks_api_v1_risks_get"];
+        put?: never;
+        /**
+         * Create Risk
+         * @description Zgłoszenie (właściciel aktywa, bez oceny) albo rejestracja przez Risk Managera (opcjonalnie z oceną).
+         *
+         *     409, gdy para (aktywo, zagrożenie) jest już w rejestrze albo aktywo lub zagrożenie są zarchiwizowane.
+         */
+        post: operations["create_risk_api_v1_risks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/risks/{risk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Risk */
+        get: operations["get_risk_api_v1_risks__risk_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Risk
+         * @description Opis, podatność, proponowana strategia i właściciel ryzyka (Risk Manager).
+         */
+        patch: operations["update_risk_api_v1_risks__risk_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/risks/{risk_id}/assessments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Assessments
+         * @description Historia ocen, najnowsza pierwsza.
+         */
+        get: operations["list_assessments_api_v1_risks__risk_id__assessments_get"];
+        put?: never;
+        /**
+         * Assess Risk
+         * @description Nowa ocena (Risk Manager): dopisuje wpis do historii i ustawia bieżącą ocenę ryzyka.
+         */
+        post: operations["assess_risk_api_v1_risks__risk_id__assessments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/risks/{risk_id}/treatment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose Treatment
+         * @description Wybór strategii przez właściciela ryzyka. Wymaga oceny; akceptacja czeka na osobną decyzję.
+         */
+        post: operations["choose_treatment_api_v1_risks__risk_id__treatment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-log": {
         parameters: {
             query?: never;
@@ -414,6 +505,63 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AssessmentCreate
+         * @description Ocena Risk Managera. Wartości szczątkowe podaje się parą albo wcale.
+         */
+        AssessmentCreate: {
+            /**
+             * Likelihood
+             * @description Skala 1–5
+             */
+            likelihood: number;
+            /**
+             * Impact
+             * @description Skala 1–5
+             */
+            impact: number;
+            /** Residual Likelihood */
+            residual_likelihood?: number | null;
+            /** Residual Impact */
+            residual_impact?: number | null;
+            /** Rationale */
+            rationale?: string | null;
+        };
+        /** AssessmentRead */
+        AssessmentRead: {
+            /** Id */
+            id: number;
+            /** Likelihood */
+            likelihood: number;
+            /** Impact */
+            impact: number;
+            /** Score */
+            score: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "low" | "medium" | "high" | "critical";
+            /** Residual Likelihood */
+            residual_likelihood: number | null;
+            /** Residual Impact */
+            residual_impact: number | null;
+            /** Residual Score */
+            residual_score: number | null;
+            /** Residual Level */
+            residual_level: ("low" | "medium" | "high" | "critical") | null;
+            /** Rationale */
+            rationale: string | null;
+            /** Assessed By Id */
+            assessed_by_id: number;
+            /** Assessed By Name */
+            assessed_by_name: string;
+            /**
+             * Assessed At
+             * Format: date-time
+             */
+            assessed_at: string;
+        };
         /** AssetCreate */
         AssetCreate: {
             /** Name */
@@ -494,6 +642,11 @@ export interface components {
             can?: {
                 [key: string]: boolean;
             };
+            /**
+             * Suggested Impact
+             * @description Podpowiedź skutku (1–5) z krytyczności: 1→1, 2→3, 3→5. Risk Manager może ją zmienić
+             */
+            readonly suggested_impact: number;
         };
         /**
          * AssetType
@@ -676,7 +829,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk
              */
             abilities?: {
                 [key: string]: boolean;
@@ -714,6 +867,121 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * RiskCreate
+         * @description Zgłoszenie (właściciel aktywa) albo rejestracja (Risk Manager).
+         *
+         *     Ocenę i właściciela ryzyka może podać od razu tylko Risk Manager; zgłoszenie bez oceny ma status `identified`.
+         */
+        RiskCreate: {
+            /** Asset Id */
+            asset_id: number;
+            /** Threat Id */
+            threat_id: number;
+            /** Description */
+            description?: string | null;
+            /** Vulnerability */
+            vulnerability?: string | null;
+            /** Risk Owner Id */
+            risk_owner_id?: number | null;
+            assessment?: components["schemas"]["AssessmentCreate"] | null;
+        };
+        /** RiskRead */
+        RiskRead: {
+            /** Id */
+            id: number;
+            /** Asset Id */
+            asset_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** Asset Criticality */
+            asset_criticality: number;
+            /**
+             * Suggested Impact
+             * @description Podpowiedź skutku z krytyczności aktywa (1→1, 2→3, 3→5)
+             */
+            suggested_impact: number;
+            /** Threat Id */
+            threat_id: number;
+            /** Threat Code */
+            threat_code: string | null;
+            /** Threat Name */
+            threat_name: string;
+            /** Description */
+            description: string | null;
+            /** Vulnerability */
+            vulnerability: string | null;
+            /** Likelihood */
+            likelihood: number | null;
+            /** Impact */
+            impact: number | null;
+            /**
+             * Score
+             * @description P × S; null, dopóki ryzyko nie zostało ocenione
+             */
+            score: number | null;
+            /** Level */
+            level: ("low" | "medium" | "high" | "critical") | null;
+            /** Residual Likelihood */
+            residual_likelihood: number | null;
+            /** Residual Impact */
+            residual_impact: number | null;
+            /** Residual Score */
+            residual_score: number | null;
+            /** Residual Level */
+            residual_level: ("low" | "medium" | "high" | "critical") | null;
+            /**
+             * Assessed At
+             * @description Data ostatniej oceny
+             */
+            assessed_at: string | null;
+            proposed_treatment: components["schemas"]["TreatmentStrategy"] | null;
+            treatment: components["schemas"]["TreatmentStrategy"] | null;
+            status: components["schemas"]["RiskStatus"];
+            /** Risk Owner Id */
+            risk_owner_id: number | null;
+            /** Risk Owner Name */
+            risk_owner_name: string | null;
+            /** Reported By Id */
+            reported_by_id: number | null;
+            /** Reported By Name */
+            reported_by_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * My Relation
+             * @description asset_owner, risk_owner
+             */
+            my_relation?: string[];
+            /**
+             * Can
+             * @description Wskazówka dla UI (assess, edit, assign_owner, choose_treatment). Zapis i tak autoryzuje się ponownie
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
+        /**
+         * RiskStatus
+         * @enum {string}
+         */
+        RiskStatus: "identified" | "assessed" | "treating" | "accepted" | "closed";
+        /**
+         * RiskUpdate
+         * @description Częściowa aktualizacja (Risk Manager). null czyści pole. Ocenę zmienia się przez /assessments.
+         */
+        RiskUpdate: {
+            /** Description */
+            description?: string | null;
+            /** Vulnerability */
+            vulnerability?: string | null;
+            proposed_treatment?: components["schemas"]["TreatmentStrategy"] | null;
+            /** Risk Owner Id */
+            risk_owner_id?: number | null;
         };
         /**
          * Role
@@ -882,6 +1150,18 @@ export interface components {
              */
             expires_in: number;
         };
+        /**
+         * TreatmentChoice
+         * @description Decyzja właściciela ryzyka o strategii postępowania.
+         */
+        TreatmentChoice: {
+            treatment: components["schemas"]["TreatmentStrategy"];
+        };
+        /**
+         * TreatmentStrategy
+         * @enum {string}
+         */
+        TreatmentStrategy: "mitigate" | "accept" | "transfer" | "avoid";
         /** UserCreate */
         UserCreate: {
             /**
@@ -1740,6 +2020,243 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreatRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_risks_api_v1_risks_get: {
+        parameters: {
+            query?: {
+                asset_id?: number | null;
+                threat_id?: number | null;
+                status?: components["schemas"]["RiskStatus"] | null;
+                level?: ("low" | "medium" | "high" | "critical") | null;
+                risk_owner_id?: number | null;
+                skip?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_risk_api_v1_risks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_risk_api_v1_risks__risk_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_risk_api_v1_risks__risk_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assessments_api_v1_risks__risk_id__assessments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessmentRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assess_risk_api_v1_risks__risk_id__assessments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssessmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_treatment_api_v1_risks__risk_id__treatment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TreatmentChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskRead"];
                 };
             };
             /** @description Validation Error */
