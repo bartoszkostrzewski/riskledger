@@ -437,6 +437,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risks/{risk_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Risk
+         * @description Zamknięcie z powodem: „przestało istnieć” (Risk Manager) albo „zredukowane” (właściciel ryzyka;
+         *     wszystkie zadania zweryfikowane, ryzyko szczątkowe w granicach apetytu). Zamknięte jest tylko do odczytu.
+         */
+        post: operations["close_risk_api_v1_risks__risk_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risks/{risk_id}/plans": {
         parameters: {
             query?: never;
@@ -1033,6 +1054,12 @@ export interface components {
          * @enum {string}
          */
         Classification: "public" | "internal" | "confidential" | "secret";
+        /**
+         * CloseReason
+         * @description Powód zamknięcia ryzyka; wymagania sprawdza risks/workflow.py.
+         * @enum {string}
+         */
+        CloseReason: "no_longer_exists" | "reduced";
         /** FieldChange */
         FieldChange: {
             /** Old */
@@ -1242,6 +1269,20 @@ export interface components {
             note: string;
         };
         /**
+         * RiskClose
+         * @description Zamknięcie ryzyka z powodem. Kto może i jakie warunki – zależy od powodu.
+         */
+        RiskClose: {
+            reason: components["schemas"]["CloseReason"];
+            /** Justification */
+            justification: string;
+            /**
+             * Evidence
+             * @description Opcjonalny dowód, np. link do dokumentu
+             */
+            evidence?: string | null;
+        };
+        /**
          * RiskCreate
          * @description Zgłoszenie (właściciel aktywa) albo rejestracja (Risk Manager).
          *
@@ -1330,6 +1371,22 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            close_reason: components["schemas"]["CloseReason"] | null;
+            /** Closed At */
+            closed_at: string | null;
+            /** Closed By Name */
+            closed_by_name: string | null;
+            /** Close Justification */
+            close_justification: string | null;
+            /** Close Evidence */
+            close_evidence: string | null;
+            /**
+             * Close Blockers
+             * @description Niespełnione warunki zamknięcia dla każdego powodu (pusta lista = warunki spełnione)
+             */
+            close_blockers?: {
+                [key: string]: string[];
+            };
             /**
              * My Relation
              * @description asset_owner, risk_owner
@@ -1337,7 +1394,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (assess, edit, assign_owner, choose_treatment, add_plan). Zapis i tak autoryzuje się ponownie
+             * @description Wskazówka dla UI (assess, edit, assign_owner, choose_treatment, add_plan, close_no_longer_exists, close_reduced). Zapis i tak autoryzuje się ponownie
              */
             can?: {
                 [key: string]: boolean;
@@ -2769,6 +2826,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TreatmentChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_risk_api_v1_risks__risk_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskClose"];
             };
         };
         responses: {

@@ -17,6 +17,7 @@ PURE = [
     "identity/lockout.py",
     "risks/scoring.py",
     "risks/annex_a.py",
+    "risks/workflow.py",
     "audit/diff.py",
     "audit/chain.py",
 ]

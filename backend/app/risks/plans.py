@@ -53,7 +53,9 @@ def _load_options():
 
 
 def _get(db: Session, plan_id: int, *, lock: bool = False) -> MitigationPlan:
-    query = select(MitigationPlan).where(MitigationPlan.id == plan_id).options(*_load_options())
+    # populate_existing: odpowiedź po zapisie ma świeże relacje (np. nowego wykonawcę), patrz risks/service._get.
+    query = (select(MitigationPlan).where(MitigationPlan.id == plan_id).options(*_load_options())
+             .execution_options(populate_existing=True))
     if lock:
         # Zmiany statusu idą po kolei: dwóch RM nie rozpatrzy tego samego zgłoszenia.
         query = query.with_for_update(of=MitigationPlan)

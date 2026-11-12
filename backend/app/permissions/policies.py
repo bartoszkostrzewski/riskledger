@@ -119,6 +119,21 @@ def choose_treatment(subject: Subject, facts: RiskFacts | None) -> Decision:
     return deny("Strategię wybiera właściciel tego ryzyka")
 
 
+def close_risk(subject: Subject, facts: RiskFacts | None) -> Decision:
+    """Przestało istnieć: Risk Manager. Zredukowane: potwierdza właściciel ryzyka (RM tego nie robi za niego)."""
+    if subject.role not in (RM, EMP, B):
+        return business(RM, EMP, B)(subject, facts)
+    if facts is None or facts.close_reason is None:
+        return allow("role")
+    if facts.close_reason == "no_longer_exists":
+        return allow("role") if subject.role == RM else deny(
+            "Ryzyko, które przestało istnieć, zamyka Risk Manager"
+        )
+    if subject.role != RM and facts.risk_owner_id == subject.id:
+        return allow("risk_owner")
+    return deny("Zamknięcie ryzyka zredukowanego potwierdza jego właściciel")
+
+
 # ───────────────────────────── Plany mitygacji ─────────────────────────────
 NO_INDEPENDENT_REVIEW = "no_independent_review"
 
@@ -260,6 +275,7 @@ POLICIES: dict[Action, Rule] = {
     Action.RISK_UPDATE: business(RM),
     Action.RISK_ASSIGN_OWNER: business(RM),
     Action.RISK_CHOOSE_TREATMENT: choose_treatment,
+    Action.RISK_CLOSE: close_risk,
 
     # ── Apetyt i progi: wnioskuje Risk Manager, zatwierdza zarząd (ISO 27001 6.1.2 – kryteria akceptacji ryzyka). ──
     Action.RISK_SETTINGS_READ: business(*BUSINESS),

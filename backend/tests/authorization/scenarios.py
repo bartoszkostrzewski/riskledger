@@ -106,6 +106,8 @@ RULES: list[Rule] = [
     r(Action.RISK_ASSIGN_OWNER, RM, basis="asset_owner"),     # właściciel aktywa nie wyznacza właściciela ryzyka
     r(Action.RISK_CHOOSE_TREATMENT, hidden_from=(EMP,)),      # nikt poza właścicielem ryzyka, także RM
     r(Action.RISK_CHOOSE_TREATMENT, EMP, B, basis="risk_owner"),
+    r(Action.RISK_CLOSE, RM, hidden_from=(EMP,)),           # „przestało istnieć”: tylko RM
+    r(Action.RISK_CLOSE, EMP, B, basis="risk_owner"),        # „zredukowane”: potwierdza właściciel ryzyka, nie RM
 
     # ── Apetyt i progi: wnioskuje RM, zatwierdza zarząd; czytają role biznesowe ──
     r(Action.RISK_SETTINGS_READ, *BUSINESS),

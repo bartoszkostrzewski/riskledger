@@ -11,7 +11,7 @@ from app.risks import annex_a, plans, service, settings
 from app.risks.models import PlanStatus, RiskStatus
 from app.risks.schemas import (
     AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCreate, PlanRead, PlanUpdate, ReviewApprove, ReviewReject,
-    RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead, SettingsRejection,
+    RiskClose, RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead, SettingsRejection,
     SubmissionCreate, SubmissionRead, TreatmentChoice,
 )
 from app.risks.scoring import RiskLevel
@@ -78,6 +78,13 @@ def choose_treatment(risk_id: int, payload: TreatmentChoice,
                      user: Annotated[User, Depends(permit(Action.RISK_CHOOSE_TREATMENT))], db: Db):
     """Wybór strategii przez właściciela ryzyka. Wymaga oceny; akceptacja czeka na osobną decyzję."""
     return service.present_one(db, service.choose_treatment(db, user, risk_id, payload), user)
+
+
+@router.post("/{risk_id}/close", response_model=RiskRead)
+def close_risk(risk_id: int, payload: RiskClose, user: Annotated[User, Depends(permit(Action.RISK_CLOSE))], db: Db):
+    """Zamknięcie z powodem: „przestało istnieć” (Risk Manager) albo „zredukowane” (właściciel ryzyka;
+    wszystkie zadania zweryfikowane, ryzyko szczątkowe w granicach apetytu). Zamknięte jest tylko do odczytu."""
+    return service.present_one(db, service.close_risk(db, user, risk_id, payload), user)
 
 
 @router.post("/{risk_id}/plans", response_model=PlanRead, status_code=status.HTTP_201_CREATED)

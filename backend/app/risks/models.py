@@ -23,6 +23,12 @@ class RiskStatus(str, enum.Enum):
     CLOSED = "closed"
 
 
+class CloseReason(str, enum.Enum):
+    """Powód zamknięcia ryzyka; wymagania sprawdza risks/workflow.py."""
+    NO_LONGER_EXISTS = "no_longer_exists"   # przestało istnieć – decyduje Risk Manager
+    REDUCED = "reduced"                     # zredukowane – potwierdza właściciel ryzyka
+
+
 class TreatmentStrategy(str, enum.Enum):
     MITIGATE = "mitigate"        # redukcja
     ACCEPT = "accept"            # akceptacja
@@ -74,6 +80,13 @@ class Risk(Base):
         *_pair_checks("risk_residual", "residual_likelihood", "residual_impact", required=False),
         # Ocena szczątkowa bez nieodłącznej nie ma sensu.
         CheckConstraint("residual_likelihood IS NULL OR likelihood IS NOT NULL", name="ck_risk_residual_after_inherent"),
+        # Zamknięte – z kompletnym zapisem zamknięcia (kto, kiedy, dlaczego); otwarte – bez żadnego pola zamknięcia.
+        CheckConstraint(
+            "(status = 'CLOSED' AND closed_at IS NOT NULL AND closed_by_id IS NOT NULL AND close_reason IS NOT NULL "
+            "AND close_justification IS NOT NULL) OR (status <> 'CLOSED' AND closed_at IS NULL AND closed_by_id IS NULL "
+            "AND close_reason IS NULL AND close_justification IS NULL AND close_evidence IS NULL)",
+            name="ck_risk_closure_complete",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -99,11 +112,20 @@ class Risk(Base):
     # Kto zgłosił ryzyko. RESTRICT jak w audit logu: konta się tylko dezaktywuje.
     reported_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Zamknięcie: kto, kiedy, z jakiego powodu, uzasadnienie i opcjonalny dowód.
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    close_reason: Mapped[CloseReason | None] = mapped_column(
+        SAEnum(CloseReason, name="close_reason", native_enum=False, length=30)
+    )
+    close_justification: Mapped[str | None] = mapped_column(Text)
+    close_evidence: Mapped[str | None] = mapped_column(Text)
 
     asset: Mapped[Asset] = relationship(back_populates="risks")
     threat: Mapped[Threat] = relationship(back_populates="risks")
     risk_owner: Mapped[User | None] = relationship(foreign_keys=[risk_owner_id])
     reported_by: Mapped[User | None] = relationship(foreign_keys=[reported_by_id])
+    closed_by: Mapped[User | None] = relationship(foreign_keys=[closed_by_id])
     plans: Mapped[list["MitigationPlan"]] = relationship(back_populates="risk")
     assessments: Mapped[list["RiskAssessment"]] = relationship(
         back_populates="risk", order_by="RiskAssessment.id",

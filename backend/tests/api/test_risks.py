@@ -73,7 +73,7 @@ def test_asset_owner_reports_risk_without_assessment(client, h, people, asset, t
     assert body["my_relation"] == ["asset_owner"]
     assert body["suggested_impact"] == 5 and body["asset_criticality"] == 3
     assert body["can"] == {"assess": False, "edit": False, "assign_owner": False, "choose_treatment": False,
-                           "add_plan": False}
+                           "add_plan": False, "close_no_longer_exists": False, "close_reduced": False}
 
 
 @pytest.mark.parametrize("extra", [
@@ -252,3 +252,109 @@ def test_risk_owner_blocks_deactivation(client, h, people, asset, threats):
     _assessed(client, h, asset, threats[0], risk_owner_id=people["risk_owner"].id)
     r = client.patch(f"/api/v1/users/{people['risk_owner'].id}", json={"is_active": False}, headers=h["admin"])
     assert r.status_code == 409
+
+
+# ───────────────────────────── Cykl życia i zamknięcie ─────────────────────────────
+def _plan(db, risk_id, status):
+    from app.risks.models import MitigationPlan, PlanStatus
+    db.add(MitigationPlan(risk_id=risk_id, title="Kopie offline", status=PlanStatus(status)))
+    db.commit()
+
+
+def _reduced(client, db, h, people, asset, threats, residual=(1, 2), plan="verified"):
+    """Ryzyko w postępowaniu, z właścicielem, oceną szczątkową i zadaniem w podanym stanie."""
+    risk_id = _assessed(client, h, asset, threats[0], risk_owner_id=people["risk_owner"].id)["id"]
+    client.post(f"{RISKS}/{risk_id}/treatment", json={"treatment": "mitigate"}, headers=h["risk_owner"])
+    if residual:
+        client.post(f"{RISKS}/{risk_id}/assessments", json={
+            "likelihood": 4, "impact": 5, "residual_likelihood": residual[0], "residual_impact": residual[1],
+        }, headers=h["rm"])
+    if plan:
+        _plan(db, risk_id, plan)
+    return risk_id
+
+
+CLOSE_REDUCED = {"reason": "reduced", "justification": "Kopie offline wdrożone i przetestowane"}
+CLOSE_GONE = {"reason": "no_longer_exists", "justification": "System wycofany z użytku 31.10"}
+
+
+def test_risk_owner_closes_reduced_risk(client, db, h, people, asset, threats):
+    risk_id = _reduced(client, db, h, people, asset, threats)
+    seen = client.get(f"{RISKS}/{risk_id}", headers=h["risk_owner"]).json()
+    assert seen["can"]["close_reduced"] is True and seen["close_blockers"]["reduced"] == []
+
+    r = client.post(f"{RISKS}/{risk_id}/close", json=CLOSE_REDUCED, headers=h["risk_owner"])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "closed" and body["close_reason"] == "reduced"
+    assert body["closed_by_name"] == people["risk_owner"].full_name and body["closed_at"]
+    # Zamknięte jest tylko do odczytu.
+    assert all(v is False for v in body["can"].values())
+    assert client.post(f"{RISKS}/{risk_id}/assessments", json={"likelihood": 1, "impact": 1},
+                       headers=h["rm"]).status_code == 409
+    assert client.post(f"{RISKS}/{risk_id}/close", json=CLOSE_GONE, headers=h["rm"]).status_code == 409
+
+
+def test_rm_cannot_close_as_reduced(client, db, h, people, asset, threats):
+    risk_id = _reduced(client, db, h, people, asset, threats)
+    assert client.post(f"{RISKS}/{risk_id}/close", json=CLOSE_REDUCED, headers=h["rm"]).status_code == 403
+
+
+@pytest.mark.parametrize("kwargs, fragment", [
+    ({"residual": None}, "Brak oceny szczątkowej"),
+    ({"residual": (4, 3)}, "ponad apetytem"),        # 12 > apetyt 9
+    ({"plan": None}, "Brak zadań"),
+    ({"plan": "submitted"}, "Niezweryfikowane zadania"),
+])
+def test_reduced_closure_requirements(client, db, h, people, asset, threats, kwargs, fragment):
+    risk_id = _reduced(client, db, h, people, asset, threats, **kwargs)
+    seen = client.get(f"{RISKS}/{risk_id}", headers=h["risk_owner"]).json()
+    assert seen["can"]["close_reduced"] is False and fragment in " ".join(seen["close_blockers"]["reduced"])
+    r = client.post(f"{RISKS}/{risk_id}/close", json=CLOSE_REDUCED, headers=h["risk_owner"])
+    assert r.status_code == 409 and fragment in r.json()["detail"]
+
+
+def test_rm_closes_risk_that_no_longer_exists(client, db, h, people, asset, threats):
+    risk_id = _report(client, h["asset_owner"], asset, threats[0]).json()["id"]   # nawet bez oceny
+    for who in ("asset_owner", "board", "risk_owner"):
+        assert client.post(f"{RISKS}/{risk_id}/close", json=CLOSE_GONE, headers=h[who]).status_code in (403, 404), who
+    r = client.post(f"{RISKS}/{risk_id}/close", json={**CLOSE_GONE, "evidence": "https://intranet/decyzja-12"},
+                    headers=h["rm"])
+    assert r.status_code == 200 and r.json()["close_evidence"] == "https://intranet/decyzja-12"
+
+
+def test_open_tasks_block_closure(client, db, h, people, asset, threats):
+    risk_id = _assessed(client, h, asset, threats[0])["id"]
+    _plan(db, risk_id, "in_progress")
+    r = client.post(f"{RISKS}/{risk_id}/close", json=CLOSE_GONE, headers=h["rm"])
+    assert r.status_code == 409 and "niezakończone zadania" in r.json()["detail"]
+
+
+def test_close_requires_justification(client, h, asset, threats):
+    risk_id = _assessed(client, h, asset, threats[0])["id"]
+    r = client.post(f"{RISKS}/{risk_id}/close", json={"reason": "no_longer_exists", "justification": "bo"},
+                    headers=h["rm"])
+    assert r.status_code == 422
+
+
+def test_closing_risk_on_archived_asset(client, db, h, asset, threats):
+    """Zarchiwizowane aktywo to typowy powód zamknięcia „przestało istnieć” – nie blokuje go."""
+    risk_id = _assessed(client, h, asset, threats[0])["id"]
+    asset.archived_at = datetime.now(timezone.utc)
+    db.commit()
+    assert client.post(f"{RISKS}/{risk_id}/close", json=CLOSE_GONE, headers=h["rm"]).status_code == 200
+
+
+def test_closed_risks_filter(client, h, asset, threats):
+    open_id = _assessed(client, h, asset, threats[0])["id"]
+    closed_id = _assessed(client, h, asset, threats[1])["id"]
+    client.post(f"{RISKS}/{closed_id}/close", json=CLOSE_GONE, headers=h["rm"])
+    ids = lambda s: [r["id"] for r in client.get(RISKS, params={"status": s}, headers=h["rm"]).json()]  # noqa: E731
+    assert ids("closed") == [closed_id] and ids("assessed") == [open_id]
+
+
+def test_response_after_owner_change_shows_new_owner(client, h, people, asset, threats):
+    """Odpowiedź PATCH zawiera nazwisko nowego właściciela, a nie wartość z poprzedniego odczytu."""
+    risk_id = _assessed(client, h, asset, threats[0], risk_owner_id=people["risk_owner"].id)["id"]
+    r = client.patch(f"{RISKS}/{risk_id}", json={"risk_owner_id": people["board"].id}, headers=h["rm"])
+    assert r.json()["risk_owner_name"] == people["board"].full_name

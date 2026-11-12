@@ -4,7 +4,9 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from app.risks import annex_a, scoring
-from app.risks.models import PlanStatus, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy
+from app.risks.models import (
+    CloseReason, PlanStatus, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy,
+)
 from app.risks.scoring import RISK_MAX, RISK_MIN, RiskLevel
 
 RiskScale = Annotated[int, Field(ge=RISK_MIN, le=RISK_MAX, description="Skala 1–5")]
@@ -70,6 +72,13 @@ class TreatmentChoice(BaseModel):
     treatment: TreatmentStrategy
 
 
+class RiskClose(BaseModel):
+    """Zamknięcie ryzyka z powodem. Kto może i jakie warunki – zależy od powodu."""
+    reason: CloseReason
+    justification: Annotated[str, Field(min_length=10, max_length=4000)]
+    evidence: LongText | None = Field(default=None, description="Opcjonalny dowód, np. link do dokumentu")
+
+
 class RiskRead(BaseModel):
     id: int
     asset_id: int
@@ -101,11 +110,21 @@ class RiskRead(BaseModel):
     reported_by_id: int | None
     reported_by_name: str | None
     created_at: datetime
+    close_reason: CloseReason | None
+    closed_at: datetime | None
+    closed_by_name: str | None
+    close_justification: str | None
+    close_evidence: str | None
+    close_blockers: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Niespełnione warunki zamknięcia dla każdego powodu (pusta lista = warunki spełnione)",
+    )
 
     my_relation: list[str] = Field(default_factory=list, description="asset_owner, risk_owner")
     can: dict[str, bool] = Field(
         default_factory=dict,
-        description="Wskazówka dla UI (assess, edit, assign_owner, choose_treatment, add_plan). "
+        description="Wskazówka dla UI (assess, edit, assign_owner, choose_treatment, add_plan, close_no_longer_exists, "
+                    "close_reduced). "
                     "Zapis i tak autoryzuje się ponownie",
     )
 

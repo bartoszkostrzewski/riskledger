@@ -20,6 +20,8 @@ from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for
 
 ME, OTHER = 1, 2
+# Powód zamknięcia według podstawy: właściciel ryzyka potwierdza redukcję, pozostali – „przestało istnieć”.
+CLOSE_REASON = {"risk_owner": "reduced", "none": "no_longer_exists"}
 
 
 # ───────────────────────────── Silnik (czyste funkcje) ─────────────────────────────
@@ -30,7 +32,8 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
         return AssetFacts(owner_id=me if sc.basis == "asset_owner" else other, archived=archived)
     if name.startswith("RISK_") and name != "RISK_LIST":
         return RiskFacts(asset_owner_id=me if sc.basis == "asset_owner" else other,
-                         risk_owner_id=me if sc.basis == "risk_owner" else None)
+                         risk_owner_id=me if sc.basis == "risk_owner" else None,
+                         close_reason=CLOSE_REASON[sc.basis] if sc.action == Action.RISK_CLOSE else None)
     if name.startswith("PLAN_") and name not in ("PLAN_LIST", "PLAN_CREATE"):
         return PlanFacts(responsible_id=me if sc.basis == "assignee" else other,
                          risk_owner_id=me if sc.basis == "risk_owner" else None, asset_owner_id=other)
@@ -146,6 +149,9 @@ ENDPOINTS: dict[Action, Any] = {
     Action.RISK_UPDATE: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"vulnerability": "Brak kopii offline"}),
     Action.RISK_ASSIGN_OWNER: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"risk_owner_id": w.colleague_id}),
     Action.RISK_CHOOSE_TREATMENT: lambda w: Call("POST", "/api/v1/risks/{risk_id}/treatment", {"treatment": "mitigate"}),
+    Action.RISK_CLOSE: lambda w: Call("POST", "/api/v1/risks/{risk_id}/close", {
+        "reason": CLOSE_REASON[w.basis], "justification": "System wycofany z użytku w październiku",
+    }),
 
     Action.RISK_SETTINGS_READ: lambda w: Call("GET", "/api/v1/risk-settings"),
     Action.RISK_SETTINGS_HISTORY: lambda w: Call("GET", "/api/v1/risk-settings/versions"),
@@ -185,6 +191,7 @@ OUTSIDE_MATRIX = {
 
 # Stan zadania potrzebny, żeby operacja w ogóle była możliwa (inaczej 409 zamiast 200).
 PLAN_STATUS_FOR = {
+    Action.RISK_CLOSE: PlanStatus.VERIFIED,     # zamknięcie wymaga zweryfikowanych zadań
     Action.PLAN_START: PlanStatus.ASSIGNED,
     Action.PLAN_SUBMIT: PlanStatus.IN_PROGRESS,
     Action.PLAN_VERIFY: PlanStatus.SUBMITTED,
@@ -212,8 +219,11 @@ def world(db, make_user):
                               status=RoleRequestStatus.PENDING)
         db.add_all([asset, threat, threat2, request])
         db.flush()
-        # Ryzyko już ocenione: wybór strategii wymaga oceny.
-        risk = Risk(asset_id=asset.id, threat_id=threat.id, likelihood=3, impact=3, status=RiskStatus.ASSESSED,
+        # Ryzyko już ocenione: wybór strategii wymaga oceny. Przy zamknięciu – zredukowane do poziomu w apetycie.
+        closing = sc.action == Action.RISK_CLOSE
+        risk = Risk(asset_id=asset.id, threat_id=threat.id, likelihood=3, impact=3,
+                    status=RiskStatus.TREATING if closing else RiskStatus.ASSESSED,
+                    residual_likelihood=1 if closing else None, residual_impact=1 if closing else None,
                     risk_owner_id=me.id if sc.basis == "risk_owner" else None)
         db.add(risk)
         db.flush()

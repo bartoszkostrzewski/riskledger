@@ -2,7 +2,7 @@
 
 Kolejność sprawdzeń w każdej operacji: odczyt (cudze ryzyko = 404) → uprawnienie (403) → stan obiektu (409).
 """
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -19,11 +19,11 @@ from app.identity.models import User
 from app.identity.roles import ROLE_LABEL
 from app.permissions import Action, RiskFacts, ThreatFacts
 from app.permissions.responsibilities import Responsibility, can_hold, eligible_label
-from app.risks import scoring
+from app.risks import scoring, workflow
 from app.risks import settings as risk_settings
-from app.risks.models import Risk, RiskAssessment, RiskSettings, RiskStatus, TreatmentStrategy
+from app.risks.models import CloseReason, Risk, RiskAssessment, RiskSettings, RiskStatus, TreatmentStrategy
 from app.risks.schemas import (
-    AssessmentCreate, AssessmentRead, RiskCreate, RiskRead, RiskUpdate, TreatmentChoice,
+    AssessmentCreate, AssessmentRead, RiskClose, RiskCreate, RiskRead, RiskUpdate, TreatmentChoice,
 )
 from app.threats.models import Threat
 
@@ -37,12 +37,14 @@ def facts_of(risk: Risk) -> RiskFacts:
 
 
 def _load_options():
-    return (selectinload(Risk.asset), selectinload(Risk.threat),
-            selectinload(Risk.risk_owner), selectinload(Risk.reported_by))
+    return (selectinload(Risk.asset), selectinload(Risk.threat), selectinload(Risk.risk_owner),
+            selectinload(Risk.reported_by), selectinload(Risk.closed_by), selectinload(Risk.plans))
 
 
 def _get(db: Session, risk_id: int, *, lock: bool = False) -> Risk:
-    query = select(Risk).where(Risk.id == risk_id).options(*_load_options())
+    # populate_existing: po zapisie odświeżamy obiekt z bazy (sesja ma expire_on_commit=False), inaczej relacje
+    # w odpowiedzi (np. nazwisko nowego właściciela) zostałyby z poprzedniego odczytu.
+    query = select(Risk).where(Risk.id == risk_id).options(*_load_options()).execution_options(populate_existing=True)
     if lock:
         # Ocena i decyzje zmieniają bieżący stan ryzyka: równoległe zapisy idą po kolei.
         query = query.with_for_update(of=Risk)
@@ -87,7 +89,7 @@ def _apply_assessment(db: Session, user: User, risk: Risk, payload: AssessmentCr
     for field in ("likelihood", "impact", "residual_likelihood", "residual_impact"):
         setattr(risk, field, getattr(payload, field))
     if risk.status == RiskStatus.IDENTIFIED:
-        risk.status = RiskStatus.ASSESSED
+        _move(risk, RiskStatus.ASSESSED)
     db.flush()
     audit.record(db, actor=user, action=AuditAction.CREATE, entity=entry)
     return entry
@@ -226,7 +228,45 @@ def choose_treatment(db: Session, user: User, risk_id: int, payload: TreatmentCh
     before = audit.snapshot(risk)
     risk.treatment = payload.treatment
     # Akceptacja to osobna decyzja (z apetytem na ryzyko), więc do tego czasu ryzyko zostaje ocenione.
-    risk.status = RiskStatus.ASSESSED if payload.treatment == TreatmentStrategy.ACCEPT else RiskStatus.TREATING
+    _move(risk, RiskStatus.ASSESSED if payload.treatment == TreatmentStrategy.ACCEPT else RiskStatus.TREATING)
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=risk, before=before)
+    db.commit()
+    return _get(db, risk.id)
+
+
+def _move(risk: Risk, target: RiskStatus) -> None:
+    """Każda zmiana statusu przechodzi przez mapę dozwolonych przejść (risks/workflow.py)."""
+    try:
+        workflow.check_transition(risk.status.value, target.value)
+    except workflow.TransitionError as exc:
+        raise Conflict(str(exc)) from None
+    risk.status = target
+
+
+def _close_blockers(risk: Risk, reason: CloseReason, appetite: int) -> list[str]:
+    return workflow.close_blockers(
+        reason.value, status=risk.status.value, plan_statuses=[p.status.value for p in risk.plans],
+        residual_score=risk.residual_score, appetite=appetite,
+    )
+
+
+def close_risk(db: Session, user: User, risk_id: int, payload: RiskClose) -> Risk:
+    """Zamknięcie z powodem. Zarchiwizowane aktywo nie blokuje zamknięcia – to typowy powód „przestało istnieć”."""
+    risk = _readable(db, user, risk_id, lock=True)
+    ensure(subject_of(user), Action.RISK_CLOSE, RiskFacts(
+        asset_owner_id=risk.asset.owner_id, risk_owner_id=risk.risk_owner_id, close_reason=payload.reason.value,
+    ))
+    blockers = _close_blockers(risk, payload.reason, risk_settings.current(db).appetite)
+    if blockers:
+        raise Conflict("Nie można zamknąć ryzyka: " + "; ".join(blockers))
+
+    before = audit.snapshot(risk)
+    _move(risk, RiskStatus.CLOSED)
+    risk.closed_at = datetime.now(timezone.utc)
+    risk.closed_by_id = user.id
+    risk.close_reason = payload.reason
+    risk.close_justification = payload.justification
+    risk.close_evidence = payload.evidence
     audit.record(db, actor=user, action=AuditAction.UPDATE, entity=risk, before=before)
     db.commit()
     return _get(db, risk.id)
@@ -258,6 +298,12 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
         "choose_treatment": ok(Action.RISK_CHOOSE_TREATMENT) and open_ and risk.assessed,
         "add_plan": ok(Action.PLAN_CREATE) and open_,
     }
+    blockers = {reason.value: _close_blockers(risk, reason, cfg.appetite) for reason in CloseReason}
+    for reason in CloseReason:
+        allowed = permissions.authorize(subject, Action.RISK_CLOSE, RiskFacts(
+            asset_owner_id=risk.asset.owner_id, risk_owner_id=risk.risk_owner_id, close_reason=reason.value,
+        )).allowed
+        can[f"close_{reason.value}"] = allowed and not blockers[reason.value]
     relation = [name for name, owner in (("risk_owner", risk.risk_owner_id), ("asset_owner", risk.asset.owner_id))
                 if owner == user.id]
     return RiskRead(
@@ -273,7 +319,10 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
         proposed_treatment=risk.proposed_treatment, treatment=risk.treatment, status=risk.status,
         risk_owner_id=risk.risk_owner_id, risk_owner_name=risk.risk_owner.full_name if risk.risk_owner else None,
         reported_by_id=risk.reported_by_id, reported_by_name=risk.reported_by.full_name if risk.reported_by else None,
-        created_at=risk.created_at, my_relation=relation, can=can,
+        created_at=risk.created_at, close_reason=risk.close_reason, closed_at=risk.closed_at,
+        closed_by_name=risk.closed_by.full_name if risk.closed_by else None,
+        close_justification=risk.close_justification, close_evidence=risk.close_evidence, close_blockers=blockers,
+        my_relation=relation, can=can,
     )
 
 

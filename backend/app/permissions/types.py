@@ -54,6 +54,7 @@ class Action(str, enum.Enum):
     RISK_UPDATE = "risk_update"                      # opis, podatność, proponowana strategia
     RISK_ASSIGN_OWNER = "risk_assign_owner"
     RISK_CHOOSE_TREATMENT = "risk_choose_treatment"  # decyzja właściciela ryzyka
+    RISK_CLOSE = "risk_close"                        # przestało istnieć (RM) albo zredukowane (właściciel ryzyka)
 
     # Apetyt na ryzyko i progi poziomów (wersjonowane)
     RISK_SETTINGS_READ = "risk_settings_read"         # obowiązująca wersja
@@ -104,6 +105,7 @@ class RiskFacts:
     """Ryzyko z perspektywy uprawnień: odpowiedzialności wynikają z aktywa i z samego ryzyka."""
     asset_owner_id: int | None
     risk_owner_id: int | None = None
+    close_reason: str | None = None   # przy zamknięciu: od powodu zależy, kto może je wykonać
 
 
 @dataclass(frozen=True)

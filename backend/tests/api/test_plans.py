@@ -213,3 +213,9 @@ def test_assignee_blocks_deactivation(client, make_user, h, people, risk):
     admin = headers_for(make_user(Role.ADMIN))
     r = client.patch(f"/api/v1/users/{people['doer'].id}", json={"is_active": False}, headers=admin)
     assert r.status_code == 409
+
+
+def test_response_after_assignee_change_shows_new_assignee(client, h, people, risk):
+    plan_id = _plan(client, h, risk, people)["id"]
+    r = _do(client, "PATCH", f"/{plan_id}", h["rm"], {"responsible_id": people["rm2"].id})
+    assert r.json()["responsible_name"] == people["rm2"].full_name

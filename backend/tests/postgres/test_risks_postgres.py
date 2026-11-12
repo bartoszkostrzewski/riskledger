@@ -1,5 +1,6 @@
 """Ryzyka na prawdziwym PostgreSQL: ograniczenia CHECK, unikalna para i równoległe oceny."""
 import threading
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select, text
@@ -10,7 +11,7 @@ from app.assets.models import Asset, AssetType
 from app.core.errors import Conflict
 from app.identity.models import Role, User
 from app.risks import service
-from app.risks.models import Risk, RiskAssessment
+from app.risks.models import CloseReason, Risk, RiskAssessment, RiskStatus
 from app.risks.schemas import AssessmentCreate, RiskCreate
 from app.threats.models import Threat, ThreatSource
 
@@ -127,3 +128,16 @@ def test_downgrade_keeps_assessed_risks(setup, migrate, pg_engine):
     with pg_engine.connect() as conn:
         assert conn.scalar(text("SELECT likelihood * impact FROM risks")) == 6
     migrate("head")
+
+
+@pytest.mark.parametrize("values", [
+    {"status": RiskStatus.CLOSED},                                      # zamknięte bez zapisu zamknięcia
+    {"closed_at": datetime.now(timezone.utc), "close_reason": CloseReason.REDUCED,
+     "close_justification": "x"},                                       # zapis zamknięcia bez statusu i autora
+])
+def test_closure_check_constraint(setup, values):
+    Session, (rm_id, _), asset_id, threat_id = setup
+    with Session() as s:
+        s.add(Risk(asset_id=asset_id, threat_id=threat_id, likelihood=2, impact=2, **values))
+        with pytest.raises(IntegrityError):
+            s.commit()
