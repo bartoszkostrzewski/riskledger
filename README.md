@@ -45,9 +45,9 @@ Jedna rola na konto.
 | Rola | Zakres |
 |---|---|
 | `admin` | Konta i dostęp. **Bez** dostępu do aktywów, zagrożeń, ryzyk i audit logu |
-| `risk_manager` | Aktywa (także archiwum i zmiana właściciela), katalog zagrożeń, ocena ryzyka |
-| `employee` | Odczyt aktywów i zagrożeń, rejestracja i edycja własnych aktywów, historia własnych działań |
-| `board` | Odczyt danych biznesowych, decyzje, m.in. zatwierdzanie wniosków o role |
+| `risk_manager` | Aktywa (także archiwum i zmiana właściciela), katalog zagrożeń, ocena ryzyka, właściciel ryzyka, plany mitygacji i weryfikacja ich wykonania |
+| `employee` | Odczyt aktywów i zagrożeń, rejestracja i edycja własnych aktywów, zgłaszanie ryzyk na nich; jako właściciel ryzyka wybór strategii, jako wykonawca realizacja zadań |
+| `board` | Odczyt danych biznesowych, decyzje (m.in. wnioski o role); może być właścicielem ryzyka |
 | `auditor` | Odczyt wszystkiego, jako jedyny czyta pełny audit log; niczego nie zmienia |
 
 - Rolę `employee` admin nadaje od razu. `admin`, `risk_manager`, `board` i `auditor` tylko przez **wniosek**
@@ -109,7 +109,7 @@ backend/
     api/           endpointy (SQLite w pamięci)
     authorization/ macierz uprawnień jako dane + testy generowane
     postgres/      testy na prawdziwym Postgresie: pytest -m postgres
-frontend/          React + TS (panele ról, logowanie), zob. frontend/README.md
+frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany), zob. frontend/README.md
 ```
 
 ## Model oceny
@@ -117,3 +117,15 @@ frontend/          React + TS (panele ról, logowanie), zob. frontend/README.md
 - Aktywo: poufność, integralność, dostępność w skali **1–3**. Krytyczność = max(C, I, A).
 - Ryzyko: prawdopodobieństwo × skutek, oba w skali **1–5**. Wynik 1–25.
 - Poziomy: low ≤ 4, medium ≤ 9, high ≤ 16, critical > 16.
+- Sugerowany skutek z krytyczności aktywa: 1 → 1, 2 → 3, 3 → 5 (tylko podpowiedź dla Risk Managera).
+- Każda ocena trafia do historii (`risk_assessments`); ryzyko pokazuje ostatnią, nieodłączną i szczątkową.
+- Strategię (redukcja, akceptacja, transfer, unikanie) proponuje Risk Manager, a wybiera właściciel ryzyka.
+
+## Plany mitygacji
+
+- Zadanie wskazuje kontrolę **ISO/IEC 27001:2022 Annex A** (np. `A.8.13`, lista 93 kontroli w
+  `GET /api/v1/plans/annex-a-controls`), wykonawcę i termin. „Po terminie” liczy się z daty.
+- Cykl: `assigned → in_progress → submitted → verified`, a odrzucenie z uzasadnieniem: `submitted → rejected → in_progress`.
+  Każde zgłoszenie wykonania to osobny wpis z dowodem; nic nie jest nadpisywane.
+- Wykonanie weryfikuje Risk Manager inny niż wykonawca. Jedyny Risk Manager może zweryfikować własne
+  zadanie tylko jako oznaczony wyjątek `no_independent_review`, widoczny dla audytora.
