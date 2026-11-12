@@ -152,7 +152,8 @@ def responsibilities_of(db: Session, user_id: int) -> dict[Responsibility, list[
     ).all()
     plans = db.scalars(
         select(MitigationPlan)
-        .where(MitigationPlan.responsible_id == user_id, MitigationPlan.status != PlanStatus.VERIFIED)
+        .where(MitigationPlan.responsible_id == user_id,
+               MitigationPlan.status.not_in([PlanStatus.VERIFIED, PlanStatus.CANCELLED]))
         .order_by(MitigationPlan.id)
     ).all()
     return {

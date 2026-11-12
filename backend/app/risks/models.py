@@ -38,6 +38,7 @@ class TreatmentStrategy(str, enum.Enum):
 
 class PlanStatus(str, enum.Enum):
     """Cykl zadania: assigned → in_progress → submitted → verified; odrzucenie: submitted → rejected → in_progress.
+    Zadanie niezakończone Risk Manager może anulować z uzasadnieniem (cancelled) – zostaje w historii.
 
     „Po terminie” nie jest statusem: liczy się z daty, żeby nie wymagało zadania w tle.
     """
@@ -46,6 +47,7 @@ class PlanStatus(str, enum.Enum):
     SUBMITTED = "submitted"
     VERIFIED = "verified"
     REJECTED = "rejected"
+    CANCELLED = "cancelled"
 
 
 class SubmissionDecision(str, enum.Enum):
@@ -172,6 +174,15 @@ class RiskAssessment(Base):
 class MitigationPlan(Base):
     """Zadanie postępowania z ryzykiem. Tworzy i weryfikuje Risk Manager, realizuje wykonawca (`responsible`)."""
     __tablename__ = "mitigation_plans"
+    __table_args__ = (
+        # Anulowane – z kompletnym zapisem (kto, kiedy, dlaczego); pozostałe – bez żadnego pola anulowania.
+        CheckConstraint(
+            "(status = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancelled_by_id IS NOT NULL "
+            "AND cancel_reason IS NOT NULL) OR (status <> 'CANCELLED' AND cancelled_at IS NULL "
+            "AND cancelled_by_id IS NULL AND cancel_reason IS NULL)",
+            name="ck_plan_cancellation_complete",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # RESTRICT: plany są historią postępowania z ryzykiem, nie znikają razem z nim.
@@ -185,10 +196,14 @@ class MitigationPlan(Base):
     completed_at: Mapped[date | None] = mapped_column(Date)   # dzień weryfikacji
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
 
     risk: Mapped[Risk] = relationship(back_populates="plans")
     responsible: Mapped[User | None] = relationship(foreign_keys=[responsible_id])
     created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id])
+    cancelled_by: Mapped[User | None] = relationship(foreign_keys=[cancelled_by_id])
     submissions: Mapped[list["PlanSubmission"]] = relationship(back_populates="plan", order_by="PlanSubmission.id")
 
 

@@ -173,6 +173,7 @@ ENDPOINTS: dict[Action, Any] = {
     Action.PLAN_SUBMIT: lambda w: Call("POST", "/api/v1/plans/{plan_id}/submissions", {"evidence": "Raport z testu odtworzenia"}),
     Action.PLAN_VERIFY: lambda w: Call("POST", "/api/v1/plans/{plan_id}/verify", {}),
     Action.PLAN_REJECT: lambda w: Call("POST", "/api/v1/plans/{plan_id}/reject", {"note": "Brak raportu z testu"}),
+    Action.PLAN_CANCEL: lambda w: Call("POST", "/api/v1/plans/{plan_id}/cancel", {"reason": "Ryzyko przestało istnieć"}),
 
     # Pełny dziennik = także cudze działania; własne działania = bez filtra (API zawęża sam).
     Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
@@ -307,6 +308,7 @@ CAN_KEYS = {
     Action.PLAN_SUBMIT: ("submit", "/api/v1/plans/{}"),
     Action.PLAN_VERIFY: ("verify", "/api/v1/plans/{}"),
     Action.PLAN_REJECT: ("reject", "/api/v1/plans/{}"),
+    Action.PLAN_CANCEL: ("cancel", "/api/v1/plans/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
 }
 

@@ -73,6 +73,7 @@ class Action(str, enum.Enum):
     PLAN_SUBMIT = "plan_submit"       # zgłoszenie wykonania z dowodem
     PLAN_VERIFY = "plan_verify"
     PLAN_REJECT = "plan_reject"
+    PLAN_CANCEL = "plan_cancel"       # anulowanie niezakończonego zadania z uzasadnieniem
 
     # Audit log
     AUDIT_READ = "audit_read"          # cały dziennik (audytor)

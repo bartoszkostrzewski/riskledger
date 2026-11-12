@@ -22,13 +22,15 @@ from app.risks.models import (
     MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskStatus, SubmissionDecision,
 )
 from app.risks.schemas import (
-    PlanCreate, PlanRead, PlanUpdate, ReviewApprove, ReviewReject, SubmissionCreate, SubmissionRead,
+    PlanCancel, PlanCreate, PlanRead, PlanUpdate, ReviewApprove, ReviewReject, SubmissionCreate, SubmissionRead,
 )
 from app.risks.service import NOT_FOUND as RISK_NOT_FOUND, facts_of as risk_facts
 
 NOT_FOUND = "Nie znaleziono planu"
 STARTABLE = frozenset({PlanStatus.ASSIGNED, PlanStatus.REJECTED})
 SUBMITTABLE = frozenset({PlanStatus.ASSIGNED, PlanStatus.IN_PROGRESS, PlanStatus.REJECTED})
+# Zakończone: zweryfikowane albo anulowane. Takich zadań nie da się już zmieniać.
+FINISHED = frozenset({PlanStatus.VERIFIED, PlanStatus.CANCELLED})
 
 
 def other_risk_managers(db: Session, user: User) -> int:
@@ -49,6 +51,7 @@ def _load_options():
     return (selectinload(MitigationPlan.risk).selectinload(Risk.asset),
             selectinload(MitigationPlan.risk).selectinload(Risk.threat),
             selectinload(MitigationPlan.responsible), selectinload(MitigationPlan.created_by),
+            selectinload(MitigationPlan.cancelled_by),
             selectinload(MitigationPlan.submissions))
 
 
@@ -160,8 +163,8 @@ def update_plan(db: Session, user: User, plan_id: int, payload: PlanUpdate) -> M
     plan = _readable(db, user, plan_id, lock=True)
     ensure(subject_of(user), Action.PLAN_UPDATE, facts_of(plan))
     _ensure_risk_open(plan.risk)
-    if plan.status == PlanStatus.VERIFIED:
-        raise Conflict("Zadanie jest zweryfikowane – nie można go zmieniać")
+    if plan.status in FINISHED:
+        raise Conflict("Zadanie jest zakończone (zweryfikowane albo anulowane) – nie można go zmieniać")
     changes = payload.model_dump(exclude_unset=True)
     if "responsible_id" in changes and changes["responsible_id"] != plan.responsible_id:
         if plan.status == PlanStatus.SUBMITTED:
@@ -246,9 +249,31 @@ def reject_plan(db: Session, user: User, plan_id: int, payload: ReviewReject) ->
     return _review(db, user, plan_id, Action.PLAN_REJECT, SubmissionDecision.REJECTED, payload.note)
 
 
+def cancel_plan(db: Session, user: User, plan_id: int, payload: PlanCancel) -> MitigationPlan:
+    """Risk Manager anuluje niezakończone zadanie z uzasadnieniem; zadanie zostaje w historii.
+
+    Zarchiwizowane aktywo nie blokuje anulowania (zamknięte ryzyko – tak, ono jest tylko do odczytu).
+    """
+    plan = _readable(db, user, plan_id, lock=True)
+    ensure(subject_of(user), Action.PLAN_CANCEL, facts_of(plan))
+    if plan.risk.status == RiskStatus.CLOSED:
+        raise Conflict("Ryzyko jest zamknięte – jego zadań nie można zmieniać")
+    if plan.status in FINISHED:
+        raise Conflict("Zadanie jest już zakończone (zweryfikowane albo anulowane)")
+
+    before = audit.snapshot(plan)
+    plan.status = PlanStatus.CANCELLED
+    plan.cancelled_at = datetime.now(timezone.utc)
+    plan.cancelled_by_id = user.id
+    plan.cancel_reason = payload.reason
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=plan, before=before)
+    db.commit()
+    return _get(db, plan.id)
+
+
 # ───────────────────────────── Odpowiedź ─────────────────────────────
 def _is_overdue(plan: MitigationPlan, today: date) -> bool:
-    return plan.due_date is not None and plan.due_date < today and plan.status != PlanStatus.VERIFIED
+    return plan.due_date is not None and plan.due_date < today and plan.status not in FINISHED
 
 
 def present(plan: MitigationPlan, user: User, other_rms: int) -> PlanRead:
@@ -260,11 +285,13 @@ def present(plan: MitigationPlan, user: User, other_rms: int) -> PlanRead:
 
     open_ = _risk_open(plan.risk)
     can = {
-        "edit": ok(Action.PLAN_UPDATE) and open_ and plan.status != PlanStatus.VERIFIED,
+        "edit": ok(Action.PLAN_UPDATE) and open_ and plan.status not in FINISHED,
         "start": ok(Action.PLAN_START) and open_ and plan.status in STARTABLE,
         "submit": ok(Action.PLAN_SUBMIT) and open_ and plan.status in SUBMITTABLE,
         "verify": ok(Action.PLAN_VERIFY) and open_ and plan.status == PlanStatus.SUBMITTED,
         "reject": ok(Action.PLAN_REJECT) and open_ and plan.status == PlanStatus.SUBMITTED,
+        # Anulowanie także przy zarchiwizowanym aktywie – to droga do zamknięcia ryzyka „przestało istnieć”.
+        "cancel": ok(Action.PLAN_CANCEL) and plan.risk.status != RiskStatus.CLOSED and plan.status not in FINISHED,
     }
     relation = [name for name, who in (("assignee", plan.responsible_id), ("risk_owner", plan.risk.risk_owner_id),
                                        ("asset_owner", plan.risk.asset.owner_id)) if who == user.id]
@@ -278,7 +305,8 @@ def present(plan: MitigationPlan, user: User, other_rms: int) -> PlanRead:
         due_date=plan.due_date, overdue=_is_overdue(plan, date.today()), completed_at=plan.completed_at,
         created_by_name=plan.created_by.full_name if plan.created_by else None, created_at=plan.created_at,
         verification_exception=verified.exception if verified else None,
-        my_relation=relation, can=can,
+        cancelled_at=plan.cancelled_at, cancelled_by_name=plan.cancelled_by.full_name if plan.cancelled_by else None,
+        cancel_reason=plan.cancel_reason, my_relation=relation, can=can,
     )
 
 

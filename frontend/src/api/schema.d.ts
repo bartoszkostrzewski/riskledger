@@ -623,6 +623,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans/{plan_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Plan
+         * @description Risk Manager anuluje niezakończone zadanie z uzasadnieniem; zadanie zostaje w historii.
+         */
+        post: operations["cancel_plan_api_v1_plans__plan_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risk-settings": {
         parameters: {
             query?: never;
@@ -1129,6 +1149,14 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PlanCancel */
+        PlanCancel: {
+            /**
+             * Reason
+             * @description Dlaczego zadanie nie będzie realizowane
+             */
+            reason: string;
+        };
         /** PlanCreate */
         PlanCreate: {
             /** Title */
@@ -1189,6 +1217,12 @@ export interface components {
              * @description Wyjątek przy weryfikacji (np. no_independent_review)
              */
             verification_exception: string | null;
+            /** Cancelled At */
+            cancelled_at: string | null;
+            /** Cancelled By Name */
+            cancelled_by_name: string | null;
+            /** Cancel Reason */
+            cancel_reason: string | null;
             /**
              * My Relation
              * @description assignee, risk_owner, asset_owner
@@ -1196,7 +1230,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (edit, start, submit, verify, reject). Zapis i tak autoryzuje się ponownie
+             * @description Wskazówka dla UI (edit, start, submit, verify, reject, cancel). Zapis i tak autoryzuje się ponownie
              */
             can?: {
                 [key: string]: boolean;
@@ -1205,11 +1239,12 @@ export interface components {
         /**
          * PlanStatus
          * @description Cykl zadania: assigned → in_progress → submitted → verified; odrzucenie: submitted → rejected → in_progress.
+         *     Zadanie niezakończone Risk Manager może anulować z uzasadnieniem (cancelled) – zostaje w historii.
          *
          *     „Po terminie” nie jest statusem: liczy się z daty, żeby nie wymagało zadania w tle.
          * @enum {string}
          */
-        PlanStatus: "assigned" | "in_progress" | "submitted" | "verified" | "rejected";
+        PlanStatus: "assigned" | "in_progress" | "submitted" | "verified" | "rejected" | "cancelled";
         /**
          * PlanUpdate
          * @description Częściowa aktualizacja (Risk Manager). null czyści pole opcjonalne.
@@ -3185,6 +3220,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReviewReject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_plan_api_v1_plans__plan_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanCancel"];
             };
         };
         responses: {

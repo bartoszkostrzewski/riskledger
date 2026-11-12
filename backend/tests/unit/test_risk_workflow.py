@@ -35,8 +35,9 @@ def test_reduced_ok():
 
 @pytest.mark.parametrize("kwargs, fragment", [
     ({"status": wf.ASSESSED}, "w postępowaniu"),
-    ({"plans": ()}, "Brak zadań"),
-    ({"plans": ("verified", "submitted")}, "Niezweryfikowane zadania: 1"),
+    ({"plans": ()}, "Brak zweryfikowanych zadań"),
+    ({"plans": ("cancelled",)}, "Brak zweryfikowanych zadań"),   # anulowane niczego nie redukują
+    ({"plans": ("verified", "submitted")}, "Niezakończone zadania: 1"),
     ({"residual": None}, "Brak oceny szczątkowej"),
     ({"residual": 10}, "ponad apetytem"),
 ])
@@ -52,3 +53,8 @@ def test_no_longer_exists():
 
 def test_closed_cannot_be_closed_again():
     assert blockers(wf.NO_LONGER_EXISTS, status=wf.CLOSED) == ["Ryzyko jest już zamknięte"]
+
+
+def test_cancelled_tasks_do_not_block_closure():
+    assert blockers(wf.REDUCED, plans=("verified", "cancelled")) == []
+    assert blockers(wf.NO_LONGER_EXISTS, plans=("cancelled", "cancelled")) == []

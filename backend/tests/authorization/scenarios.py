@@ -133,6 +133,7 @@ RULES: list[Rule] = [
     r(Action.PLAN_VERIFY, basis="assignee"),                  # własnego zadania nie weryfikuje (jest inny RM)
     r(Action.PLAN_REJECT, RM),
     r(Action.PLAN_REJECT, basis="assignee"),
+    r(Action.PLAN_CANCEL, RM),
 
     # ── Audit log: pełny tylko audytor; pracownik własne działania ──
     r(Action.AUDIT_READ, AUD),

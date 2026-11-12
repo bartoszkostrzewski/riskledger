@@ -99,7 +99,7 @@ def test_full_cycle_with_rejection(client, db, h, people, risk):
     plan_id = _plan(client, h, risk, people)["id"]
 
     assert _do(client, "GET", f"/{plan_id}", h["doer"]).json()["can"] == {
-        "edit": False, "start": True, "submit": True, "verify": False, "reject": False,
+        "edit": False, "start": True, "submit": True, "verify": False, "reject": False, "cancel": False,
     }
     assert _do(client, "POST", f"/{plan_id}/start", h["doer"]).json()["status"] == "in_progress"
     r = _do(client, "POST", f"/{plan_id}/submissions", h["doer"], {"evidence": "Kopie na taśmie, raport v1"})
@@ -116,7 +116,7 @@ def test_full_cycle_with_rejection(client, db, h, people, risk):
     body = r.json()
     assert body["status"] == "verified" and body["completed_at"] == date.today().isoformat()
     assert body["verification_exception"] is None
-    assert body["can"] == {"edit": False, "start": False, "submit": False, "verify": False, "reject": False}
+    assert all(v is False for v in body["can"].values())
 
     history = _do(client, "GET", f"/{plan_id}/submissions", h["risk_owner"]).json()
     assert [(s["decision"], s["evidence"]) for s in history] == [
@@ -219,3 +219,58 @@ def test_response_after_assignee_change_shows_new_assignee(client, h, people, ri
     plan_id = _plan(client, h, risk, people)["id"]
     r = _do(client, "PATCH", f"/{plan_id}", h["rm"], {"responsible_id": people["rm2"].id})
     assert r.json()["responsible_name"] == people["rm2"].full_name
+
+
+# ───────────────────────────── Anulowanie ─────────────────────────────
+CANCEL = {"reason": "System wycofany – zadanie bezprzedmiotowe"}
+
+
+def test_rm_cancels_open_task(client, db, h, people, risk):
+    plan_id = _plan(client, h, risk, people)["id"]
+    _do(client, "POST", f"/{plan_id}/submissions", h["doer"], {"evidence": "Częściowo zrobione"})
+    assert _do(client, "GET", f"/{plan_id}", h["rm"]).json()["can"]["cancel"] is True
+
+    r = _do(client, "POST", f"/{plan_id}/cancel", h["rm"], CANCEL)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "cancelled" and body["cancel_reason"] == CANCEL["reason"]
+    assert body["cancelled_by_name"] == people["rm"].full_name and body["cancelled_at"]
+    assert all(v is False for v in body["can"].values())
+    # Zakończone: ani edycji, ani zgłoszeń, ani ponownego anulowania.
+    assert _do(client, "PATCH", f"/{plan_id}", h["rm"], {"title": "Inne"}).status_code == 409
+    assert _do(client, "POST", f"/{plan_id}/submissions", h["doer"], {"evidence": "Jednak zrobione"}).status_code == 409
+    assert _do(client, "POST", f"/{plan_id}/cancel", h["rm"], CANCEL).status_code == 409
+
+
+def test_verified_task_cannot_be_cancelled(client, h, people, risk):
+    plan_id = _plan(client, h, risk, people)["id"]
+    _do(client, "POST", f"/{plan_id}/submissions", h["doer"], {"evidence": "Zrobione"})
+    _do(client, "POST", f"/{plan_id}/verify", h["rm"], {})
+    assert _do(client, "POST", f"/{plan_id}/cancel", h["rm"], CANCEL).status_code == 409
+
+
+def test_only_rm_cancels(client, h, people, risk):
+    plan_id = _plan(client, h, risk, people)["id"]
+    for who in ("doer", "risk_owner", "board", "auditor"):
+        assert _do(client, "POST", f"/{plan_id}/cancel", h[who], CANCEL).status_code == 403, who
+    assert _do(client, "POST", f"/{plan_id}/cancel", h["rm"], {"reason": "krótko"}).status_code == 422
+
+
+def test_cancelling_unblocks_closing_risk_that_no_longer_exists(client, db, h, people, risk):
+    plan_id = _plan(client, h, risk, people, due_date=(date.today() - timedelta(days=3)).isoformat())["id"]
+    risk.asset.archived_at = datetime.now(timezone.utc)   # typowy przypadek: aktywo wycofane
+    db.commit()
+    close = {"reason": "no_longer_exists", "justification": "Serwer wycofany z eksploatacji"}
+    assert client.post(f"/api/v1/risks/{risk.id}/close", json=close, headers=h["rm"]).status_code == 409
+
+    cancelled = _do(client, "POST", f"/{plan_id}/cancel", h["rm"], CANCEL).json()
+    assert cancelled["status"] == "cancelled" and cancelled["overdue"] is False
+    assert client.post(f"/api/v1/risks/{risk.id}/close", json=close, headers=h["rm"]).status_code == 200
+
+
+def test_cancelled_task_is_not_a_responsibility(client, make_user, h, people, risk):
+    plan_id = _plan(client, h, risk, people)["id"]
+    _do(client, "POST", f"/{plan_id}/cancel", h["rm"], CANCEL)
+    admin = headers_for(make_user(Role.ADMIN))
+    r = client.patch(f"/api/v1/users/{people['doer'].id}", json={"is_active": False}, headers=admin)
+    assert r.status_code == 200, r.text

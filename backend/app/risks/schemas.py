@@ -174,6 +174,10 @@ class ReviewApprove(BaseModel):
     note: LongText | None = None
 
 
+class PlanCancel(BaseModel):
+    reason: Annotated[str, Field(min_length=10, max_length=4000, description="Dlaczego zadanie nie będzie realizowane")]
+
+
 class ReviewReject(BaseModel):
     note: Annotated[str, Field(min_length=5, max_length=4000, description="Uzasadnienie odrzucenia (wymagane)")]
 
@@ -210,10 +214,14 @@ class PlanRead(BaseModel):
     created_by_name: str | None
     created_at: datetime
     verification_exception: str | None = Field(description="Wyjątek przy weryfikacji (np. no_independent_review)")
+    cancelled_at: datetime | None
+    cancelled_by_name: str | None
+    cancel_reason: str | None
     my_relation: list[str] = Field(default_factory=list, description="assignee, risk_owner, asset_owner")
     can: dict[str, bool] = Field(
         default_factory=dict,
-        description="Wskazówka dla UI (edit, start, submit, verify, reject). Zapis i tak autoryzuje się ponownie",
+        description="Wskazówka dla UI (edit, start, submit, verify, reject, cancel). "
+                    "Zapis i tak autoryzuje się ponownie",
     )
 
 

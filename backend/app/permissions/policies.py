@@ -294,6 +294,8 @@ POLICIES: dict[Action, Rule] = {
     Action.PLAN_SUBMIT: work_on_plan,
     Action.PLAN_VERIFY: review_plan,
     Action.PLAN_REJECT: review_plan,
+    # Anulowanie to decyzja o postępowaniu z ryzykiem, a nie ocena własnej pracy – Risk Manager.
+    Action.PLAN_CANCEL: business(RM),
 
     # ── Audit log: niezależność audytu (ISO 27001 9.2) – pełny dziennik czyta wyłącznie audytor. ──
     Action.AUDIT_READ: roles(AUD),

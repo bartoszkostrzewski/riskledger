@@ -10,9 +10,9 @@ from app.permissions import Action
 from app.risks import annex_a, plans, service, settings
 from app.risks.models import PlanStatus, RiskStatus
 from app.risks.schemas import (
-    AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCreate, PlanRead, PlanUpdate, ReviewApprove, ReviewReject,
-    RiskClose, RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead, SettingsRejection,
-    SubmissionCreate, SubmissionRead, TreatmentChoice,
+    AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCancel, PlanCreate, PlanRead, PlanUpdate, ReviewApprove,
+    ReviewReject, RiskClose, RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead,
+    SettingsRejection, SubmissionCreate, SubmissionRead, TreatmentChoice,
 )
 from app.risks.scoring import RiskLevel
 
@@ -200,3 +200,9 @@ def reject_settings(settings_id: int, payload: SettingsRejection,
                     user: Annotated[User, Depends(permit(Action.RISK_SETTINGS_REJECT))], db: Db):
     """Odrzucenie wniosku z uzasadnieniem; obowiązująca wersja się nie zmienia."""
     return settings.present_one(db, settings.reject(db, user, settings_id, payload), user)
+
+
+@plans_router.post("/{plan_id}/cancel", response_model=PlanRead)
+def cancel_plan(plan_id: int, payload: PlanCancel, user: Annotated[User, Depends(permit(Action.PLAN_CANCEL))], db: Db):
+    """Risk Manager anuluje niezakończone zadanie z uzasadnieniem; zadanie zostaje w historii."""
+    return plans.present_one(db, plans.cancel_plan(db, user, plan_id, payload), user)

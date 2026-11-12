@@ -118,3 +118,17 @@ def test_migration_maps_old_statuses(migrate, pg_engine, alembic_cfg):
     with pg_engine.connect() as conn:
         rows = dict(conn.execute(text("SELECT title, status::text FROM mitigation_plans")).all())
     assert rows == {"p": "PLANNED", "i": "IN_PROGRESS", "d": "DONE", "o": "IN_PROGRESS"}
+
+
+@pytest.mark.parametrize("values", [
+    {"status": PlanStatus.CANCELLED},                       # anulowane bez zapisu kto, kiedy, dlaczego
+    {"cancel_reason": "Bez statusu i autora anulowania"},   # zapis anulowania przy zadaniu w toku
+])
+def test_cancellation_check_constraint(submitted, values):
+    Session, _, plan_id = submitted
+    with Session() as s:
+        plan = s.get(MitigationPlan, plan_id)
+        for field, value in values.items():
+            setattr(plan, field, value)
+        with pytest.raises(IntegrityError):
+            s.commit()

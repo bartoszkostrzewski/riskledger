@@ -303,8 +303,8 @@ def test_rm_cannot_close_as_reduced(client, db, h, people, asset, threats):
 @pytest.mark.parametrize("kwargs, fragment", [
     ({"residual": None}, "Brak oceny szczątkowej"),
     ({"residual": (4, 3)}, "ponad apetytem"),        # 12 > apetyt 9
-    ({"plan": None}, "Brak zadań"),
-    ({"plan": "submitted"}, "Niezweryfikowane zadania"),
+    ({"plan": None}, "Brak zweryfikowanych zadań"),
+    ({"plan": "submitted"}, "Brak zweryfikowanych zadań"),
 ])
 def test_reduced_closure_requirements(client, db, h, people, asset, threats, kwargs, fragment):
     risk_id = _reduced(client, db, h, people, asset, threats, **kwargs)
