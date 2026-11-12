@@ -2,7 +2,9 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { apiPatch, apiPost } from "../../api/client";
-import { useRisk, useRiskAssessments, useUserDirectory } from "../../api/hooks";
+import { usePlans, useRisk, useRiskAssessments, useUserDirectory } from "../../api/hooks";
+import { PlanForm } from "../plans/PlanForm";
+import { PlanList } from "../plans/PlanList";
 import type { Risk, RiskUpdate, TreatmentStrategy } from "../../api/types";
 import { formatDateTime, personLabel, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
 import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
@@ -180,6 +182,27 @@ function AssessmentHistory({ riskId }: { riskId: number }) {
   );
 }
 
+/** Plany mitygacji ryzyka; nowe zadanie dodaje Risk Manager (`can.add_plan`). */
+function RiskPlans({ risk }: { risk: Risk }) {
+  const plans = usePlans(`risk_id=${risk.id}`);
+  const [adding, setAdding] = useState(false);
+  const done = plans.data.filter((p) => p.status === "verified").length;
+  return (
+    <Card title={`Plany mitygacji (${done}/${plans.data.length} zweryfikowanych)`} className="lg:col-span-3"
+      action={risk.can?.add_plan && !adding && (
+        <button type="button" className={smallButtonClass} onClick={() => setAdding(true)}>Dodaj zadanie</button>
+      )}>
+      {adding && (
+        <div className="mb-4 rounded-lg border border-slate-200 p-4">
+          <PlanForm riskId={risk.id} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); plans.reload(); }} />
+        </div>
+      )}
+      <PlanList plans={plans.data} onChanged={plans.reload}
+        empty={risk.treatment === "mitigate" ? "Brak zadań – strategia redukcji wymaga planu" : "Brak zadań"} />
+    </Card>
+  );
+}
+
 /** Szczegóły ryzyka. Sekcje do edycji pokazują się według pola `can` z API. */
 export default function RiskDetailPage() {
   const id = Number(useParams().id);
@@ -267,6 +290,8 @@ export default function RiskDetailPage() {
             <AssessForm key={version} risk={r} onSaved={refresh} />
           </Card>
         )}
+
+        <RiskPlans risk={r} />
 
         <Card title="Historia ocen" className="lg:col-span-3">
           {/* Nowy klucz po zapisie przeładowuje historię. */}

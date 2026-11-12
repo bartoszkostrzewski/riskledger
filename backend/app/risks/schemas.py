@@ -104,7 +104,8 @@ class RiskRead(BaseModel):
     my_relation: list[str] = Field(default_factory=list, description="asset_owner, risk_owner")
     can: dict[str, bool] = Field(
         default_factory=dict,
-        description="Wskazówka dla UI (assess, edit, assign_owner, choose_treatment). Zapis i tak autoryzuje się ponownie",
+        description="Wskazówka dla UI (assess, edit, assign_owner, choose_treatment, add_plan). "
+                    "Zapis i tak autoryzuje się ponownie",
     )
 
 

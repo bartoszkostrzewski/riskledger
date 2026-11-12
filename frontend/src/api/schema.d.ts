@@ -1248,7 +1248,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (assess, edit, assign_owner, choose_treatment). Zapis i tak autoryzuje się ponownie
+             * @description Wskazówka dla UI (assess, edit, assign_owner, choose_treatment, add_plan). Zapis i tak autoryzuje się ponownie
              */
             can?: {
                 [key: string]: boolean;

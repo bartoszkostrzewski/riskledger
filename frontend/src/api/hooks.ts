@@ -1,20 +1,11 @@
-// Warstwa danych dla stron. Część hooków czyta już API, reszta zwraca mocki do czasu
-// powstania endpointów – wtedy podmieniamy implementację tutaj, a strony zostają bez zmian.
+// Warstwa danych dla stron: każdy hook czyta API, strony nie wołają fetch bezpośrednio.
 import { useCallback, useEffect, useState } from "react";
 
-import * as mock from "../mocks/data";
 import { apiGet } from "./client";
-import type { Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RoleRequest, Threat, User } from "./types";
-import type { SampleRisk } from "../mocks/data";
-
-export interface Loadable<T> {
-  data: T;
-  loading: boolean;
-  error: string | null;
-  source: "api" | "mock";
-}
-
-const fromMock = <T,>(data: T): Loadable<T> => ({ data, loading: false, error: null, source: "mock" });
+import type {
+  AnnexAControl, Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RoleRequest, Submission, Threat,
+  User,
+} from "./types";
 
 /** GET z API ze stanem ładowania/błędu i możliwością przeładowania (np. po zapisie). */
 export function useApi<T>(path: string, initial: T) {
@@ -37,7 +28,7 @@ export function useApi<T>(path: string, initial: T) {
   }, [path, version]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  return { ...state, source: "api" as const, reload };
+  return { ...state, reload };
 }
 
 const NO_USERS: User[] = [];
@@ -48,6 +39,9 @@ const NO_DIRECTORY: DirectoryEntry[] = [];
 const NO_THREATS: Threat[] = [];
 const NO_RISKS: Risk[] = [];
 const NO_ASSESSMENTS: Assessment[] = [];
+const NO_PLANS: MitigationPlan[] = [];
+const NO_SUBMISSIONS: Submission[] = [];
+const NO_CONTROLS: AnnexAControl[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -79,14 +73,15 @@ export const useRisk = (id: number) => useApi<Risk | null>(`/api/v1/risks/${id}`
 /** Historia ocen ryzyka, najnowsza pierwsza. */
 export const useRiskAssessments = (id: number) => useApi<Assessment[]>(`/api/v1/risks/${id}/assessments`, NO_ASSESSMENTS);
 
-// ── Mocki (brak endpointów) ──
-// Przykładowe plany wskazują na przykładowe ryzyka, aktywa i osoby, więc karty planów korzystają
-// z tego samego, spójnego zestawu, a nie z prawdziwych danych.
-export const useSampleAssets = (): Loadable<Asset[]> => fromMock(mock.assets);
-export const useSampleDirectory = (): Loadable<DirectoryEntry[]> => fromMock(mock.users);
-export const useSampleThreats = (): Loadable<Threat[]> => fromMock(mock.threats);
-export const useSampleRisks = (): Loadable<SampleRisk[]> => fromMock(mock.risks);
-export const usePlans = (): Loadable<MitigationPlan[]> => fromMock(mock.plans);
+/** Plany mitygacji widoczne dla zalogowanej osoby. `query` np. "risk_id=3" albo "overdue=true". */
+export const usePlans = (query = "") =>
+  useApi<MitigationPlan[]>(`/api/v1/plans?limit=200${query ? `&${query}` : ""}`, NO_PLANS);
+
+/** Zgłoszenia wykonania zadania z decyzjami, najnowsze pierwsze. */
+export const usePlanSubmissions = (id: number) => useApi<Submission[]>(`/api/v1/plans/${id}/submissions`, NO_SUBMISSIONS);
+
+/** Kontrole ISO/IEC 27001:2022 Annex A do wyboru w planie. */
+export const useAnnexAControls = () => useApi<AnnexAControl[]>("/api/v1/plans/annex-a-controls", NO_CONTROLS);
 
 /** GET /health – działa bez logowania. */
 export function useHealth() {

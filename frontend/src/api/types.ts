@@ -54,17 +54,12 @@ export type RiskLevel = Schemas["AssessmentRead"]["level"];
 export type Assessment = Schemas["AssessmentRead"];
 export type AssessmentCreate = Schemas["AssessmentCreate"];
 
-// ───────────────────────────── Ręczne (brak API) ─────────────────────────────
-// Plany mitygacji nie mają jeszcze endpointów; po ich dodaniu te typy też przejdą na schema.d.ts.
-export type PlanStatus = "planned" | "in_progress" | "done" | "overdue";
-
-export interface MitigationPlan {
-  id: number;
-  risk_id: number;
-  title: string;
-  annex_a_control: string | null;
-  status: PlanStatus;
-  responsible_id: number | null;
-  due_date: string | null;
-  completed_at: string | null;
-}
+/** Plan mitygacji (zadanie). `overdue` liczy backend z terminu. */
+export type MitigationPlan = Schemas["PlanRead"];
+export type PlanCreate = Schemas["PlanCreate"];
+export type PlanUpdate = Schemas["PlanUpdate"];
+export type PlanStatus = Schemas["PlanStatus"];
+/** Zgłoszenie wykonania z decyzją weryfikującego. */
+export type Submission = Schemas["SubmissionRead"];
+/** Kontrola ISO/IEC 27001:2022 Annex A (dane referencyjne). */
+export type AnnexAControl = Schemas["AnnexAControlRead"];

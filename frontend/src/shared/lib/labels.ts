@@ -55,10 +55,19 @@ export const ROLE_REQUEST_STATUS_LABEL: Record<RoleRequestStatus, string> = {
 };
 
 export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
-  planned: "Zaplanowany",
+  assigned: "Przypisane",
   in_progress: "W realizacji",
-  done: "Zakończony",
-  overdue: "Po terminie",
+  submitted: "Zgłoszone do weryfikacji",
+  verified: "Zweryfikowane",
+  rejected: "Odrzucone – do poprawy",
+};
+
+export const PLAN_STATUS_STYLE: Record<PlanStatus, string> = {
+  assigned: "bg-slate-100 text-slate-700 ring-slate-500/20",
+  in_progress: "bg-sky-50 text-sky-800 ring-sky-600/20",
+  submitted: "bg-violet-50 text-violet-800 ring-violet-600/20",
+  verified: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
+  rejected: "bg-amber-50 text-amber-800 ring-amber-600/20",
 };
 
 export const formatDate = (iso: string | null) =>

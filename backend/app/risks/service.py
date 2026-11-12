@@ -252,6 +252,7 @@ def present(risk: Risk, user: User, assessed_at: datetime | None) -> RiskRead:
         "edit": ok(Action.RISK_UPDATE) and open_,
         "assign_owner": ok(Action.RISK_UPDATE) and ok(Action.RISK_ASSIGN_OWNER) and open_,
         "choose_treatment": ok(Action.RISK_CHOOSE_TREATMENT) and open_ and risk.assessed,
+        "add_plan": ok(Action.PLAN_CREATE) and open_,
     }
     relation = [name for name, owner in (("risk_owner", risk.risk_owner_id), ("asset_owner", risk.asset.owner_id))
                 if owner == user.id]

@@ -23,8 +23,3 @@ export const LEVEL_STYLE: Record<RiskLevel, { badge: string; cell: string; hex: 
   high: { badge: "bg-orange-100 text-orange-800 ring-orange-600/20", cell: "bg-orange-300", hex: "#ea580c" },
   critical: { badge: "bg-red-100 text-red-800 ring-red-600/20", cell: "bg-red-400", hex: "#dc2626" },
 };
-
-export function isOverdue(due: string | null, status: string, today = new Date()): boolean {
-  if (!due || status === "done") return false;
-  return new Date(due) < new Date(today.toDateString());
-}

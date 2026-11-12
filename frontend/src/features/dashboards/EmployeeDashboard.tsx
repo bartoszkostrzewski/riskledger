@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 
-import { useAssets, useRisks } from "../../api/hooks";
+import { useAssets, usePlans, useRisks } from "../../api/hooks";
 import type { Risk } from "../../api/types";
+import { PlanList } from "../plans/PlanList";
 import { Badge, Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
 
@@ -39,6 +40,9 @@ export default function EmployeeDashboard() {
   const onMyAssets = risks.data.filter((r) => r.my_relation?.includes("asset_owner") && r.status !== "closed").sort(byScore);
   const owned = risks.data.filter((r) => r.my_relation?.includes("risk_owner") && r.status !== "closed").sort(byScore);
   const decisions = owned.filter((r) => r.can?.choose_treatment && !r.treatment);
+  const plans = usePlans();
+  const myTasks = plans.data.filter((p) => p.my_relation?.includes("assignee") && p.status !== "verified");
+  const overdueTasks = myTasks.filter((p) => p.overdue);
 
   return (
     <>
@@ -49,6 +53,7 @@ export default function EmployeeDashboard() {
         <StatCard label="Ryzyka na moich aktywach" value={onMyAssets.length} />
         <StatCard label="Moje ryzyka" value={owned.length} hint="jestem właścicielem ryzyka" />
         <StatCard label="Do decyzji" value={decisions.length} hint="wybór strategii" tone={decisions.length ? "warning" : "good"} />
+        <StatCard label="Moje zadania" value={myTasks.length} hint={`${overdueTasks.length} po terminie`} tone={overdueTasks.length ? "critical" : "neutral"} />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -82,7 +87,7 @@ export default function EmployeeDashboard() {
           <RiskRows risks={owned} showTreatment />
         </Card>
         <Card title="Moje zadania (plany mitygacji)" className="lg:col-span-2">
-          <p className="text-sm text-slate-500">Plany mitygacji są w przygotowaniu. Tu pojawią się przypisane Ci zadania.</p>
+          <PlanList plans={myTasks} onChanged={plans.reload} showRisk empty="Nie masz otwartych zadań" />
         </Card>
       </div>
     </>

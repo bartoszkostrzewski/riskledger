@@ -272,6 +272,7 @@ CAN_KEYS = {
     Action.RISK_UPDATE: ("edit", "/api/v1/risks/{}"),
     Action.RISK_ASSIGN_OWNER: ("assign_owner", "/api/v1/risks/{}"),
     Action.RISK_CHOOSE_TREATMENT: ("choose_treatment", "/api/v1/risks/{}"),
+    Action.PLAN_CREATE: ("add_plan", "/api/v1/risks/{}"),   # przycisk przy ryzyku
     Action.PLAN_UPDATE: ("edit", "/api/v1/plans/{}"),
     Action.PLAN_START: ("start", "/api/v1/plans/{}"),
     Action.PLAN_SUBMIT: ("submit", "/api/v1/plans/{}"),
@@ -288,6 +289,7 @@ def test_can_matches_endpoint(sc: Scenario, client, world):
     object_id = (w.user_id if sc.action == Action.USER_UPDATE
                  else w.threat_id if sc.action.name.startswith("THREAT_")
                  else w.asset_id if sc.action == Action.RISK_CREATE
+                 else w.risk_id if sc.action == Action.PLAN_CREATE
                  else w.risk_id if sc.action.name.startswith("RISK_")
                  else w.plan_id if sc.action.name.startswith("PLAN_")
                  else w.asset_id)

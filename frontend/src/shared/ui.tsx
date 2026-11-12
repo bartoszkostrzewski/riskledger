@@ -91,19 +91,6 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
 
 export const td = "px-5 py-2.5 align-middle";
 
-export function MockNotice({ children }: { children?: ReactNode }) {
-  return (
-    <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-      {children ?? "Dane przykładowe: endpointy dla tych widoków jeszcze nie istnieją."}
-    </div>
-  );
-}
-
-/** Mała etykieta przy karcie, której dane są jeszcze przykładowe. */
-export function MockTag() {
-  return <Badge className="bg-amber-50 text-amber-700 ring-amber-600/20">przykładowe</Badge>;
-}
-
 export const inputClass =
   "block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200";
 

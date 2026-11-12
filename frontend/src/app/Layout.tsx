@@ -21,6 +21,7 @@ export function Layout() {
           <NavLink to={HOME_BY_ROLE[user.role]} className={linkClass}>Panel: {ROLE_LABEL[user.role]}</NavLink>
           {user.abilities?.list_assets && <NavLink to="/assets" className={linkClass}>Aktywa</NavLink>}
           {user.abilities?.list_risks && <NavLink to="/risks" className={linkClass}>Ryzyka</NavLink>}
+          {user.abilities?.list_plans && <NavLink to="/plans" className={linkClass}>Plany mitygacji</NavLink>}
           {user.abilities?.list_threats && <NavLink to="/threats" className={linkClass}>Zagrożenia</NavLink>}
         </nav>
       </aside>
