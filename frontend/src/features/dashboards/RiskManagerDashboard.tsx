@@ -1,7 +1,9 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 
-import { useAssets, usePlans, useRisks, useSampleAssets, useSampleDirectory, useSampleThreats } from "../../api/hooks";
+import {
+  useAssets, usePlans, useRisks, useSampleAssets, useSampleDirectory, useSampleRisks, useSampleThreats,
+} from "../../api/hooks";
 import type { PlanStatus } from "../../api/types";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Badge, Card, LevelBadge, MockNotice, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
@@ -14,20 +16,20 @@ const PLAN_STATUSES: PlanStatus[] = ["planned", "in_progress", "done"];
 /** Widok Risk Managera: kolejka pracy (ocena, postępowanie z ryzykiem, nadzór nad planami). */
 export default function RiskManagerDashboard() {
   const { data: allRisks } = useRisks();
-  const { data: plans } = usePlans();
-  // Przykładowe ryzyka wskazują na przykładowe aktywa; aktywa bez właściciela są już prawdziwe.
-  const assets = byId(useSampleAssets().data);
   const { data: assetList } = useAssets();
-  const threats = byId(useSampleThreats().data);
+  // Plany są jeszcze przykładowe i wskazują na przykładowe ryzyka, aktywa i osoby.
+  const { data: plans } = usePlans();
+  const sampleRisks = byId(useSampleRisks().data);
+  const sampleAssets = byId(useSampleAssets().data);
+  const sampleThreats = byId(useSampleThreats().data);
   const users = byId(useSampleDirectory().data);
 
   const risks = allRisks.filter((r) => r.status !== "closed");
   const toAssess = risks.filter((r) => r.status === "identified");
-  const planned = new Set(plans.map((p) => p.risk_id));
-  // Reguła docelowa: ryzyko ponad apetytem wymaga co najmniej jednego planu (chyba że świadomie zaakceptowane).
-  const missingPlan = risks.filter((r) => isAboveAppetite(r.score) && !planned.has(r.id) && r.treatment !== "accept");
+  // Ponad apetytem i bez decyzji właściciela ryzyka – do dopilnowania przez RM.
+  const missingTreatment = risks.filter((r) => r.score != null && isAboveAppetite(r.score) && !r.treatment);
+  const withoutOwner = risks.filter((r) => r.risk_owner_id == null);
   const overdue = plans.filter((p) => isOverdue(p.due_date, p.status));
-  const accepted = risks.filter((r) => r.status === "accepted");
   // Przypisywanie właścicieli to zadanie RM, więc ten licznik przeniesiono z panelu admina.
   const orphanAssets = assetList.filter((a) => a.owner_id == null);
 
@@ -41,20 +43,20 @@ export default function RiskManagerDashboard() {
   ];
 
   const riskName = (riskId: number) => {
-    const r = allRisks.find((x) => x.id === riskId);
-    return r ? `${assets.get(r.asset_id)?.name} – ${threats.get(r.threat_id)?.name}` : `#${riskId}`;
+    const r = sampleRisks.get(riskId);
+    return r ? `${sampleAssets.get(r.asset_id)?.name} – ${sampleThreats.get(r.threat_id)?.name}` : `#${riskId}`;
   };
 
   return (
     <>
       <PageHeader title="Panel Risk Managera" subtitle="Ocena ryzyk, postępowanie z ryzykiem i nadzór nad planami mitygacji" />
-      <MockNotice>Ryzyka i plany mitygacji to dane przykładowe. Karta „Aktywa bez właściciela” pokazuje prawdziwą ewidencję.</MockNotice>
+      <MockNotice>Plany mitygacji (wykres i „Plany po terminie”) to dane przykładowe. Ryzyka i aktywa pochodzą z rejestru.</MockNotice>
 
       <StatGrid>
-        <StatCard label="Do oceny" value={toAssess.length} hint="Status: zidentyfikowane" tone={toAssess.length ? "warning" : "good"} />
-        <StatCard label="Ponad apetytem bez planu" value={missingPlan.length} hint={`Wynik > ${RISK_APPETITE}`} tone={missingPlan.length ? "critical" : "good"} />
-        <StatCard label="Plany po terminie" value={overdue.length} tone={overdue.length ? "warning" : "good"} />
-        <StatCard label="Zaakceptowane ryzyka" value={accepted.length} hint="Do okresowego przeglądu" />
+        <StatCard label="Do oceny" value={toAssess.length} hint="Zgłoszone, bez oceny" tone={toAssess.length ? "warning" : "good"} />
+        <StatCard label="Ponad apetytem bez strategii" value={missingTreatment.length} hint={`Wynik > ${RISK_APPETITE}`} tone={missingTreatment.length ? "critical" : "good"} />
+        <StatCard label="Bez właściciela ryzyka" value={withoutOwner.length} tone={withoutOwner.length ? "warning" : "good"} />
+        <StatCard label="Plany po terminie" value={overdue.length} tone={overdue.length ? "warning" : "good"} hint="przykładowe" />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -62,27 +64,29 @@ export default function RiskManagerDashboard() {
           <RiskHeatmap risks={risks} />
         </Card>
 
-        <Card title="Kolejka: ryzyka do oceny" className="lg:col-span-2">
-          <Table head={["Aktywo", "Zagrożenie", "Wstępnie P×S", "Poziom"]} empty={toAssess.length === 0}>
+        <Card title="Kolejka: ryzyka do oceny" className="lg:col-span-2"
+          action={<Link to="/risks" className="text-xs text-slate-600 hover:underline">Rejestr →</Link>}>
+          <Table head={["Aktywo", "Zagrożenie", "Zgłosił", "Podpowiedź skutku"]} empty={toAssess.length === 0}>
             {toAssess.map((r) => (
               <tr key={r.id}>
-                <td className={td}>{assets.get(r.asset_id)?.name}</td>
-                <td className={td}>{threats.get(r.threat_id)?.name}</td>
-                <td className={`${td} tabular-nums`}>{r.likelihood}×{r.impact} = {r.score}</td>
-                <td className={td}><LevelBadge level={r.level} /></td>
+                <td className={td}><Link to={`/risks/${r.id}`} className="hover:underline">{r.asset_name}</Link></td>
+                <td className={td}>{r.threat_name}</td>
+                <td className={`${td} text-slate-600`}>{r.reported_by_name ?? "—"}</td>
+                <td className={`${td} tabular-nums`}>{r.suggested_impact}</td>
               </tr>
             ))}
           </Table>
         </Card>
 
-        <Card title="Ponad apetytem, brak planu mitygacji" className="lg:col-span-2">
-          <Table head={["Aktywo", "Zagrożenie", "Wynik", "Poziom"]} empty={missingPlan.length === 0}>
-            {missingPlan.map((r) => (
+        <Card title="Ponad apetytem, właściciel nie wybrał strategii" className="lg:col-span-2">
+          <Table head={["Aktywo", "Zagrożenie", "Wynik", "Poziom", "Właściciel ryzyka"]} empty={missingTreatment.length === 0}>
+            {missingTreatment.map((r) => (
               <tr key={r.id}>
-                <td className={td}>{assets.get(r.asset_id)?.name}</td>
-                <td className={td}>{threats.get(r.threat_id)?.name}</td>
+                <td className={td}><Link to={`/risks/${r.id}`} className="hover:underline">{r.asset_name}</Link></td>
+                <td className={td}>{r.threat_name}</td>
                 <td className={`${td} font-semibold tabular-nums`}>{r.score}</td>
-                <td className={td}><LevelBadge level={r.level} /></td>
+                <td className={td}>{r.level && <LevelBadge level={r.level} />}</td>
+                <td className={td}>{r.risk_owner_name ?? <span className="text-amber-700">brak</span>}</td>
               </tr>
             ))}
           </Table>

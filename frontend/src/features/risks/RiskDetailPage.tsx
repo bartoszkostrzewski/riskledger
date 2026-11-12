@@ -1,0 +1,278 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link, useParams } from "react-router-dom";
+
+import { apiPatch, apiPost } from "../../api/client";
+import { useRisk, useRiskAssessments, useUserDirectory } from "../../api/hooks";
+import type { Risk, RiskUpdate, TreatmentStrategy } from "../../api/types";
+import { formatDateTime, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
+import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
+import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
+
+const TREATMENT_HINT: Record<TreatmentStrategy, string> = {
+  mitigate: "wdrożyć zabezpieczenia (plan mitygacji)",
+  accept: "świadomie zaakceptować – wymaga osobnej decyzji akceptacji",
+  transfer: "przenieść, np. ubezpieczenie, outsourcing",
+  avoid: "zrezygnować z działania, które je powoduje",
+};
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
+      <dd className="mt-0.5 text-sm text-slate-900">{children}</dd>
+    </div>
+  );
+}
+
+function ErrorNote({ error }: { error: string | null }) {
+  return error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null;
+}
+
+/** Wspólna obsługa zapisu: busy, błąd i odświeżenie po sukcesie. */
+function useSave(onSaved: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, run };
+}
+
+/** Edycja opisu, podatności i propozycji strategii (Risk Manager). */
+function DetailsForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
+  const [description, setDescription] = useState(risk.description ?? "");
+  const [vulnerability, setVulnerability] = useState(risk.vulnerability ?? "");
+  const [proposed, setProposed] = useState<TreatmentStrategy | "">(risk.proposed_treatment ?? "");
+  const { busy, error, run } = useSave(onSaved);
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const payload: RiskUpdate = {
+      description: description.trim() || null,
+      vulnerability: vulnerability.trim() || null,
+      proposed_treatment: proposed || null,
+    };
+    run(() => apiPatch(`/api/v1/risks/${risk.id}`, payload));
+  };
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-3">
+      <ErrorNote error={error} />
+      <label className="block text-sm">
+        <span className="text-slate-600">Co może się stać</span>
+        <textarea className={`mt-1 ${inputClass}`} rows={2} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <label className="block text-sm">
+        <span className="text-slate-600">Podatność</span>
+        <input className={`mt-1 ${inputClass}`} maxLength={4000} value={vulnerability} onChange={(e) => setVulnerability(e.target.value)} />
+      </label>
+      <label className="block text-sm">
+        <span className="text-slate-600">Proponowana strategia (decyduje właściciel ryzyka)</span>
+        <select className={`mt-1 ${inputClass}`} value={proposed} onChange={(e) => setProposed(e.target.value as TreatmentStrategy | "")}>
+          <option value="">— brak propozycji —</option>
+          {Object.entries(TREATMENT_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
+      </label>
+      <button type="submit" disabled={busy} className={buttonClass}>{busy ? "Zapisywanie…" : "Zapisz"}</button>
+    </form>
+  );
+}
+
+function OwnerForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
+  // Kandydaci według `eligible_for` z API (Risk Manager i audytor nie mogą być właścicielami ryzyka).
+  const owners = useUserDirectory().data.filter((p) => p.is_active && p.eligible_for.includes("risk_owner"));
+  const [ownerId, setOwnerId] = useState<number | "">(risk.risk_owner_id ?? "");
+  const { busy, error, run } = useSave(onSaved);
+  const changed = (ownerId === "" ? null : ownerId) !== (risk.risk_owner_id ?? null);
+
+  return (
+    <div className="space-y-2">
+      <ErrorNote error={error} />
+      <div className="flex flex-wrap gap-2">
+        <select className={`${inputClass} w-auto min-w-56`} value={ownerId} onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : "")}>
+          <option value="">— brak właściciela —</option>
+          {owners.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+        </select>
+        <button type="button" disabled={busy || !changed} className={buttonClass}
+          onClick={() => run(() => apiPatch(`/api/v1/risks/${risk.id}`, { risk_owner_id: ownerId === "" ? null : ownerId }))}>
+          Wyznacz
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AssessForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
+  const [form, setForm] = useState<AssessmentForm>(() => risk.likelihood != null && risk.impact != null ? {
+    likelihood: risk.likelihood, impact: risk.impact,
+    residual_likelihood: risk.residual_likelihood ?? "", residual_impact: risk.residual_impact ?? "", rationale: "",
+  } : emptyAssessment(risk.suggested_impact));
+  const { busy, error, run } = useSave(onSaved);
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    run(() => apiPost(`/api/v1/risks/${risk.id}/assessments`, toAssessmentPayload(form)));
+  };
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-3">
+      <ErrorNote error={error} />
+      <AssessmentFields value={form} onChange={setForm} suggestedImpact={risk.suggested_impact} />
+      <button type="submit" disabled={busy || !isAssessmentComplete(form)} className={buttonClass}>
+        {busy ? "Zapisywanie…" : "Zapisz ocenę"}
+      </button>
+      <p className="text-xs text-slate-500">Każda ocena trafia do historii; poprzednie nie są nadpisywane.</p>
+    </form>
+  );
+}
+
+function TreatmentForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
+  const [choice, setChoice] = useState<TreatmentStrategy>(risk.treatment ?? risk.proposed_treatment ?? "mitigate");
+  const { busy, error, run } = useSave(onSaved);
+
+  return (
+    <div className="space-y-3">
+      <ErrorNote error={error} />
+      <fieldset className="space-y-2">
+        {(Object.keys(TREATMENT_LABEL) as TreatmentStrategy[]).map((t) => (
+          <label key={t} className="flex items-start gap-2 text-sm">
+            <input type="radio" name="treatment" checked={choice === t} onChange={() => setChoice(t)} className="mt-1" />
+            <span>
+              <strong>{TREATMENT_LABEL[t]}</strong>
+              {risk.proposed_treatment === t && <Badge className="ml-2">propozycja RM</Badge>}
+              <span className="block text-xs text-slate-500">{TREATMENT_HINT[t]}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <button type="button" disabled={busy || choice === risk.treatment} className={buttonClass}
+        onClick={() => run(() => apiPost(`/api/v1/risks/${risk.id}/treatment`, { treatment: choice }))}>
+        Zatwierdź strategię
+      </button>
+    </div>
+  );
+}
+
+function AssessmentHistory({ riskId }: { riskId: number }) {
+  const history = useRiskAssessments(riskId);
+  return (
+    <Table head={["Data", "Oceniający", "P × S", "Poziom", "Szczątkowe", "Uzasadnienie"]} empty={!history.loading && history.data.length === 0}>
+      {history.data.map((a) => (
+        <tr key={a.id} className="align-top">
+          <td className={`${td} whitespace-nowrap`}>{formatDateTime(a.assessed_at)}</td>
+          <td className={td}>{a.assessed_by_name}</td>
+          <td className={`${td} tabular-nums`}>{a.likelihood}×{a.impact} = <b>{a.score}</b></td>
+          <td className={td}><LevelBadge level={a.level} /></td>
+          <td className={`${td} tabular-nums`}>{a.residual_score != null ? `${a.residual_likelihood}×${a.residual_impact} = ${a.residual_score}` : "—"}</td>
+          <td className={`${td} max-w-sm text-slate-600`}>{a.rationale ?? "—"}</td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+/** Szczegóły ryzyka. Sekcje do edycji pokazują się według pola `can` z API. */
+export default function RiskDetailPage() {
+  const id = Number(useParams().id);
+  const risk = useRisk(id);
+  const [version, setVersion] = useState(0);
+  const [editing, setEditing] = useState(false);
+
+  const refresh = () => {
+    setEditing(false);
+    setVersion((v) => v + 1);
+    risk.reload();
+  };
+
+  if (risk.error) {
+    return (
+      <Card title="Nie można wyświetlić ryzyka">
+        <p className="text-sm text-slate-600">{risk.error}</p>
+        <Link to="/risks" className="mt-3 inline-block text-sm underline">Wróć do rejestru</Link>
+      </Card>
+    );
+  }
+  const r = risk.data;
+  if (!r) return <p className="text-sm text-slate-500">Ładowanie…</p>;
+  const can = r.can ?? {};
+
+  return (
+    <>
+      <Link to="/risks" className="text-sm text-slate-600 hover:underline">← Rejestr ryzyk</Link>
+      <PageHeader title={`${r.asset_name} – ${r.threat_name}`} subtitle={`Ryzyko #${r.id} · ${RISK_STATUS_LABEL[r.status]}`} />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card title="Opis" className="lg:col-span-2"
+          action={can.edit && !editing && <button type="button" className={smallButtonClass} onClick={() => setEditing(true)}>Edytuj</button>}>
+          {editing ? <DetailsForm risk={r} onSaved={refresh} /> : (
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Field label="Aktywo">{r.asset_name} <span className="text-slate-500">(krytyczność {r.asset_criticality})</span><RelationBadge relation={r.my_relation?.filter((x) => x === "asset_owner")} /></Field>
+              <Field label="Zagrożenie">{r.threat_code ? `${r.threat_code} – ` : ""}{r.threat_name}</Field>
+              <Field label="Co może się stać">{r.description ?? "—"}</Field>
+              <Field label="Podatność">{r.vulnerability ?? "—"}</Field>
+              <Field label="Zgłosił">{r.reported_by_name ?? "—"}, {formatDateTime(r.created_at)}</Field>
+              <Field label="Proponowana strategia (RM)">{r.proposed_treatment ? TREATMENT_LABEL[r.proposed_treatment] : "—"}</Field>
+            </dl>
+          )}
+        </Card>
+
+        <Card title="Bieżąca ocena">
+          {r.score != null && r.level ? (
+            <dl className="space-y-3">
+              <Field label="Nieodłączne">{r.likelihood} × {r.impact} = <b>{r.score}</b> <LevelBadge level={r.level} /></Field>
+              <Field label="Szczątkowe">
+                {r.residual_score != null && r.residual_level
+                  ? <>{r.residual_likelihood} × {r.residual_impact} = <b>{r.residual_score}</b> <LevelBadge level={r.residual_level} /></>
+                  : "—"}
+              </Field>
+              <Field label="Ostatnia ocena">{r.assessed_at ? formatDateTime(r.assessed_at) : "—"}</Field>
+            </dl>
+          ) : (
+            <p className="text-sm text-slate-600">Ryzyko czeka na ocenę Risk Managera. Podpowiedź skutku z krytyczności aktywa: <b>{r.suggested_impact}</b>.</p>
+          )}
+        </Card>
+
+        <Card title="Właściciel ryzyka">
+          <p className="mb-3 text-sm">
+            {r.risk_owner_name ?? <span className="text-amber-700">nie wyznaczono</span>}
+            <RelationBadge relation={r.my_relation?.filter((x) => x === "risk_owner")} />
+          </p>
+          {can.assign_owner && <OwnerForm key={r.risk_owner_id ?? 0} risk={r} onSaved={refresh} />}
+        </Card>
+
+        <Card title="Strategia postępowania" className="lg:col-span-2">
+          <p className="mb-3 text-sm">
+            Wybrana: <b>{r.treatment ? TREATMENT_LABEL[r.treatment] : "nie wybrano"}</b>
+            {r.treatment === "accept" && (
+              <span className="mt-1 block text-xs text-amber-700">Akceptacja wymaga osobnej decyzji (w granicach apetytu – właściciel, ponad apetytem – zarząd).</span>
+            )}
+          </p>
+          {can.choose_treatment ? <TreatmentForm key={`${r.treatment}-${r.proposed_treatment}`} risk={r} onSaved={refresh} />
+            : r.my_relation?.includes("risk_owner") && !r.score
+              ? <p className="text-sm text-slate-500">Strategię wybierzesz po ocenie ryzyka przez Risk Managera.</p>
+              : <p className="text-sm text-slate-500">Strategię wybiera właściciel ryzyka.</p>}
+        </Card>
+
+        {can.assess && (
+          <Card title={r.score != null ? "Nowa ocena" : "Oceń ryzyko"} className="lg:col-span-3">
+            <AssessForm key={version} risk={r} onSaved={refresh} />
+          </Card>
+        )}
+
+        <Card title="Historia ocen" className="lg:col-span-3">
+          {/* Nowy klucz po zapisie przeładowuje historię. */}
+          <AssessmentHistory key={version} riskId={r.id} />
+        </Card>
+      </div>
+    </>
+  );
+}

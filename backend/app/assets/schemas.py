@@ -59,7 +59,7 @@ class AssetRead(AssetBase):
     my_relation: list[str] = Field(default_factory=list, description="Twoja relacja z obiektem, np. asset_owner")
     can: dict[str, bool] = Field(
         default_factory=dict,
-        description="Wskazówka dla UI (edit, change_owner, archive, restore). Zapis i tak autoryzuje się ponownie",
+        description="Wskazówka dla UI (edit, change_owner, archive, restore, report_risk). Zapis i tak autoryzuje się ponownie",
     )
 
     @computed_field(description="Podpowiedź skutku (1–5) z krytyczności: 1→1, 2→3, 3→5. Risk Manager może ją zmienić")

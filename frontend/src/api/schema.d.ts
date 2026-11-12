@@ -637,7 +637,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (edit, change_owner, archive, restore). Zapis i tak autoryzuje się ponownie
+             * @description Wskazówka dla UI (edit, change_owner, archive, restore, report_risk). Zapis i tak autoryzuje się ponownie
              */
             can?: {
                 [key: string]: boolean;
@@ -829,7 +829,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner
              */
             abilities?: {
                 [key: string]: boolean;

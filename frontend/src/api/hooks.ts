@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import * as mock from "../mocks/data";
 import { apiGet } from "./client";
-import type { Asset, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RoleRequest, Threat, User } from "./types";
+import type { Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RoleRequest, Threat, User } from "./types";
+import type { SampleRisk } from "../mocks/data";
 
 export interface Loadable<T> {
   data: T;
@@ -45,6 +46,8 @@ const NO_REQUESTS: RoleRequest[] = [];
 const NO_ASSETS: Asset[] = [];
 const NO_DIRECTORY: DirectoryEntry[] = [];
 const NO_THREATS: Threat[] = [];
+const NO_RISKS: Risk[] = [];
+const NO_ASSESSMENTS: Assessment[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -68,13 +71,21 @@ export const useUserDirectory = () => useApi<DirectoryEntry[]>("/api/v1/users/di
 export const useThreats = (includeArchived = false) =>
   useApi<Threat[]>(`/api/v1/threats?limit=200${includeArchived ? "&include_archived=true" : ""}`, NO_THREATS);
 
+/** Ryzyka widoczne dla zalogowanej osoby (API zawęża: pracownik widzi tylko swoje). `query` np. "status=identified". */
+export const useRisks = (query = "") => useApi<Risk[]>(`/api/v1/risks?limit=200${query ? `&${query}` : ""}`, NO_RISKS);
+
+export const useRisk = (id: number) => useApi<Risk | null>(`/api/v1/risks/${id}`, null);
+
+/** Historia ocen ryzyka, najnowsza pierwsza. */
+export const useRiskAssessments = (id: number) => useApi<Assessment[]>(`/api/v1/risks/${id}/assessments`, NO_ASSESSMENTS);
+
 // ── Mocki (brak endpointów) ──
-// Przykładowe ryzyka i plany wskazują na przykładowe aktywa i osoby, więc karty z nimi korzystają
-// z tego samego, spójnego zestawu, a nie z prawdziwych aktywów.
+// Przykładowe plany wskazują na przykładowe ryzyka, aktywa i osoby, więc karty planów korzystają
+// z tego samego, spójnego zestawu, a nie z prawdziwych danych.
 export const useSampleAssets = (): Loadable<Asset[]> => fromMock(mock.assets);
 export const useSampleDirectory = (): Loadable<DirectoryEntry[]> => fromMock(mock.users);
 export const useSampleThreats = (): Loadable<Threat[]> => fromMock(mock.threats);
-export const useRisks = (): Loadable<Risk[]> => fromMock(mock.risks);
+export const useSampleRisks = (): Loadable<SampleRisk[]> => fromMock(mock.risks);
 export const usePlans = (): Loadable<MitigationPlan[]> => fromMock(mock.plans);
 
 /** GET /health – działa bez logowania. */

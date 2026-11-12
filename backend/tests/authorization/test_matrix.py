@@ -233,6 +233,7 @@ CAN_KEYS = {
     Action.THREAT_UPDATE: ("edit", "/api/v1/threats/{}"),
     Action.THREAT_ARCHIVE: ("archive", "/api/v1/threats/{}"),
     Action.THREAT_RESTORE: ("restore", "/api/v1/threats/{}"),
+    Action.RISK_CREATE: ("report_risk", "/api/v1/assets/{}"),   # przycisk przy aktywie
     Action.RISK_ASSESS: ("assess", "/api/v1/risks/{}"),
     Action.RISK_UPDATE: ("edit", "/api/v1/risks/{}"),
     Action.RISK_ASSIGN_OWNER: ("assign_owner", "/api/v1/risks/{}"),
@@ -247,6 +248,7 @@ def test_can_matches_endpoint(sc: Scenario, client, world):
     key, read_path = CAN_KEYS[sc.action]
     object_id = (w.user_id if sc.action == Action.USER_UPDATE
                  else w.threat_id if sc.action.name.startswith("THREAT_")
+                 else w.asset_id if sc.action == Action.RISK_CREATE
                  else w.risk_id if sc.action.name.startswith("RISK_")
                  else w.asset_id)
     read = client.get(read_path.format(object_id), headers=headers_for(w.me))

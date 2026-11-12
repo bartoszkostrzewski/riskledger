@@ -43,29 +43,20 @@ export type RoleRequest = Schemas["RoleRequestRead"];
  */
 export type Can = NonNullable<User["can"]>;
 
-// ───────────────────────────── Ręczne (brak API) ─────────────────────────────
-// Ryzyka i plany nie mają jeszcze endpointów; po ich dodaniu te typy też przejdą na schema.d.ts.
-export type RiskStatus = "identified" | "assessed" | "treating" | "accepted" | "closed";
-export type TreatmentStrategy = "mitigate" | "accept" | "transfer" | "avoid";
-export type PlanStatus = "planned" | "in_progress" | "done" | "overdue";
-export type RiskLevel = "low" | "medium" | "high" | "critical";
+/** Ryzyko z bieżącą oceną (kopia ostatniego wpisu historii); `score` i `level` są null przed oceną. */
+export type Risk = Schemas["RiskRead"];
+export type RiskCreate = Schemas["RiskCreate"];
+export type RiskUpdate = Schemas["RiskUpdate"];
+export type RiskStatus = Schemas["RiskStatus"];
+export type TreatmentStrategy = Schemas["TreatmentStrategy"];
+export type RiskLevel = Schemas["AssessmentRead"]["level"];
+/** Wpis historii ocen. */
+export type Assessment = Schemas["AssessmentRead"];
+export type AssessmentCreate = Schemas["AssessmentCreate"];
 
-export interface Risk {
-  id: number;
-  asset_id: number;
-  threat_id: number;
-  vulnerability: string | null;
-  likelihood: number;
-  impact: number;
-  residual_likelihood: number | null;
-  residual_impact: number | null;
-  treatment: TreatmentStrategy | null;
-  status: RiskStatus;
-  risk_owner_id: number | null;
-  score: number;
-  residual_score: number | null;
-  level: RiskLevel;
-}
+// ───────────────────────────── Ręczne (brak API) ─────────────────────────────
+// Plany mitygacji nie mają jeszcze endpointów; po ich dodaniu te typy też przejdą na schema.d.ts.
+export type PlanStatus = "planned" | "in_progress" | "done" | "overdue";
 
 export interface MitigationPlan {
   id: number;

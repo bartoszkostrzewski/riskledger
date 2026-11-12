@@ -20,6 +20,7 @@ export function Layout() {
         <nav className="px-3 pb-4">
           <NavLink to={HOME_BY_ROLE[user.role]} className={linkClass}>Panel: {ROLE_LABEL[user.role]}</NavLink>
           {user.abilities?.list_assets && <NavLink to="/assets" className={linkClass}>Aktywa</NavLink>}
+          {user.abilities?.list_risks && <NavLink to="/risks" className={linkClass}>Ryzyka</NavLink>}
           {user.abilities?.list_threats && <NavLink to="/threats" className={linkClass}>Zagrożenia</NavLink>}
         </nav>
       </aside>

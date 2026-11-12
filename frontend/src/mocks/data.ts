@@ -1,7 +1,6 @@
 // Dane przykładowe dla paneli – używane, dopóki nie powstaną endpointy.
 // Nie importuj tego modułu bezpośrednio w stronach; korzystaj z hooków w src/api/hooks.ts.
-import type { Asset, DirectoryEntry, MitigationPlan, Risk, Threat } from "../api/types";
-import { riskLevel } from "../shared/lib/risk";
+import type { Asset, DirectoryEntry, MitigationPlan, Threat } from "../api/types";
 
 const daysFromNow = (n: number) => {
   const d = new Date();
@@ -53,31 +52,17 @@ export const assets: Asset[] = [
   asset(8, "Biuro główne", "facility", "internal", 1, 1, 3, null, "Warszawa"),
 ];
 
-const risk = (
-  id: number, asset_id: number, threat_id: number, likelihood: number, impact: number,
-  status: Risk["status"], treatment: Risk["treatment"], residual: [number, number] | null = null,
-): Risk => ({
-  id, asset_id, threat_id, vulnerability: null, likelihood, impact,
-  residual_likelihood: residual?.[0] ?? null, residual_impact: residual?.[1] ?? null,
-  treatment, status, risk_owner_id: 2,
-  score: likelihood * impact,
-  residual_score: residual ? residual[0] * residual[1] : null,
-  level: riskLevel(likelihood * impact),
-});
+// Przykładowe plany wskazują na przykładowe ryzyka; wystarczy im para (aktywo, zagrożenie) do podpisu.
+export interface SampleRisk {
+  id: number;
+  asset_id: number;
+  threat_id: number;
+}
 
-export const risks: Risk[] = [
-  risk(1, 1, 1, 4, 5, "treating", "mitigate", [2, 5]),
-  risk(2, 2, 6, 3, 5, "treating", "mitigate", [2, 4]),
-  risk(3, 2, 2, 4, 4, "assessed", null),
-  risk(4, 3, 4, 3, 4, "treating", "mitigate", [2, 3]),
-  risk(5, 4, 2, 4, 2, "accepted", "accept", [4, 2]),
-  risk(6, 5, 5, 2, 3, "assessed", "transfer", [2, 1]),
-  risk(7, 6, 1, 3, 5, "identified", null),
-  risk(8, 7, 4, 3, 2, "identified", null),
-  risk(9, 8, 5, 1, 4, "closed", "transfer", [1, 2]),
-  risk(10, 3, 3, 2, 5, "identified", null),
-  risk(11, 4, 3, 3, 1, "accepted", "accept", [3, 1]),
-];
+export const risks: SampleRisk[] = [
+  [1, 1, 1], [2, 2, 6], [3, 2, 2], [4, 3, 4], [5, 4, 2], [6, 5, 5], [7, 6, 1], [8, 7, 4], [9, 8, 5], [10, 3, 3],
+  [11, 4, 3],
+].map(([id, asset_id, threat_id]) => ({ id, asset_id, threat_id }));
 
 export const plans: MitigationPlan[] = [
   { id: 1, risk_id: 1, title: "Kopie zapasowe offline (3-2-1)", annex_a_control: "A.8.13", status: "in_progress", responsible_id: 3, due_date: daysFromNow(14), completed_at: null },

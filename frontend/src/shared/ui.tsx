@@ -142,5 +142,6 @@ export function RelationBadge({ relation }: { relation: string[] | undefined }) 
 const RELATION_LABEL: Record<string, string> = {
   self: "To Ty",
   subject: "Dotyczy Ciebie",
-  asset_owner: "Jesteś właścicielem",
+  asset_owner: "Twoje aktywo",
+  risk_owner: "Twoje ryzyko",
 };

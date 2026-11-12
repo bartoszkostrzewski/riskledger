@@ -310,9 +310,9 @@ def test_owner_sees_relation_and_edit_rights(client, make_user):
     owner = make_user(Role.EMPLOYEE)
     body = client.post("/api/v1/assets", json=ASSET, headers=headers_for(owner)).json()
     assert body["my_relation"] == ["asset_owner"]
-    assert body["can"] == {"edit": True, "change_owner": False, "archive": False, "restore": False}
+    assert body["can"] == {"edit": True, "change_owner": False, "archive": False, "restore": False, "report_risk": True}
 
 
 def test_can_reflects_archived_state(client, rm, asset_id):
     body = client.post(f"/api/v1/assets/{asset_id}/archive", headers=rm).json()
-    assert body["can"] == {"edit": False, "change_owner": False, "archive": False, "restore": True}
+    assert body["can"] == {"edit": False, "change_owner": False, "archive": False, "restore": True, "report_risk": False}

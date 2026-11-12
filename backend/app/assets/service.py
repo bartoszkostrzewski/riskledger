@@ -14,7 +14,7 @@ from app.core.errors import Conflict, NotFound, Unprocessable
 from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.identity.roles import ROLE_LABEL
-from app.permissions import Action, AssetFacts
+from app.permissions import Action, AssetFacts, RiskFacts
 from app.permissions.responsibilities import Responsibility, can_hold, eligible_label
 
 NOT_FOUND = "Nie znaleziono aktywa"
@@ -143,6 +143,10 @@ def present(asset: Asset, user: User) -> AssetRead:
         "change_owner": ok(Action.ASSET_UPDATE) and ok(Action.ASSET_CHANGE_OWNER) and not archived,
         "archive": ok(Action.ASSET_ARCHIVE) and not archived,
         "restore": ok(Action.ASSET_RESTORE) and archived,
+        # Zgłoszenie ryzyka na tym aktywie (właściciel aktywa albo RM); archiwum nie przyjmuje nowych ryzyk.
+        "report_risk": not archived and permissions.authorize(
+            subject, Action.RISK_CREATE, RiskFacts(asset_owner_id=asset.owner_id),
+        ).allowed,
     }
     relation = ["asset_owner"] if asset.owner_id == user.id else []
     return AssetRead.model_validate(asset).model_copy(update={"can": can, "my_relation": relation})
