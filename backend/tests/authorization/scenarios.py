@@ -107,6 +107,13 @@ RULES: list[Rule] = [
     r(Action.RISK_CHOOSE_TREATMENT, hidden_from=(EMP,)),      # nikt poza właścicielem ryzyka, także RM
     r(Action.RISK_CHOOSE_TREATMENT, EMP, B, basis="risk_owner"),
 
+    # ── Apetyt i progi: wnioskuje RM, zatwierdza zarząd; czytają role biznesowe ──
+    r(Action.RISK_SETTINGS_READ, *BUSINESS),
+    r(Action.RISK_SETTINGS_HISTORY, *BUSINESS),
+    r(Action.RISK_SETTINGS_PROPOSE, RM),
+    r(Action.RISK_SETTINGS_APPROVE, B),
+    r(Action.RISK_SETTINGS_REJECT, B),
+
     # ── Plany: tworzy i weryfikuje RM, realizuje wykonawca; nikt nie weryfikuje własnego zadania ──
     r(Action.PLAN_LIST, *BUSINESS),
     r(Action.PLAN_READ, RM, B, AUD, hidden_from=(EMP,)),

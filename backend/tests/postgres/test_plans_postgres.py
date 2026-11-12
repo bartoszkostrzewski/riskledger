@@ -3,6 +3,7 @@ import threading
 from datetime import datetime, timezone
 
 import pytest
+from alembic import command
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -93,7 +94,7 @@ def test_submission_check_constraints(submitted, values):
             s.commit()
 
 
-def test_migration_maps_old_statuses(migrate, pg_engine):
+def test_migration_maps_old_statuses(migrate, pg_engine, alembic_cfg):
     """Stare statusy (planned/in_progress/done/overdue) przechodzą na nowy cykl i wracają przy downgrade."""
     migrate(f"{PLANS_REVISION}-1")
     with pg_engine.begin() as conn:
@@ -112,7 +113,8 @@ def test_migration_maps_old_statuses(migrate, pg_engine):
         rows = dict(conn.execute(text("SELECT title, status::text FROM mitigation_plans")).all())
     assert rows == {"p": "ASSIGNED", "i": "IN_PROGRESS", "d": "VERIFIED", "o": "IN_PROGRESS"}
 
-    migrate("-1")
+    # Cofamy do rewizji sprzed planów (a nie „o jedną”), bo nad nią mogą być nowsze migracje.
+    command.downgrade(alembic_cfg, f"{PLANS_REVISION}-1")
     with pg_engine.connect() as conn:
         rows = dict(conn.execute(text("SELECT title, status::text FROM mitigation_plans")).all())
     assert rows == {"p": "PLANNED", "i": "IN_PROGRESS", "d": "DONE", "o": "IN_PROGRESS"}

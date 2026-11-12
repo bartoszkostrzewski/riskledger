@@ -14,7 +14,7 @@ from app.identity.roles import Role
 from app.main import app
 from app.permissions import Action, AssetFacts, PlanFacts, RiskFacts, Subject, ThreatFacts, UserFacts
 from app.permissions.types import RoleGrantFacts, RoleRequestFacts
-from app.risks.models import MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskStatus
+from app.risks.models import MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskSettings, RiskStatus, SettingsStatus
 from app.threats.models import Threat, ThreatSource
 from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for
@@ -92,6 +92,7 @@ class World:
     colleague_id: int = 0     # osoba bez odpowiedzialności (cel zmiany roli, nowy właściciel)
     request_id: int = 0       # oczekujący wniosek o rolę
     plan_id: int = 0
+    settings_id: int = 0      # oczekujący wniosek o zmianę apetytu
 
 
 _emails = count(1)
@@ -145,6 +146,15 @@ ENDPOINTS: dict[Action, Any] = {
     Action.RISK_UPDATE: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"vulnerability": "Brak kopii offline"}),
     Action.RISK_ASSIGN_OWNER: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"risk_owner_id": w.colleague_id}),
     Action.RISK_CHOOSE_TREATMENT: lambda w: Call("POST", "/api/v1/risks/{risk_id}/treatment", {"treatment": "mitigate"}),
+
+    Action.RISK_SETTINGS_READ: lambda w: Call("GET", "/api/v1/risk-settings"),
+    Action.RISK_SETTINGS_HISTORY: lambda w: Call("GET", "/api/v1/risk-settings/versions"),
+    Action.RISK_SETTINGS_PROPOSE: lambda w: Call("POST", "/api/v1/risk-settings/versions", {
+        "appetite": 12, "low_max": 4, "medium_max": 9, "high_max": 16, "justification": "Nowa strategia zarządu na 2027",
+    }),
+    Action.RISK_SETTINGS_APPROVE: lambda w: Call("POST", "/api/v1/risk-settings/versions/{settings_id}/approve", {}),
+    Action.RISK_SETTINGS_REJECT: lambda w: Call("POST", "/api/v1/risk-settings/versions/{settings_id}/reject",
+                                                {"note": "Za wysoki apetyt"}),
 
     Action.PLAN_LIST: lambda w: Call("GET", "/api/v1/plans"),
     Action.PLAN_READ: lambda w: Call("GET", "/api/v1/plans/{plan_id}"),
@@ -213,15 +223,24 @@ def world(db, make_user):
         db.flush()
         if plan.status == PlanStatus.SUBMITTED:
             db.add(PlanSubmission(plan_id=plan.id, evidence="Raport z testu", submitted_by_id=plan.responsible_id))
+        settings_id = 0
+        if sc.action in (Action.RISK_SETTINGS_APPROVE, Action.RISK_SETTINGS_REJECT):
+            # Oczekujący wniosek tylko tutaj: przy wniosku RM drugi oczekujący dałby 409.
+            proposal = RiskSettings(appetite=12, low_max=4, medium_max=9, high_max=16, justification="Wniosek RM",
+                                    status=SettingsStatus.PENDING)
+            db.add(proposal)
+            db.flush()
+            settings_id = proposal.id
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
-                     request.id, plan.id)
+                     request.id, plan.id, settings_id)
     return build
 
 
 def _url(call: Call, w: World) -> str:
     return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
-                            colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id)
+                            colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
+                            settings_id=w.settings_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)

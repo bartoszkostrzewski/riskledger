@@ -55,6 +55,13 @@ class Action(str, enum.Enum):
     RISK_ASSIGN_OWNER = "risk_assign_owner"
     RISK_CHOOSE_TREATMENT = "risk_choose_treatment"  # decyzja właściciela ryzyka
 
+    # Apetyt na ryzyko i progi poziomów (wersjonowane)
+    RISK_SETTINGS_READ = "risk_settings_read"         # obowiązująca wersja
+    RISK_SETTINGS_HISTORY = "risk_settings_history"   # wszystkie wersje i wnioski
+    RISK_SETTINGS_PROPOSE = "risk_settings_propose"
+    RISK_SETTINGS_APPROVE = "risk_settings_approve"
+    RISK_SETTINGS_REJECT = "risk_settings_reject"
+
     # Plany mitygacji (zadania)
     PLAN_LIST = "plan_list"
     PLAN_READ = "plan_read"

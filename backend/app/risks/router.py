@@ -7,11 +7,12 @@ from app.core.database import get_db
 from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
-from app.risks import annex_a, plans, service
+from app.risks import annex_a, plans, service, settings
 from app.risks.models import PlanStatus, RiskStatus
 from app.risks.schemas import (
     AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCreate, PlanRead, PlanUpdate, ReviewApprove, ReviewReject,
-    RiskCreate, RiskRead, RiskUpdate, SubmissionCreate, SubmissionRead, TreatmentChoice,
+    RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead, SettingsRejection,
+    SubmissionCreate, SubmissionRead, TreatmentChoice,
 )
 from app.risks.scoring import RiskLevel
 
@@ -153,3 +154,42 @@ def verify_plan(plan_id: int, payload: ReviewApprove, user: Annotated[User, Depe
 def reject_plan(plan_id: int, payload: ReviewReject, user: Annotated[User, Depends(permit(Action.PLAN_REJECT))], db: Db):
     """Odrzucenie zgłoszenia z uzasadnieniem; zadanie wraca do wykonawcy."""
     return plans.present_one(db, plans.reject_plan(db, user, plan_id, payload), user)
+
+
+# ───────────────────────────── Apetyt i progi ─────────────────────────────
+# Brak PATCH i DELETE: zatwierdzonej wersji się nie zmienia, zmiana to nowa wersja.
+settings_router = APIRouter(prefix="/api/v1/risk-settings", tags=["risk-settings"])
+
+
+@settings_router.get("", response_model=SettingsRead)
+def current_settings(user: Annotated[User, Depends(permit(Action.RISK_SETTINGS_READ))], db: Db):
+    """Obowiązujący apetyt na ryzyko i progi poziomów."""
+    return settings.present_one(db, settings.get_current(db, user), user)
+
+
+@settings_router.get("/versions", response_model=list[SettingsRead])
+def settings_versions(user: Annotated[User, Depends(permit(Action.RISK_SETTINGS_HISTORY))], db: Db):
+    """Wszystkie wersje i wnioski (oczekujące, zatwierdzone, odrzucone), najnowsze pierwsze."""
+    active = settings.current(db).id
+    return [settings.present(v, user, active) for v in settings.list_versions(db, user)]
+
+
+@settings_router.post("/versions", response_model=SettingsRead, status_code=status.HTTP_201_CREATED)
+def propose_settings(payload: SettingsProposal,
+                     user: Annotated[User, Depends(permit(Action.RISK_SETTINGS_PROPOSE))], db: Db):
+    """Wniosek Risk Managera o nowy apetyt lub progi. Naraz czeka najwyżej jeden wniosek (409)."""
+    return settings.present_one(db, settings.propose(db, user, payload), user)
+
+
+@settings_router.post("/versions/{settings_id}/approve", response_model=SettingsRead)
+def approve_settings(settings_id: int, payload: SettingsDecision,
+                     user: Annotated[User, Depends(permit(Action.RISK_SETTINGS_APPROVE))], db: Db):
+    """Członek zarządu zatwierdza wniosek: powstaje nowa obowiązująca wersja."""
+    return settings.present_one(db, settings.approve(db, user, settings_id, payload), user)
+
+
+@settings_router.post("/versions/{settings_id}/reject", response_model=SettingsRead)
+def reject_settings(settings_id: int, payload: SettingsRejection,
+                    user: Annotated[User, Depends(permit(Action.RISK_SETTINGS_REJECT))], db: Db):
+    """Odrzucenie wniosku z uzasadnieniem; obowiązująca wersja się nie zmienia."""
+    return settings.present_one(db, settings.reject(db, user, settings_id, payload), user)

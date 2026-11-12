@@ -1,17 +1,25 @@
 """Czysta logika szacowania ryzyka (bez zależności od ORM/FastAPI), żeby dało się ją testować jednostkowo."""
-from typing import Literal
+from typing import Literal, NamedTuple
 
 CIA_MIN, CIA_MAX = 1, 3
 RISK_MIN, RISK_MAX = 1, 5
 
 RiskLevel = Literal["low", "medium", "high", "critical"]
 
-# Górne granice (włącznie) poziomów ryzyka dla wyniku P × I. Docelowo konfigurowalne.
-LEVEL_THRESHOLDS: tuple[tuple[int, RiskLevel], ...] = (
-    (4, "low"),
-    (9, "medium"),
-    (16, "high"),
-)
+# Wynik P × S: 1–25.
+SCORE_MIN, SCORE_MAX = RISK_MIN * RISK_MIN, RISK_MAX * RISK_MAX
+
+
+class Thresholds(NamedTuple):
+    """Górne granice (włącznie) poziomów low, medium i high; powyżej high_max – critical."""
+    low_max: int
+    medium_max: int
+    high_max: int
+
+
+# Wartości początkowe (wersja 1 w bazie). Obowiązujące progi i apetyt zatwierdza zarząd (tabela risk_settings).
+DEFAULT_THRESHOLDS = Thresholds(4, 9, 16)
+DEFAULT_APPETITE = 9
 
 # Sugerowany skutek (1–5) na podstawie krytyczności aktywa (1–3). Tylko podpowiedź.
 SUGGESTED_IMPACT: dict[int, int] = {1: 1, 2: 3, 3: 5}
@@ -35,12 +43,27 @@ def risk_score(likelihood: int, impact: int) -> int:
     return likelihood * impact
 
 
-def risk_level(score: int) -> RiskLevel:
-    _check_range("score", score, RISK_MIN * RISK_MIN, RISK_MAX * RISK_MAX)
-    for upper, level in LEVEL_THRESHOLDS:
+def risk_level(score: int, thresholds: Thresholds = DEFAULT_THRESHOLDS) -> RiskLevel:
+    _check_range("score", score, SCORE_MIN, SCORE_MAX)
+    for upper, level in zip(thresholds, ("low", "medium", "high")):
         if score <= upper:
             return level
     return "critical"
+
+
+def is_above_appetite(score: int, appetite: int) -> bool:
+    """Apetyt to najwyższy akceptowalny wynik: ryzyko ponad apetytem ma wynik większy od niego."""
+    return score > appetite
+
+
+def validate_settings(appetite: int, thresholds: Thresholds) -> None:
+    """Progi rosnące w skali 1–25 (każdy poziom niepusty), apetyt w skali wyniku. ValueError z opisem."""
+    low, medium, high = thresholds
+    if not SCORE_MIN <= low < medium < high < SCORE_MAX:
+        raise ValueError(
+            f"Progi muszą rosnąć w skali {SCORE_MIN}–{SCORE_MAX}: {SCORE_MIN} ≤ low < medium < high < {SCORE_MAX}"
+        )
+    _check_range("appetite", appetite, SCORE_MIN, SCORE_MAX)
 
 
 def suggested_impact(criticality: int) -> int:

@@ -261,6 +261,13 @@ POLICIES: dict[Action, Rule] = {
     Action.RISK_ASSIGN_OWNER: business(RM),
     Action.RISK_CHOOSE_TREATMENT: choose_treatment,
 
+    # ── Apetyt i progi: wnioskuje Risk Manager, zatwierdza zarząd (ISO 27001 6.1.2 – kryteria akceptacji ryzyka). ──
+    Action.RISK_SETTINGS_READ: business(*BUSINESS),
+    Action.RISK_SETTINGS_HISTORY: business(*BUSINESS),
+    Action.RISK_SETTINGS_PROPOSE: business(RM),
+    Action.RISK_SETTINGS_APPROVE: business(B),
+    Action.RISK_SETTINGS_REJECT: business(B),
+
     # ── Plany: tworzy i weryfikuje RM, realizuje wykonawca; nikt nie weryfikuje własnego zadania. ──
     Action.PLAN_LIST: business(*BUSINESS),
     Action.PLAN_READ: read_plan,

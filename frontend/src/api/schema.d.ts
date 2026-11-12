@@ -602,6 +602,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risk-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Settings
+         * @description Obowiązujący apetyt na ryzyko i progi poziomów.
+         */
+        get: operations["current_settings_api_v1_risk_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/risk-settings/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Settings Versions
+         * @description Wszystkie wersje i wnioski (oczekujące, zatwierdzone, odrzucone), najnowsze pierwsze.
+         */
+        get: operations["settings_versions_api_v1_risk_settings_versions_get"];
+        put?: never;
+        /**
+         * Propose Settings
+         * @description Wniosek Risk Managera o nowy apetyt lub progi. Naraz czeka najwyżej jeden wniosek (409).
+         */
+        post: operations["propose_settings_api_v1_risk_settings_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/risk-settings/versions/{settings_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Settings
+         * @description Członek zarządu zatwierdza wniosek: powstaje nowa obowiązująca wersja.
+         */
+        post: operations["approve_settings_api_v1_risk_settings_versions__settings_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/risk-settings/versions/{settings_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Settings
+         * @description Odrzucenie wniosku z uzasadnieniem; obowiązująca wersja się nie zmienia.
+         */
+        post: operations["reject_settings_api_v1_risk_settings_versions__settings_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-log": {
         parameters: {
             query?: never;
@@ -1005,7 +1089,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings
              */
             abilities?: {
                 [key: string]: boolean;
@@ -1212,6 +1296,11 @@ export interface components {
             score: number | null;
             /** Level */
             level: ("low" | "medium" | "high" | "critical") | null;
+            /**
+             * Above Appetite
+             * @description Wynik większy od obowiązującego apetytu; null przed oceną
+             */
+            above_appetite: boolean | null;
             /** Residual Likelihood */
             residual_likelihood: number | null;
             /** Residual Impact */
@@ -1373,6 +1462,101 @@ export interface components {
          * @enum {string}
          */
         RoleRequestStatus: "pending" | "approved" | "rejected";
+        /** SettingsDecision */
+        SettingsDecision: {
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * SettingsProposal
+         * @description Wniosek Risk Managera o nową wersję apetytu i progów. Zatwierdza zarząd.
+         */
+        SettingsProposal: {
+            /**
+             * Appetite
+             * @description Najwyższy akceptowalny wynik; ryzyko z większym wynikiem jest ponad apetytem
+             */
+            appetite: number;
+            /**
+             * Low Max
+             * @description Wynik P × S (1–25)
+             */
+            low_max: number;
+            /**
+             * Medium Max
+             * @description Wynik P × S (1–25)
+             */
+            medium_max: number;
+            /**
+             * High Max
+             * @description Wynik P × S (1–25)
+             */
+            high_max: number;
+            /** Justification */
+            justification: string;
+        };
+        /** SettingsRead */
+        SettingsRead: {
+            /** Id */
+            id: number;
+            /**
+             * Version
+             * @description Numer wersji; tylko zatwierdzone mają numer
+             */
+            version: number | null;
+            /** Appetite */
+            appetite: number;
+            /** Low Max */
+            low_max: number;
+            /** Medium Max */
+            medium_max: number;
+            /** High Max */
+            high_max: number;
+            /** Justification */
+            justification: string;
+            status: components["schemas"]["SettingsStatus"];
+            /**
+             * Current
+             * @description Obowiązująca wersja
+             */
+            current: boolean;
+            /** Requested By Name */
+            requested_by_name: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /**
+             * Decided At
+             * @description Po zatwierdzeniu: data, od której wersja obowiązuje
+             */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /**
+             * Can
+             * @description Wskazówka dla UI (approve, reject)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
+        /** SettingsRejection */
+        SettingsRejection: {
+            /**
+             * Note
+             * @description Uzasadnienie odrzucenia (wymagane)
+             */
+            note: string;
+        };
+        /**
+         * SettingsStatus
+         * @enum {string}
+         */
+        SettingsStatus: "pending" | "approved" | "rejected";
         /** SubmissionCreate */
         SubmissionCreate: {
             /**
@@ -2919,6 +3103,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_settings_api_v1_risk_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+        };
+    };
+    settings_versions_api_v1_risk_settings_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"][];
+                };
+            };
+        };
+    };
+    propose_settings_api_v1_risk_settings_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsProposal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_settings_api_v1_risk_settings_versions__settings_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settings_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_settings_api_v1_risk_settings_versions__settings_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settings_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsRejection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
                 };
             };
             /** @description Validation Error */

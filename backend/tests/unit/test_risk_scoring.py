@@ -36,3 +36,30 @@ def test_risk_level_thresholds(score, level):
 @pytest.mark.parametrize(("criticality", "impact"), [(1, 1), (2, 3), (3, 5)])
 def test_suggested_impact(criticality, impact):
     assert risk.suggested_impact(criticality) == impact
+
+
+@pytest.mark.parametrize(("score", "level"), [(2, "low"), (3, "medium"), (12, "medium"), (13, "high"), (20, "high"), (21, "critical")])
+def test_risk_level_with_custom_thresholds(score, level):
+    assert risk.risk_level(score, risk.Thresholds(2, 12, 20)) == level
+
+
+@pytest.mark.parametrize(("score", "above"), [(9, False), (10, True)])
+def test_appetite_is_the_highest_acceptable_score(score, above):
+    assert risk.is_above_appetite(score, 9) is above
+
+
+def test_default_settings_are_valid():
+    risk.validate_settings(risk.DEFAULT_APPETITE, risk.DEFAULT_THRESHOLDS)
+
+
+@pytest.mark.parametrize(("appetite", "thresholds"), [
+    (9, risk.Thresholds(9, 4, 16)),     # nie rosną
+    (9, risk.Thresholds(4, 4, 16)),     # pusty poziom medium
+    (9, risk.Thresholds(0, 9, 16)),     # poza skalą
+    (9, risk.Thresholds(4, 9, 25)),     # critical byłby pusty
+    (0, risk.DEFAULT_THRESHOLDS),
+    (26, risk.DEFAULT_THRESHOLDS),
+])
+def test_invalid_settings(appetite, thresholds):
+    with pytest.raises(ValueError):
+        risk.validate_settings(appetite, thresholds)

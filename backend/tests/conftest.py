@@ -3,6 +3,7 @@
 Uwaga: create_all jest tu dozwolone, bo to baza testowa. Aplikacja tworzy schemat wyłącznie przez Alembic.
 """
 from collections.abc import Callable, Generator
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,8 +15,9 @@ from app import models  # noqa: F401  (rejestruje modele w Base.metadata)
 from app.core.config import settings
 from app.core.database import Base, get_db
 from app.main import app
-from app.models import Role, User
+from app.models import RiskSettings, Role, SettingsStatus, User
 from app.identity import security
+from app.risks import scoring
 
 
 @pytest.fixture
@@ -29,6 +31,14 @@ def engine():
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     Base.metadata.create_all(eng)
+    # Jak migracja: wersja 1 apetytu i progów z wartościami początkowymi.
+    with Session(eng) as s:
+        s.add(RiskSettings(
+            version=1, appetite=scoring.DEFAULT_APPETITE, low_max=scoring.DEFAULT_THRESHOLDS.low_max,
+            medium_max=scoring.DEFAULT_THRESHOLDS.medium_max, high_max=scoring.DEFAULT_THRESHOLDS.high_max,
+            justification="Wartości początkowe", status=SettingsStatus.APPROVED, decided_at=datetime.now(timezone.utc),
+        ))
+        s.commit()
     yield eng
     eng.dispose()
 

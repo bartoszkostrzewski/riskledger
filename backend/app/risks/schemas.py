@@ -3,8 +3,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from app.risks import annex_a
-from app.risks.models import PlanStatus, RiskStatus, SubmissionDecision, TreatmentStrategy
+from app.risks import annex_a, scoring
+from app.risks.models import PlanStatus, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy
 from app.risks.scoring import RISK_MAX, RISK_MIN, RiskLevel
 
 RiskScale = Annotated[int, Field(ge=RISK_MIN, le=RISK_MAX, description="Skala 1–5")]
@@ -86,6 +86,7 @@ class RiskRead(BaseModel):
     impact: int | None
     score: int | None = Field(description="P × S; null, dopóki ryzyko nie zostało ocenione")
     level: RiskLevel | None
+    above_appetite: bool | None = Field(description="Wynik większy od obowiązującego apetytu; null przed oceną")
     residual_likelihood: int | None
     residual_impact: int | None
     residual_score: int | None
@@ -201,3 +202,47 @@ class AnnexAControlRead(BaseModel):
     code: str
     title: str
     theme: str
+
+
+# ───────────────────────────── Apetyt i progi ─────────────────────────────
+ScoreValue = Annotated[int, Field(ge=1, le=25, description="Wynik P × S (1–25)")]
+
+
+class SettingsProposal(BaseModel):
+    """Wniosek Risk Managera o nową wersję apetytu i progów. Zatwierdza zarząd."""
+    appetite: ScoreValue = Field(description="Najwyższy akceptowalny wynik; ryzyko z większym wynikiem jest ponad apetytem")
+    low_max: ScoreValue
+    medium_max: ScoreValue
+    high_max: ScoreValue
+    justification: Annotated[str, Field(min_length=10, max_length=4000)]
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        scoring.validate_settings(self.appetite, scoring.Thresholds(self.low_max, self.medium_max, self.high_max))
+        return self
+
+
+class SettingsDecision(BaseModel):
+    note: LongText | None = None
+
+
+class SettingsRejection(BaseModel):
+    note: Annotated[str, Field(min_length=5, max_length=4000, description="Uzasadnienie odrzucenia (wymagane)")]
+
+
+class SettingsRead(BaseModel):
+    id: int
+    version: int | None = Field(description="Numer wersji; tylko zatwierdzone mają numer")
+    appetite: int
+    low_max: int
+    medium_max: int
+    high_max: int
+    justification: str
+    status: SettingsStatus
+    current: bool = Field(description="Obowiązująca wersja")
+    requested_by_name: str | None
+    requested_at: datetime
+    decided_by_name: str | None
+    decided_at: datetime | None = Field(description="Po zatwierdzeniu: data, od której wersja obowiązuje")
+    decision_note: str | None
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (approve, reject)")

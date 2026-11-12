@@ -20,7 +20,8 @@ from app.identity.roles import ROLE_LABEL
 from app.permissions import Action, RiskFacts, ThreatFacts
 from app.permissions.responsibilities import Responsibility, can_hold, eligible_label
 from app.risks import scoring
-from app.risks.models import Risk, RiskAssessment, RiskStatus, TreatmentStrategy
+from app.risks import settings as risk_settings
+from app.risks.models import Risk, RiskAssessment, RiskSettings, RiskStatus, TreatmentStrategy
 from app.risks.schemas import (
     AssessmentCreate, AssessmentRead, RiskCreate, RiskRead, RiskUpdate, TreatmentChoice,
 )
@@ -109,10 +110,12 @@ def list_risks(
         query = query.where(Risk.status == status)
     if risk_owner_id is not None:
         query = query.where(Risk.risk_owner_id == risk_owner_id)
-    # Filtr rekord po rekordzie (lista nie pokaże więcej niż GET /{id}); poziom liczy scoring, więc też tutaj.
+    # Filtr rekord po rekordzie (lista nie pokaże więcej niż GET /{id}); poziom zależy od obowiązujących progów.
+    thresholds = risk_settings.current(db).thresholds
     visible = [
         r for r in db.scalars(query).all()
-        if permissions.authorize(subject, Action.RISK_READ, facts_of(r)) and (level is None or r.level == level)
+        if permissions.authorize(subject, Action.RISK_READ, facts_of(r))
+        and (level is None or (r.score is not None and scoring.risk_level(r.score, thresholds) == level))
     ]
     return visible[skip:skip + limit]
 
@@ -128,7 +131,8 @@ def list_assessments(db: Session, user: User, risk_id: int) -> list[AssessmentRe
         select(RiskAssessment).where(RiskAssessment.risk_id == risk.id)
         .options(selectinload(RiskAssessment.assessed_by)).order_by(RiskAssessment.id.desc())
     ).all()
-    return [_present_assessment(e) for e in entries]
+    thresholds = risk_settings.current(db).thresholds
+    return [_present_assessment(e, thresholds) for e in entries]
 
 
 # ───────────────────────────── Zapis ─────────────────────────────
@@ -239,7 +243,7 @@ def last_assessed(db: Session, risk_ids: list[int]) -> dict[int, datetime]:
     return dict(rows)
 
 
-def present(risk: Risk, user: User, assessed_at: datetime | None) -> RiskRead:
+def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSettings) -> RiskRead:
     """Odpowiedź z `my_relation` i `can` liczonymi przez silnik (uprawnienie ∧ stan obiektu), jak w aktywach."""
     subject, facts = subject_of(user), facts_of(risk)
 
@@ -261,9 +265,11 @@ def present(risk: Risk, user: User, assessed_at: datetime | None) -> RiskRead:
         suggested_impact=scoring.suggested_impact(risk.asset.criticality),
         threat_id=risk.threat_id, threat_code=risk.threat.code, threat_name=risk.threat.name,
         description=risk.description, vulnerability=risk.vulnerability,
-        likelihood=risk.likelihood, impact=risk.impact, score=risk.score, level=risk.level,
+        likelihood=risk.likelihood, impact=risk.impact, score=risk.score, level=_level(risk.score, cfg),
+        above_appetite=scoring.is_above_appetite(risk.score, cfg.appetite) if risk.score is not None else None,
         residual_likelihood=risk.residual_likelihood, residual_impact=risk.residual_impact,
-        residual_score=risk.residual_score, residual_level=risk.residual_level, assessed_at=assessed_at,
+        residual_score=risk.residual_score, residual_level=_level(risk.residual_score, cfg),
+        assessed_at=assessed_at,
         proposed_treatment=risk.proposed_treatment, treatment=risk.treatment, status=risk.status,
         risk_owner_id=risk.risk_owner_id, risk_owner_name=risk.risk_owner.full_name if risk.risk_owner else None,
         reported_by_id=risk.reported_by_id, reported_by_name=risk.reported_by.full_name if risk.reported_by else None,
@@ -272,23 +278,27 @@ def present(risk: Risk, user: User, assessed_at: datetime | None) -> RiskRead:
 
 
 def present_one(db: Session, risk: Risk, user: User) -> RiskRead:
-    return present(risk, user, last_assessed(db, [risk.id]).get(risk.id))
+    return present(risk, user, last_assessed(db, [risk.id]).get(risk.id), risk_settings.current(db))
 
 
 def present_many(db: Session, risks: list[Risk], user: User) -> list[RiskRead]:
-    dates = last_assessed(db, [r.id for r in risks])
-    return [present(r, user, dates.get(r.id)) for r in risks]
+    dates, cfg = last_assessed(db, [r.id for r in risks]), risk_settings.current(db)
+    return [present(r, user, dates.get(r.id), cfg) for r in risks]
 
 
-def _present_assessment(entry: RiskAssessment) -> AssessmentRead:
+def _level(score: int | None, cfg: RiskSettings) -> str | None:
+    return scoring.risk_level(score, cfg.thresholds) if score is not None else None
+
+
+def _present_assessment(entry: RiskAssessment, thresholds: scoring.Thresholds) -> AssessmentRead:
     score = scoring.risk_score(entry.likelihood, entry.impact)
     residual = (scoring.risk_score(entry.residual_likelihood, entry.residual_impact)
                 if entry.residual_likelihood is not None and entry.residual_impact is not None else None)
     return AssessmentRead(
         id=entry.id, likelihood=entry.likelihood, impact=entry.impact, score=score,
-        level=scoring.risk_level(score), residual_likelihood=entry.residual_likelihood,
+        level=scoring.risk_level(score, thresholds), residual_likelihood=entry.residual_likelihood,
         residual_impact=entry.residual_impact, residual_score=residual,
-        residual_level=scoring.risk_level(residual) if residual is not None else None,
+        residual_level=scoring.risk_level(residual, thresholds) if residual is not None else None,
         rationale=entry.rationale, assessed_by_id=entry.assessed_by_id,
         assessed_by_name=entry.assessed_by.full_name, assessed_at=entry.assessed_at,
     )

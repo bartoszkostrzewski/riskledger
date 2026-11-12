@@ -3,7 +3,8 @@ import enum
 from datetime import date, datetime
 
 from sqlalchemy import (
-    CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Integer, String, Text, UniqueConstraint, func,
+    CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -117,18 +118,10 @@ class Risk(Base):
         return scoring.risk_score(self.likelihood, self.impact) if self.assessed else None
 
     @property
-    def level(self) -> str | None:
-        return scoring.risk_level(self.score) if self.score is not None else None
-
-    @property
     def residual_score(self) -> int | None:
         if self.residual_likelihood is None or self.residual_impact is None:
             return None
         return scoring.risk_score(self.residual_likelihood, self.residual_impact)
-
-    @property
-    def residual_level(self) -> str | None:
-        return scoring.risk_level(self.residual_score) if self.residual_score is not None else None
 
 
 class RiskAssessment(Base):
@@ -212,3 +205,57 @@ class PlanSubmission(Base):
     plan: Mapped[MitigationPlan] = relationship(back_populates="submissions")
     submitted_by: Mapped[User] = relationship(foreign_keys=[submitted_by_id])
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
+
+
+class SettingsStatus(str, enum.Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class RiskSettings(Base):
+    """Wersja apetytu na ryzyko i progów poziomów. Proponuje Risk Manager, zatwierdza zarząd.
+
+    Obowiązuje zatwierdzona wersja o najwyższym numerze; historia zostaje (wersje się nie zmieniają).
+    Wersja 1 z wartościami początkowymi powstaje w migracji.
+    """
+    __tablename__ = "risk_settings"
+    __table_args__ = (
+        CheckConstraint("low_max >= 1 AND low_max < medium_max AND medium_max < high_max AND high_max < 25",
+                        name="ck_risk_settings_thresholds"),
+        CheckConstraint("appetite BETWEEN 1 AND 25", name="ck_risk_settings_appetite"),
+        # Numer wersji ma tylko zatwierdzona propozycja.
+        CheckConstraint("(status = 'APPROVED') = (version IS NOT NULL)", name="ck_risk_settings_version"),
+        CheckConstraint(
+            "(status = 'PENDING') = (decided_at IS NULL)", name="ck_risk_settings_decision",
+        ),
+        CheckConstraint("status <> 'REJECTED' OR decision_note IS NOT NULL", name="ck_risk_settings_reject_note"),
+        # Najwyżej jeden oczekujący wniosek: zarząd decyduje o jednej zmianie naraz.
+        Index("uq_risk_settings_pending", "status", unique=True,
+              postgresql_where=text("status = 'PENDING'"), sqlite_where=text("status = 'PENDING'")),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int | None] = mapped_column(Integer, unique=True)
+    appetite: Mapped[int] = mapped_column(Integer)
+    low_max: Mapped[int] = mapped_column(Integer)
+    medium_max: Mapped[int] = mapped_column(Integer)
+    high_max: Mapped[int] = mapped_column(Integer)
+    justification: Mapped[str] = mapped_column(Text)
+    # native_enum=False: zwykły VARCHAR, bez osobnego typu w Postgresie.
+    status: Mapped[SettingsStatus] = mapped_column(
+        SAEnum(SettingsStatus, name="risk_settings_status", native_enum=False, length=20),
+    )
+    # null tylko dla wersji początkowej z migracji.
+    requested_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # = valid_from po zatwierdzeniu
+    decision_note: Mapped[str | None] = mapped_column(Text)
+
+    requested_by: Mapped[User | None] = relationship(foreign_keys=[requested_by_id])
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
+
+    @property
+    def thresholds(self) -> scoring.Thresholds:
+        return scoring.Thresholds(self.low_max, self.medium_max, self.high_max)
