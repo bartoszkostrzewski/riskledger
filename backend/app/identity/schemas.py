@@ -43,7 +43,7 @@ class MeRead(UserRead):
         default_factory=dict,
         description="Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, "
                     "list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, "
-                    "assign_risk_owner",
+                    "assign_risk_owner, list_plans",
     )
 
 

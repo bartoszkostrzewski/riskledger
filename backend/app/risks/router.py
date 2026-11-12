@@ -7,9 +7,12 @@ from app.core.database import get_db
 from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
-from app.risks import service
-from app.risks.models import RiskStatus
-from app.risks.schemas import AssessmentCreate, AssessmentRead, RiskCreate, RiskRead, RiskUpdate, TreatmentChoice
+from app.risks import annex_a, plans, service
+from app.risks.models import PlanStatus, RiskStatus
+from app.risks.schemas import (
+    AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCreate, PlanRead, PlanUpdate, ReviewApprove, ReviewReject,
+    RiskCreate, RiskRead, RiskUpdate, SubmissionCreate, SubmissionRead, TreatmentChoice,
+)
 from app.risks.scoring import RiskLevel
 
 # Brak DELETE: rejestr ryzyk to historia decyzji. Ryzyko kończy się zamknięciem, a nie usunięciem.
@@ -74,3 +77,79 @@ def choose_treatment(risk_id: int, payload: TreatmentChoice,
                      user: Annotated[User, Depends(permit(Action.RISK_CHOOSE_TREATMENT))], db: Db):
     """Wybór strategii przez właściciela ryzyka. Wymaga oceny; akceptacja czeka na osobną decyzję."""
     return service.present_one(db, service.choose_treatment(db, user, risk_id, payload), user)
+
+
+@router.post("/{risk_id}/plans", response_model=PlanRead, status_code=status.HTTP_201_CREATED)
+def create_plan(risk_id: int, payload: PlanCreate, user: Annotated[User, Depends(permit(Action.PLAN_CREATE))], db: Db):
+    """Nowe zadanie dla ryzyka (Risk Manager). Kontrola Annex A z listy `/api/v1/plans/annex-a-controls`."""
+    return plans.present_one(db, plans.create_plan(db, user, risk_id, payload), user)
+
+
+# ───────────────────────────── Plany mitygacji ─────────────────────────────
+# Brak DELETE: zadania i zgłoszenia wykonania to dowód postępowania z ryzykiem.
+plans_router = APIRouter(prefix="/api/v1/plans", tags=["plans"])
+
+
+@plans_router.get("/annex-a-controls", response_model=list[AnnexAControlRead])
+def annex_a_controls(_user: CurrentUser):
+    """Kontrole ISO/IEC 27001:2022 Annex A (93) – dane referencyjne do wyboru w planie."""
+    return [AnnexAControlRead(code=c.code, title=c.title, theme=c.theme) for c in annex_a.CONTROLS]
+
+
+@plans_router.get("", response_model=list[PlanRead])
+def list_plans(
+    user: Annotated[User, Depends(permit(Action.PLAN_LIST))],
+    db: Db,
+    risk_id: int | None = None,
+    responsible_id: int | None = None,
+    status: PlanStatus | None = None,
+    overdue: bool | None = None,
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+):
+    """Plany widoczne dla pytającego: pracownik dostaje swoje zadania i plany swoich ryzyk lub aktywów."""
+    found = plans.list_plans(db, user, risk_id=risk_id, responsible_id=responsible_id, status=status,
+                             overdue=overdue, skip=skip, limit=limit)
+    return plans.present_many(db, found, user)
+
+
+@plans_router.get("/{plan_id}", response_model=PlanRead)
+def get_plan(plan_id: int, user: CurrentUser, db: Db):
+    return plans.present_one(db, plans.get_plan(db, user, plan_id), user)
+
+
+@plans_router.patch("/{plan_id}", response_model=PlanRead)
+def update_plan(plan_id: int, payload: PlanUpdate, user: Annotated[User, Depends(permit(Action.PLAN_UPDATE))], db: Db):
+    """Tytuł, opis, kontrola Annex A, wykonawca i termin (Risk Manager)."""
+    return plans.present_one(db, plans.update_plan(db, user, plan_id, payload), user)
+
+
+@plans_router.post("/{plan_id}/start", response_model=PlanRead)
+def start_plan(plan_id: int, user: Annotated[User, Depends(permit(Action.PLAN_START))], db: Db):
+    """Wykonawca rozpoczyna zadanie (także po odrzuceniu zgłoszenia)."""
+    return plans.present_one(db, plans.start_plan(db, user, plan_id), user)
+
+
+@plans_router.get("/{plan_id}/submissions", response_model=list[SubmissionRead])
+def list_submissions(plan_id: int, user: CurrentUser, db: Db):
+    """Zgłoszenia wykonania z decyzjami, najnowsze pierwsze."""
+    return plans.list_submissions(db, user, plan_id)
+
+
+@plans_router.post("/{plan_id}/submissions", response_model=PlanRead, status_code=status.HTTP_201_CREATED)
+def submit_plan(plan_id: int, payload: SubmissionCreate,
+                user: Annotated[User, Depends(permit(Action.PLAN_SUBMIT))], db: Db):
+    """Wykonawca zgłasza wykonanie z dowodem. Każde zgłoszenie to nowy wpis; poprzednie zostają."""
+    return plans.present_one(db, plans.submit_plan(db, user, plan_id, payload), user)
+
+
+@plans_router.post("/{plan_id}/verify", response_model=PlanRead)
+def verify_plan(plan_id: int, payload: ReviewApprove, user: Annotated[User, Depends(permit(Action.PLAN_VERIFY))], db: Db):
+    """Risk Manager inny niż wykonawca potwierdza wykonanie (jedyny RM – jako wyjątek no_independent_review)."""
+    return plans.present_one(db, plans.verify_plan(db, user, plan_id, payload), user)
+
+
+@plans_router.post("/{plan_id}/reject", response_model=PlanRead)
+def reject_plan(plan_id: int, payload: ReviewReject, user: Annotated[User, Depends(permit(Action.PLAN_REJECT))], db: Db):
+    """Odrzucenie zgłoszenia z uzasadnieniem; zadanie wraca do wykonawcy."""
+    return plans.present_one(db, plans.reject_plan(db, user, plan_id, payload), user)

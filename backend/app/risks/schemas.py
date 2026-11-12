@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from app.risks.models import RiskStatus, TreatmentStrategy
+from app.risks import annex_a
+from app.risks.models import PlanStatus, RiskStatus, SubmissionDecision, TreatmentStrategy
 from app.risks.scoring import RISK_MAX, RISK_MIN, RiskLevel
 
 RiskScale = Annotated[int, Field(ge=RISK_MIN, le=RISK_MAX, description="Skala 1–5")]
@@ -105,3 +106,97 @@ class RiskRead(BaseModel):
         default_factory=dict,
         description="Wskazówka dla UI (assess, edit, assign_owner, choose_treatment). Zapis i tak autoryzuje się ponownie",
     )
+
+
+# ───────────────────────────── Plany mitygacji ─────────────────────────────
+def _annex_a_code(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not annex_a.is_valid(value):
+        raise ValueError("Nieznana kontrola ISO/IEC 27001:2022 Annex A (np. A.8.13)")
+    return annex_a.normalize(value)
+
+
+AnnexAControl = Annotated[str | None, Field(max_length=20, description="Np. A.8.13"), AfterValidator(_annex_a_code)]
+Title = Annotated[str, Field(min_length=3, max_length=200)]
+
+
+class PlanCreate(BaseModel):
+    title: Title
+    description: LongText | None = None
+    annex_a_control: AnnexAControl = None
+    responsible_id: int | None = None
+    due_date: date | None = None
+
+
+class PlanUpdate(BaseModel):
+    """Częściowa aktualizacja (Risk Manager). null czyści pole opcjonalne."""
+    title: Title | None = None
+    description: LongText | None = None
+    annex_a_control: AnnexAControl = None
+    responsible_id: int | None = None
+    due_date: date | None = None
+
+    @model_validator(mode="after")
+    def _title_not_null(self):
+        if "title" in self.model_fields_set and self.title is None:
+            raise ValueError("Pole title nie może być puste")
+        return self
+
+
+class SubmissionCreate(BaseModel):
+    evidence: Annotated[str, Field(min_length=5, max_length=4000,
+                                   description="Co zrobiono i gdzie jest dowód (np. link do raportu)")]
+
+
+class ReviewApprove(BaseModel):
+    note: LongText | None = None
+
+
+class ReviewReject(BaseModel):
+    note: Annotated[str, Field(min_length=5, max_length=4000, description="Uzasadnienie odrzucenia (wymagane)")]
+
+
+class SubmissionRead(BaseModel):
+    id: int
+    evidence: str
+    submitted_by_id: int
+    submitted_by_name: str
+    submitted_at: datetime
+    decision: SubmissionDecision | None
+    decided_by_id: int | None
+    decided_by_name: str | None
+    decided_at: datetime | None
+    decision_note: str | None
+    exception: str | None = Field(description="np. no_independent_review – wyjątek od rozdziału obowiązków")
+
+
+class PlanRead(BaseModel):
+    id: int
+    risk_id: int
+    asset_name: str
+    threat_name: str
+    title: str
+    description: str | None
+    annex_a_control: str | None
+    annex_a_title: str | None
+    status: PlanStatus
+    responsible_id: int | None
+    responsible_name: str | None
+    due_date: date | None
+    overdue: bool = Field(description="Termin minął, a zadanie nie jest zweryfikowane")
+    completed_at: date | None
+    created_by_name: str | None
+    created_at: datetime
+    verification_exception: str | None = Field(description="Wyjątek przy weryfikacji (np. no_independent_review)")
+    my_relation: list[str] = Field(default_factory=list, description="assignee, risk_owner, asset_owner")
+    can: dict[str, bool] = Field(
+        default_factory=dict,
+        description="Wskazówka dla UI (edit, start, submit, verify, reject). Zapis i tak autoryzuje się ponownie",
+    )
+
+
+class AnnexAControlRead(BaseModel):
+    code: str
+    title: str
+    theme: str

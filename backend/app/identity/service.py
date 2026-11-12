@@ -151,7 +151,8 @@ def responsibilities_of(db: Session, user_id: int) -> dict[Responsibility, list[
         select(Risk).where(Risk.risk_owner_id == user_id, Risk.status != RiskStatus.CLOSED).order_by(Risk.id)
     ).all()
     plans = db.scalars(
-        select(MitigationPlan).where(MitigationPlan.responsible_id == user_id, MitigationPlan.status != PlanStatus.DONE)
+        select(MitigationPlan)
+        .where(MitigationPlan.responsible_id == user_id, MitigationPlan.status != PlanStatus.VERIFIED)
         .order_by(MitigationPlan.id)
     ).all()
     return {
@@ -295,6 +296,7 @@ def present_me(user: User) -> MeRead:
         "create_risk": ok(Action.RISK_CREATE),
         "assess_risks": ok(Action.RISK_ASSESS),
         "assign_risk_owner": ok(Action.RISK_ASSIGN_OWNER),
+        "list_plans": ok(Action.PLAN_LIST),
     }
     return MeRead(**present(user, user).model_dump(), abilities=abilities)
 

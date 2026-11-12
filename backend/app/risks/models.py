@@ -30,10 +30,20 @@ class TreatmentStrategy(str, enum.Enum):
 
 
 class PlanStatus(str, enum.Enum):
-    PLANNED = "planned"
+    """Cykl zadania: assigned → in_progress → submitted → verified; odrzucenie: submitted → rejected → in_progress.
+
+    „Po terminie” nie jest statusem: liczy się z daty, żeby nie wymagało zadania w tle.
+    """
+    ASSIGNED = "assigned"
     IN_PROGRESS = "in_progress"
-    DONE = "done"
-    OVERDUE = "overdue"
+    SUBMITTED = "submitted"
+    VERIFIED = "verified"
+    REJECTED = "rejected"
+
+
+class SubmissionDecision(str, enum.Enum):
+    VERIFIED = "verified"
+    REJECTED = "rejected"
 
 
 # Ocena to para (P, S): albo obie wartości, albo żadna. Te same warunki w ryzyku i w historii ocen.
@@ -93,7 +103,7 @@ class Risk(Base):
     threat: Mapped[Threat] = relationship(back_populates="risks")
     risk_owner: Mapped[User | None] = relationship(foreign_keys=[risk_owner_id])
     reported_by: Mapped[User | None] = relationship(foreign_keys=[reported_by_id])
-    plans: Mapped[list["MitigationPlan"]] = relationship(back_populates="risk", cascade="all, delete-orphan")
+    plans: Mapped[list["MitigationPlan"]] = relationship(back_populates="risk")
     assessments: Mapped[list["RiskAssessment"]] = relationship(
         back_populates="risk", order_by="RiskAssessment.id",
     )
@@ -145,17 +155,60 @@ class RiskAssessment(Base):
 
 
 class MitigationPlan(Base):
+    """Zadanie postępowania z ryzykiem. Tworzy i weryfikuje Risk Manager, realizuje wykonawca (`responsible`)."""
     __tablename__ = "mitigation_plans"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    risk_id: Mapped[int] = mapped_column(ForeignKey("risks.id", ondelete="CASCADE"), index=True)
+    # RESTRICT: plany są historią postępowania z ryzykiem, nie znikają razem z nim.
+    risk_id: Mapped[int] = mapped_column(ForeignKey("risks.id", ondelete="RESTRICT"), index=True)
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(Text)
-    annex_a_control: Mapped[str | None] = mapped_column(String(20))  # np. "A.8.13" (ISO 27001:2022)
-    status: Mapped[PlanStatus] = mapped_column(SAEnum(PlanStatus, name="plan_status"), default=PlanStatus.PLANNED)
-    responsible_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    annex_a_control: Mapped[str | None] = mapped_column(String(20))  # np. "A.8.13" (risks/annex_a.py)
+    status: Mapped[PlanStatus] = mapped_column(SAEnum(PlanStatus, name="plan_status"), default=PlanStatus.ASSIGNED)
+    responsible_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     due_date: Mapped[date | None] = mapped_column(Date)
-    completed_at: Mapped[date | None] = mapped_column(Date)
+    completed_at: Mapped[date | None] = mapped_column(Date)   # dzień weryfikacji
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     risk: Mapped[Risk] = relationship(back_populates="plans")
-    responsible: Mapped[User | None] = relationship()
+    responsible: Mapped[User | None] = relationship(foreign_keys=[responsible_id])
+    created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id])
+    submissions: Mapped[list["PlanSubmission"]] = relationship(back_populates="plan", order_by="PlanSubmission.id")
+
+
+class PlanSubmission(Base):
+    """Zgłoszenie wykonania z dowodem i decyzją weryfikującego. Każde zgłoszenie to nowy wiersz:
+    odrzucenie niczego nie nadpisuje, a poprawka trafia jako kolejne zgłoszenie."""
+    __tablename__ = "plan_submissions"
+    __table_args__ = (
+        # Decyzja jest kompletna albo jej nie ma; odrzucenie zawsze z uzasadnieniem.
+        CheckConstraint(
+            "(decision IS NULL AND decided_by_id IS NULL AND decided_at IS NULL) OR "
+            "(decision IS NOT NULL AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL)",
+            name="ck_plan_submission_decision_complete",
+        ),
+        CheckConstraint("decision IS DISTINCT FROM 'REJECTED' OR decision_note IS NOT NULL",
+                        name="ck_plan_submission_reject_note"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("mitigation_plans.id", ondelete="RESTRICT"), index=True)
+    evidence: Mapped[str] = mapped_column(Text)   # opis wykonania, link do dowodu
+    submitted_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # native_enum=False: zwykły VARCHAR, bez osobnego typu w Postgresie.
+    decision: Mapped[SubmissionDecision | None] = mapped_column(
+        SAEnum(SubmissionDecision, name="submission_decision", native_enum=False, length=20)
+    )
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    # Podstawa uprawnienia z silnika (np. "role") i wyjątek od rozdziału obowiązków (no_independent_review).
+    decision_basis: Mapped[str | None] = mapped_column(String(30))
+    exception: Mapped[str | None] = mapped_column(String(40))
+
+    plan: Mapped[MitigationPlan] = relationship(back_populates="submissions")
+    submitted_by: Mapped[User] = relationship(foreign_keys=[submitted_by_id])
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])

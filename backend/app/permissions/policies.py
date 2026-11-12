@@ -8,7 +8,8 @@ from typing import Any
 
 from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
 from app.permissions.types import (
-    Action, AssetFacts, Decision, RiskFacts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow, deny,
+    Action, AssetFacts, Decision, PlanFacts, RiskFacts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow,
+    deny,
 )
 
 Rule = Callable[[Subject, Any], Decision]
@@ -118,6 +119,46 @@ def choose_treatment(subject: Subject, facts: RiskFacts | None) -> Decision:
     return deny("Strategię wybiera właściciel tego ryzyka")
 
 
+# ───────────────────────────── Plany mitygacji ─────────────────────────────
+NO_INDEPENDENT_REVIEW = "no_independent_review"
+
+
+def read_plan(subject: Subject, facts: PlanFacts | None) -> Decision:
+    """RM, zarząd i audytor widzą wszystkie plany; pracownik – swoje zadania i plany swoich ryzyk lub aktywów."""
+    if subject.role == A:
+        return deny(NO_BUSINESS_DATA)
+    if subject.role in (RM, B, AUD) or facts is None:
+        return allow("role")
+    if facts.responsible_id == subject.id:
+        return allow("assignee")
+    if facts.risk_owner_id == subject.id:
+        return allow("risk_owner")
+    if facts.asset_owner_id == subject.id:
+        return allow("asset_owner")
+    return deny("Nie znaleziono planu", hide=True)
+
+
+def work_on_plan(subject: Subject, facts: PlanFacts | None) -> Decision:
+    """Rozpoczęcie i zgłoszenie wykonania: tylko wykonawca zadania (Pracownik albo Risk Manager)."""
+    if subject.role not in (EMP, RM):
+        return deny("Zadanie realizuje jego wykonawca (Pracownik albo Risk Manager)")
+    if facts is None or facts.responsible_id == subject.id:
+        return allow("assignee")
+    return deny("Zadanie realizuje jego wykonawca. Wykonawcę zmienia Risk Manager")
+
+
+def review_plan(subject: Subject, facts: PlanFacts | None) -> Decision:
+    """Weryfikacja zgłoszenia: Risk Manager inny niż wykonawca. Jedyny RM – jako oznaczony wyjątek."""
+    if subject.role != RM:
+        return business(RM)(subject, facts)
+    if facts is None or facts.responsible_id != subject.id:
+        return allow("role")
+    if facts.other_risk_managers > 0:
+        return deny("Nie weryfikujesz własnego zadania. Zgłoszenie weryfikuje inny Risk Manager")
+    # Brak drugiego RM: decyzja dozwolona, ale oznaczona i widoczna dla audytora (kontrola następcza).
+    return allow("role", exception=NO_INDEPENDENT_REVIEW)
+
+
 # ───────────────────────────── Role ─────────────────────────────
 def grant_role(subject: Subject, facts: RoleGrantFacts | None) -> Decision:
     """Bezpośrednie nadanie roli (konto albo zmiana roli). Role uprzywilejowane tylko przez wniosek."""
@@ -219,6 +260,17 @@ POLICIES: dict[Action, Rule] = {
     Action.RISK_UPDATE: business(RM),
     Action.RISK_ASSIGN_OWNER: business(RM),
     Action.RISK_CHOOSE_TREATMENT: choose_treatment,
+
+    # ── Plany: tworzy i weryfikuje RM, realizuje wykonawca; nikt nie weryfikuje własnego zadania. ──
+    Action.PLAN_LIST: business(*BUSINESS),
+    Action.PLAN_READ: read_plan,
+    Action.PLAN_HISTORY: read_plan,
+    Action.PLAN_CREATE: business(RM),
+    Action.PLAN_UPDATE: business(RM),
+    Action.PLAN_START: work_on_plan,
+    Action.PLAN_SUBMIT: work_on_plan,
+    Action.PLAN_VERIFY: review_plan,
+    Action.PLAN_REJECT: review_plan,
 
     # ── Audit log: niezależność audytu (ISO 27001 9.2) – pełny dziennik czyta wyłącznie audytor. ──
     Action.AUDIT_READ: roles(AUD),

@@ -55,6 +55,17 @@ class Action(str, enum.Enum):
     RISK_ASSIGN_OWNER = "risk_assign_owner"
     RISK_CHOOSE_TREATMENT = "risk_choose_treatment"  # decyzja właściciela ryzyka
 
+    # Plany mitygacji (zadania)
+    PLAN_LIST = "plan_list"
+    PLAN_READ = "plan_read"
+    PLAN_HISTORY = "plan_history"     # zgłoszenia wykonania i decyzje
+    PLAN_CREATE = "plan_create"
+    PLAN_UPDATE = "plan_update"       # tytuł, kontrola, wykonawca, termin
+    PLAN_START = "plan_start"
+    PLAN_SUBMIT = "plan_submit"       # zgłoszenie wykonania z dowodem
+    PLAN_VERIFY = "plan_verify"
+    PLAN_REJECT = "plan_reject"
+
     # Audit log
     AUDIT_READ = "audit_read"          # cały dziennik (audytor)
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
@@ -89,6 +100,16 @@ class RiskFacts:
 
 
 @dataclass(frozen=True)
+class PlanFacts:
+    """Plan mitygacji: wykonawca oraz odpowiedzialności z ryzyka, którego dotyczy."""
+    responsible_id: int | None
+    risk_owner_id: int | None = None
+    asset_owner_id: int | None = None
+    # Liczba INNYCH aktywnych Risk Managerów – potrzebna do wyjątku no_independent_review.
+    other_risk_managers: int = 1
+
+
+@dataclass(frozen=True)
 class UserFacts:
     id: int
     role: Role
@@ -114,7 +135,7 @@ class RoleRequestFacts:
     governance_confirmed: bool = False
 
 
-Facts = AssetFacts | ThreatFacts | RiskFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
+Facts = AssetFacts | ThreatFacts | RiskFacts | PlanFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
 
 
 # ───────────────────────────── Decyzja ─────────────────────────────

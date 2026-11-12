@@ -437,6 +437,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risks/{risk_id}/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Plan
+         * @description Nowe zadanie dla ryzyka (Risk Manager). Kontrola Annex A z listy `/api/v1/plans/annex-a-controls`.
+         */
+        post: operations["create_plan_api_v1_risks__risk_id__plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/annex-a-controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Annex A Controls
+         * @description Kontrole ISO/IEC 27001:2022 Annex A (93) – dane referencyjne do wyboru w planie.
+         */
+        get: operations["annex_a_controls_api_v1_plans_annex_a_controls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description Plany widoczne dla pytającego: pracownik dostaje swoje zadania i plany swoich ryzyk lub aktywów.
+         */
+        get: operations["list_plans_api_v1_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan */
+        get: operations["get_plan_api_v1_plans__plan_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Plan
+         * @description Tytuł, opis, kontrola Annex A, wykonawca i termin (Risk Manager).
+         */
+        patch: operations["update_plan_api_v1_plans__plan_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/plans/{plan_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Plan
+         * @description Wykonawca rozpoczyna zadanie (także po odrzuceniu zgłoszenia).
+         */
+        post: operations["start_plan_api_v1_plans__plan_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{plan_id}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Submissions
+         * @description Zgłoszenia wykonania z decyzjami, najnowsze pierwsze.
+         */
+        get: operations["list_submissions_api_v1_plans__plan_id__submissions_get"];
+        put?: never;
+        /**
+         * Submit Plan
+         * @description Wykonawca zgłasza wykonanie z dowodem. Każde zgłoszenie to nowy wpis; poprzednie zostają.
+         */
+        post: operations["submit_plan_api_v1_plans__plan_id__submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{plan_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Plan
+         * @description Risk Manager inny niż wykonawca potwierdza wykonanie (jedyny RM – jako wyjątek no_independent_review).
+         */
+        post: operations["verify_plan_api_v1_plans__plan_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{plan_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Plan
+         * @description Odrzucenie zgłoszenia z uzasadnieniem; zadanie wraca do wykonawcy.
+         */
+        post: operations["reject_plan_api_v1_plans__plan_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-log": {
         parameters: {
             query?: never;
@@ -507,6 +672,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnnexAControlRead */
+        AnnexAControlRead: {
+            /** Code */
+            code: string;
+            /** Title */
+            title: string;
+            /** Theme */
+            theme: string;
+        };
         /**
          * AssessmentCreate
          * @description Ocena Risk Managera. Wartości szczątkowe podaje się parą albo wcale.
@@ -831,7 +1005,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans
              */
             abilities?: {
                 [key: string]: boolean;
@@ -843,6 +1017,106 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** PlanCreate */
+        PlanCreate: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Annex A Control
+             * @description Np. A.8.13
+             */
+            annex_a_control?: string | null;
+            /** Responsible Id */
+            responsible_id?: number | null;
+            /** Due Date */
+            due_date?: string | null;
+        };
+        /** PlanRead */
+        PlanRead: {
+            /** Id */
+            id: number;
+            /** Risk Id */
+            risk_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** Threat Name */
+            threat_name: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Annex A Control */
+            annex_a_control: string | null;
+            /** Annex A Title */
+            annex_a_title: string | null;
+            status: components["schemas"]["PlanStatus"];
+            /** Responsible Id */
+            responsible_id: number | null;
+            /** Responsible Name */
+            responsible_name: string | null;
+            /** Due Date */
+            due_date: string | null;
+            /**
+             * Overdue
+             * @description Termin minął, a zadanie nie jest zweryfikowane
+             */
+            overdue: boolean;
+            /** Completed At */
+            completed_at: string | null;
+            /** Created By Name */
+            created_by_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Verification Exception
+             * @description Wyjątek przy weryfikacji (np. no_independent_review)
+             */
+            verification_exception: string | null;
+            /**
+             * My Relation
+             * @description assignee, risk_owner, asset_owner
+             */
+            my_relation?: string[];
+            /**
+             * Can
+             * @description Wskazówka dla UI (edit, start, submit, verify, reject). Zapis i tak autoryzuje się ponownie
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
+        /**
+         * PlanStatus
+         * @description Cykl zadania: assigned → in_progress → submitted → verified; odrzucenie: submitted → rejected → in_progress.
+         *
+         *     „Po terminie” nie jest statusem: liczy się z daty, żeby nie wymagało zadania w tle.
+         * @enum {string}
+         */
+        PlanStatus: "assigned" | "in_progress" | "submitted" | "verified" | "rejected";
+        /**
+         * PlanUpdate
+         * @description Częściowa aktualizacja (Risk Manager). null czyści pole opcjonalne.
+         */
+        PlanUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Annex A Control
+             * @description Np. A.8.13
+             */
+            annex_a_control?: string | null;
+            /** Responsible Id */
+            responsible_id?: number | null;
+            /** Due Date */
+            due_date?: string | null;
         };
         /**
          * ResponsibilitiesRead
@@ -869,6 +1143,19 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /** ReviewApprove */
+        ReviewApprove: {
+            /** Note */
+            note?: string | null;
+        };
+        /** ReviewReject */
+        ReviewReject: {
+            /**
+             * Note
+             * @description Uzasadnienie odrzucenia (wymagane)
+             */
+            note: string;
         };
         /**
          * RiskCreate
@@ -1086,6 +1373,49 @@ export interface components {
          * @enum {string}
          */
         RoleRequestStatus: "pending" | "approved" | "rejected";
+        /** SubmissionCreate */
+        SubmissionCreate: {
+            /**
+             * Evidence
+             * @description Co zrobiono i gdzie jest dowód (np. link do raportu)
+             */
+            evidence: string;
+        };
+        /**
+         * SubmissionDecision
+         * @enum {string}
+         */
+        SubmissionDecision: "verified" | "rejected";
+        /** SubmissionRead */
+        SubmissionRead: {
+            /** Id */
+            id: number;
+            /** Evidence */
+            evidence: string;
+            /** Submitted By Id */
+            submitted_by_id: number;
+            /** Submitted By Name */
+            submitted_by_name: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            decision: components["schemas"]["SubmissionDecision"] | null;
+            /** Decided By Id */
+            decided_by_id: number | null;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /**
+             * Exception
+             * @description np. no_independent_review – wyjątek od rozdziału obowiązków
+             */
+            exception: string | null;
+        };
         /** ThreatCreate */
         ThreatCreate: {
             /** Code */
@@ -2265,6 +2595,330 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiskRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_plan_api_v1_risks__risk_id__plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    annex_a_controls_api_v1_plans_annex_a_controls_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnexAControlRead"][];
+                };
+            };
+        };
+    };
+    list_plans_api_v1_plans_get: {
+        parameters: {
+            query?: {
+                risk_id?: number | null;
+                responsible_id?: number | null;
+                status?: components["schemas"]["PlanStatus"] | null;
+                overdue?: boolean | null;
+                skip?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_v1_plans__plan_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_plan_api_v1_plans__plan_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_plan_api_v1_plans__plan_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_submissions_api_v1_plans__plan_id__submissions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_plan_api_v1_plans__plan_id__submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_plan_api_v1_plans__plan_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewApprove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_plan_api_v1_plans__plan_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRead"];
                 };
             };
             /** @description Validation Error */

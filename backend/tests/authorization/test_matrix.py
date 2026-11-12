@@ -12,9 +12,9 @@ from app.assets.models import Asset, AssetType
 from app.identity.models import RoleRequest, RoleRequestStatus
 from app.identity.roles import Role
 from app.main import app
-from app.permissions import Action, AssetFacts, RiskFacts, Subject, ThreatFacts, UserFacts
+from app.permissions import Action, AssetFacts, PlanFacts, RiskFacts, Subject, ThreatFacts, UserFacts
 from app.permissions.types import RoleGrantFacts, RoleRequestFacts
-from app.risks.models import Risk, RiskStatus
+from app.risks.models import MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskStatus
 from app.threats.models import Threat, ThreatSource
 from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for
@@ -31,6 +31,9 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
     if name.startswith("RISK_") and name != "RISK_LIST":
         return RiskFacts(asset_owner_id=me if sc.basis == "asset_owner" else other,
                          risk_owner_id=me if sc.basis == "risk_owner" else None)
+    if name.startswith("PLAN_") and name not in ("PLAN_LIST", "PLAN_CREATE"):
+        return PlanFacts(responsible_id=me if sc.basis == "assignee" else other,
+                         risk_owner_id=me if sc.basis == "risk_owner" else None, asset_owner_id=other)
     if name.startswith("THREAT_") and name not in ("THREAT_LIST", "THREAT_LIST_ARCHIVED", "THREAT_CREATE"):
         return ThreatFacts(archived=archived)
     if name in ("USER_READ", "USER_UPDATE"):
@@ -88,6 +91,7 @@ class World:
     user_id: int = 0          # „inna osoba”: właściciel cudzego aktywa, autor cudzych działań
     colleague_id: int = 0     # osoba bez odpowiedzialności (cel zmiany roli, nowy właściciel)
     request_id: int = 0       # oczekujący wniosek o rolę
+    plan_id: int = 0
 
 
 _emails = count(1)
@@ -142,6 +146,18 @@ ENDPOINTS: dict[Action, Any] = {
     Action.RISK_ASSIGN_OWNER: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"risk_owner_id": w.colleague_id}),
     Action.RISK_CHOOSE_TREATMENT: lambda w: Call("POST", "/api/v1/risks/{risk_id}/treatment", {"treatment": "mitigate"}),
 
+    Action.PLAN_LIST: lambda w: Call("GET", "/api/v1/plans"),
+    Action.PLAN_READ: lambda w: Call("GET", "/api/v1/plans/{plan_id}"),
+    Action.PLAN_HISTORY: lambda w: Call("GET", "/api/v1/plans/{plan_id}/submissions"),
+    Action.PLAN_CREATE: lambda w: Call("POST", "/api/v1/risks/{risk_id}/plans", {
+        "title": "Kopie zapasowe offline", "annex_a_control": "A.8.13", "responsible_id": w.colleague_id,
+    }),
+    Action.PLAN_UPDATE: lambda w: Call("PATCH", "/api/v1/plans/{plan_id}", {"title": "Kopie offline 3-2-1"}),
+    Action.PLAN_START: lambda w: Call("POST", "/api/v1/plans/{plan_id}/start"),
+    Action.PLAN_SUBMIT: lambda w: Call("POST", "/api/v1/plans/{plan_id}/submissions", {"evidence": "Raport z testu odtworzenia"}),
+    Action.PLAN_VERIFY: lambda w: Call("POST", "/api/v1/plans/{plan_id}/verify", {}),
+    Action.PLAN_REJECT: lambda w: Call("POST", "/api/v1/plans/{plan_id}/reject", {"note": "Brak raportu z testu"}),
+
     # Pełny dziennik = także cudze działania; własne działania = bez filtra (API zawęża sam).
     Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
@@ -152,7 +168,17 @@ ENDPOINTS: dict[Action, Any] = {
 OUTSIDE_MATRIX = {
     ("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me"), ("GET", "/api/v1/auth/me/responsibilities"),
     ("POST", "/api/v1/auth/change-password"),
+    ("GET", "/api/v1/plans/annex-a-controls"),   # dane referencyjne
     ("GET", "/health"),
+}
+
+
+# Stan zadania potrzebny, żeby operacja w ogóle była możliwa (inaczej 409 zamiast 200).
+PLAN_STATUS_FOR = {
+    Action.PLAN_START: PlanStatus.ASSIGNED,
+    Action.PLAN_SUBMIT: PlanStatus.IN_PROGRESS,
+    Action.PLAN_VERIFY: PlanStatus.SUBMITTED,
+    Action.PLAN_REJECT: PlanStatus.SUBMITTED,
 }
 
 
@@ -162,6 +188,7 @@ def world(db, make_user):
         me = make_user(sc.role)
         other = make_user(OWNER_ROLE)
         colleague = make_user(OWNER_ROLE)
+        make_user(Role.RISK_MANAGER)   # drugi RM: weryfikacja własnego zadania nie jest wyjątkiem
         requester = make_user(Role.ADMIN)
         archived_at = datetime.now(timezone.utc) if sc.state == "archived" else None
         owner_id = me.id if sc.basis == "asset_owner" else other.id
@@ -179,15 +206,22 @@ def world(db, make_user):
         risk = Risk(asset_id=asset.id, threat_id=threat.id, likelihood=3, impact=3, status=RiskStatus.ASSESSED,
                     risk_owner_id=me.id if sc.basis == "risk_owner" else None)
         db.add(risk)
+        db.flush()
+        plan = MitigationPlan(risk_id=risk.id, title="Kopie offline", status=PLAN_STATUS_FOR.get(sc.action, PlanStatus.ASSIGNED),
+                              responsible_id=me.id if sc.basis == "assignee" else other.id)
+        db.add(plan)
+        db.flush()
+        if plan.status == PlanStatus.SUBMITTED:
+            db.add(PlanSubmission(plan_id=plan.id, evidence="Raport z testu", submitted_by_id=plan.responsible_id))
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
-                     request.id)
+                     request.id, plan.id)
     return build
 
 
 def _url(call: Call, w: World) -> str:
     return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
-                            colleague_id=w.colleague_id, request_id=w.request_id)
+                            colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
@@ -238,6 +272,11 @@ CAN_KEYS = {
     Action.RISK_UPDATE: ("edit", "/api/v1/risks/{}"),
     Action.RISK_ASSIGN_OWNER: ("assign_owner", "/api/v1/risks/{}"),
     Action.RISK_CHOOSE_TREATMENT: ("choose_treatment", "/api/v1/risks/{}"),
+    Action.PLAN_UPDATE: ("edit", "/api/v1/plans/{}"),
+    Action.PLAN_START: ("start", "/api/v1/plans/{}"),
+    Action.PLAN_SUBMIT: ("submit", "/api/v1/plans/{}"),
+    Action.PLAN_VERIFY: ("verify", "/api/v1/plans/{}"),
+    Action.PLAN_REJECT: ("reject", "/api/v1/plans/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
 }
 
@@ -250,6 +289,7 @@ def test_can_matches_endpoint(sc: Scenario, client, world):
                  else w.threat_id if sc.action.name.startswith("THREAT_")
                  else w.asset_id if sc.action == Action.RISK_CREATE
                  else w.risk_id if sc.action.name.startswith("RISK_")
+                 else w.plan_id if sc.action.name.startswith("PLAN_")
                  else w.asset_id)
     read = client.get(read_path.format(object_id), headers=headers_for(w.me))
     if read.status_code != 200:

@@ -7,6 +7,7 @@ basis:
   "none"        – użytkownik nie ma odpowiedzialności za obiekt (np. cudze aktywo)
   "asset_owner" – użytkownik jest właścicielem aktywa
   "risk_owner"  – użytkownik jest właścicielem ryzyka (aktywo należy do kogoś innego)
+  "assignee"    – użytkownik jest wykonawcą zadania (w świecie testowym jest też drugi Risk Manager)
   "privileged_role" – nadanie roli uprzywilejowanej (Administrator, Risk Manager, Zarząd, Audytor) bez wniosku
   "own_request"   – wniosek o rolę dotyczy samego rozpatrującego (jedyny członek zarządu, bez wyjątku governance)
 state:
@@ -105,6 +106,24 @@ RULES: list[Rule] = [
     r(Action.RISK_ASSIGN_OWNER, RM, basis="asset_owner"),     # właściciel aktywa nie wyznacza właściciela ryzyka
     r(Action.RISK_CHOOSE_TREATMENT, hidden_from=(EMP,)),      # nikt poza właścicielem ryzyka, także RM
     r(Action.RISK_CHOOSE_TREATMENT, EMP, B, basis="risk_owner"),
+
+    # ── Plany: tworzy i weryfikuje RM, realizuje wykonawca; nikt nie weryfikuje własnego zadania ──
+    r(Action.PLAN_LIST, *BUSINESS),
+    r(Action.PLAN_READ, RM, B, AUD, hidden_from=(EMP,)),
+    r(Action.PLAN_READ, *BUSINESS, basis="assignee"),
+    r(Action.PLAN_READ, *BUSINESS, basis="risk_owner"),
+    r(Action.PLAN_HISTORY, RM, B, AUD, hidden_from=(EMP,)),
+    r(Action.PLAN_HISTORY, *BUSINESS, basis="assignee"),
+    r(Action.PLAN_CREATE, RM),
+    r(Action.PLAN_UPDATE, RM),
+    r(Action.PLAN_START, hidden_from=(EMP,)),                 # cudze zadanie: nikt, także RM
+    r(Action.PLAN_START, RM, EMP, basis="assignee"),
+    r(Action.PLAN_SUBMIT, hidden_from=(EMP,)),
+    r(Action.PLAN_SUBMIT, RM, EMP, basis="assignee"),
+    r(Action.PLAN_VERIFY, RM),
+    r(Action.PLAN_VERIFY, basis="assignee"),                  # własnego zadania nie weryfikuje (jest inny RM)
+    r(Action.PLAN_REJECT, RM),
+    r(Action.PLAN_REJECT, basis="assignee"),
 
     # ── Audit log: pełny tylko audytor; pracownik własne działania ──
     r(Action.AUDIT_READ, AUD),
