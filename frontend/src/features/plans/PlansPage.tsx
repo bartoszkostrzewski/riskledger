@@ -4,7 +4,7 @@ import { usePlans } from "../../api/hooks";
 import type { PlanStatus } from "../../api/types";
 import { PLAN_STATUS_LABEL } from "../../shared/lib/labels";
 import { Card, inputClass, PageHeader } from "../../shared/ui";
-import { PlanList } from "./PlanList";
+import { isOpenPlan, PlanList } from "./PlanList";
 
 /** Wszystkie plany mitygacji widoczne dla zalogowanej osoby. Nowe zadania dodaje się w szczegółach ryzyka. */
 export default function PlansPage() {
@@ -19,7 +19,7 @@ export default function PlansPage() {
     return plans.data
       .filter((p) =>
         (!q || [p.title, p.asset_name, p.threat_name, p.annex_a_control ?? ""].some((x) => x.toLowerCase().includes(q)))
-        && (!status || (status === "open" ? p.status !== "verified" : p.status === status))
+        && (!status || (status === "open" ? isOpenPlan(p) : p.status === status))
         && (!onlyOverdue || p.overdue)
         && (!onlyMine || p.my_relation?.includes("assignee")))
       // Najpierw po terminie, potem według terminu (bez terminu na końcu).

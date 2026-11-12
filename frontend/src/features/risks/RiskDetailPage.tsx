@@ -248,8 +248,9 @@ function RiskPlans({ risk }: { risk: Risk }) {
   const plans = usePlans(`risk_id=${risk.id}`);
   const [adding, setAdding] = useState(false);
   const done = plans.data.filter((p) => p.status === "verified").length;
+  const counted = plans.data.filter((p) => p.status !== "cancelled").length;
   return (
-    <Card title={`Plany mitygacji (${done}/${plans.data.length} zweryfikowanych)`} className="lg:col-span-3"
+    <Card title={`Plany mitygacji (${done}/${counted} zweryfikowanych)`} className="lg:col-span-3"
       action={risk.can?.add_plan && !adding && (
         <button type="button" className={smallButtonClass} onClick={() => setAdding(true)}>Dodaj zadanie</button>
       )}>

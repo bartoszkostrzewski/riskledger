@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import { useAssets, usePlans, useRisks } from "../../api/hooks";
 import type { Risk } from "../../api/types";
-import { PlanList } from "../plans/PlanList";
+import { isOpenPlan, PlanList } from "../plans/PlanList";
 import { Badge, Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
 
@@ -41,7 +41,7 @@ export default function EmployeeDashboard() {
   const owned = risks.data.filter((r) => r.my_relation?.includes("risk_owner") && r.status !== "closed").sort(byScore);
   const decisions = owned.filter((r) => r.can?.choose_treatment && !r.treatment);
   const plans = usePlans();
-  const myTasks = plans.data.filter((p) => p.my_relation?.includes("assignee") && p.status !== "verified");
+  const myTasks = plans.data.filter((p) => p.my_relation?.includes("assignee") && isOpenPlan(p));
   const overdueTasks = myTasks.filter((p) => p.overdue);
 
   return (

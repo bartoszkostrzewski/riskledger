@@ -8,6 +8,9 @@ import { formatDate, formatDateTime, PLAN_STATUS_LABEL, PLAN_STATUS_STYLE } from
 import { Badge, buttonClass, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 import { PlanForm } from "./PlanForm";
 
+/** Zadanie niezakończone: ani zweryfikowane, ani anulowane. */
+export const isOpenPlan = (p: MitigationPlan) => p.status !== "verified" && p.status !== "cancelled";
+
 const DECISION_LABEL = { verified: "Zweryfikowane", rejected: "Odrzucone" } as const;
 
 /** Zgłoszenia wykonania z decyzjami (najnowsze pierwsze). */
@@ -31,6 +34,41 @@ function SubmissionHistory({ planId }: { planId: number }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Anulowanie niezakończonego zadania przez Risk Managera (`can.cancel`), z wymaganym uzasadnieniem. */
+function CancelAction({ plan, onChanged }: { plan: MitigationPlan; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!plan.can?.cancel) return null;
+  if (!open) return <button type="button" className={smallButtonClass} onClick={() => setOpen(true)}>Anuluj zadanie</button>;
+
+  const cancel = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiPost(`/api/v1/plans/${plan.id}/cancel`, { reason });
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
+      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <textarea className={`${inputClass} text-sm`} rows={2} maxLength={4000} value={reason} onChange={(e) => setReason(e.target.value)}
+        placeholder="Dlaczego zadanie nie będzie realizowane (wymagane)" />
+      <p className="text-xs text-slate-500">Anulowane zadanie zostaje w historii i nie liczy się do postępu ani do zamknięcia ryzyka.</p>
+      <div className="flex gap-2">
+        <button type="button" disabled={busy || reason.trim().length < 10} className={buttonClass} onClick={cancel}>Anuluj zadanie</button>
+        <button type="button" className={smallButtonClass} onClick={() => setOpen(false)}>Wróć</button>
+      </div>
+    </div>
   );
 }
 
@@ -147,8 +185,15 @@ export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zad
                         Utworzył: {p.created_by_name ?? "—"}, {formatDateTime(p.created_at)}
                         {p.completed_at && ` · zweryfikowane ${formatDate(p.completed_at)}`}
                       </p>
+                      {p.status === "cancelled" && (
+                        <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-700">
+                          Anulowane przez: {p.cancelled_by_name ?? "—"}{p.cancelled_at && `, ${formatDateTime(p.cancelled_at)}`}
+                          {p.cancel_reason && <span className="block">„{p.cancel_reason}”</span>}
+                        </p>
+                      )}
                       {p.can?.edit && <button type="button" className={smallButtonClass} onClick={() => setEditing(p.id)}>Edytuj zadanie</button>}
                       <PlanActions plan={p} onChanged={changed} />
+                      <CancelAction plan={p} onChanged={changed} />
                     </div>
                     <div>
                       <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Zgłoszenia wykonania</p>

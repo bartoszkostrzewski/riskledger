@@ -178,7 +178,7 @@ export default function RiskSettingsPage() {
                 <Ranges s={current} />
                 <p className="mt-3 text-xs text-slate-500">
                   Od {current.decided_at ? formatDateTime(current.decided_at) : "—"}
-                  {current.decided_by_name && `, zatwierdził(a) ${current.decided_by_name}`}
+                  {current.decided_by_name && `, zatwierdzone przez: ${current.decided_by_name}`}
                 </p>
               </div>
               <LevelGrid t={current} appetite={current.appetite} />

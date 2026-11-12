@@ -61,6 +61,7 @@ export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
   submitted: "Zgłoszone do weryfikacji",
   verified: "Zweryfikowane",
   rejected: "Odrzucone – do poprawy",
+  cancelled: "Anulowane",
 };
 
 export const PLAN_STATUS_STYLE: Record<PlanStatus, string> = {
@@ -69,6 +70,7 @@ export const PLAN_STATUS_STYLE: Record<PlanStatus, string> = {
   submitted: "bg-violet-50 text-violet-800 ring-violet-600/20",
   verified: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
   rejected: "bg-amber-50 text-amber-800 ring-amber-600/20",
+  cancelled: "bg-slate-100 text-slate-500 ring-slate-500/20 line-through",
 };
 
 export const formatDate = (iso: string | null) =>

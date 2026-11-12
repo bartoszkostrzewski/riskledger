@@ -23,8 +23,10 @@ export default function BoardDashboard() {
   const pendingSettings = useRiskSettingsVersions().data.find((v) => v.status === "pending");
   const highOrCritical = risks.filter((r) => r.level === "high" || r.level === "critical");
   const overdue = plans.filter((p) => p.overdue);
-  const done = plans.filter((p) => p.status === "verified").length;
-  const progress = plans.length ? Math.round((done / plans.length) * 100) : 0;
+  // Anulowane zadania nie wchodzą do postępu – nie będą realizowane.
+  const counted = plans.filter((p) => p.status !== "cancelled");
+  const done = counted.filter((p) => p.status === "verified").length;
+  const progress = counted.length ? Math.round((done / counted.length) * 100) : 0;
 
   const byLevel = LEVELS.map((lvl) => ({ level: lvl, label: LEVEL_LABEL[lvl], count: risks.filter((r) => r.level === lvl).length }));
   const top = [...assessed].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 5);
@@ -53,7 +55,7 @@ export default function BoardDashboard() {
         <StatCard label="Otwarte ryzyka" value={risks.length} hint={`${risks.length - assessed.length} czeka na ocenę`} />
         <StatCard label="Wysokie i krytyczne" value={highOrCritical.length} tone={highOrCritical.length ? "critical" : "good"} />
         <StatCard label="Ponad apetytem" value={aboveAppetite.length} tone={aboveAppetite.length ? "warning" : "good"} hint={settings ? `Wynik P×S > ${settings.appetite} (wersja ${settings.version})` : undefined} />
-        <StatCard label="Realizacja planów" value={`${progress}%`} hint={`${done}/${plans.length} zweryfikowanych, ${overdue.length} po terminie`} tone={overdue.length ? "warning" : "neutral"} />
+        <StatCard label="Realizacja planów" value={`${progress}%`} hint={`${done}/${counted.length} zweryfikowanych, ${overdue.length} po terminie`} tone={overdue.length ? "warning" : "neutral"} />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">
