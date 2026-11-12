@@ -1,5 +1,6 @@
 import type {
-  AssetType, Classification, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus, ThreatSource, TreatmentStrategy,
+  AssetType, Classification, CloseReason, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus, ThreatSource,
+  TreatmentStrategy,
 } from "../../api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -94,3 +95,9 @@ export const THREAT_SOURCE_LABEL: Record<ThreatSource, string> = {
 /** Podpis osoby na listach wyboru. E-mail (unikalny klucz) przychodzi z API tylko do osób, które wyznaczają właścicieli. */
 export const personLabel = (p: { full_name: string; email?: string | null }) =>
   p.email ? `${p.full_name} (${p.email})` : p.full_name;
+
+/** Powód zamknięcia ryzyka. */
+export const CLOSE_REASON_LABEL: Record<CloseReason, string> = {
+  no_longer_exists: "Przestało istnieć",
+  reduced: "Zredukowane",
+};

@@ -67,3 +67,4 @@ export type AnnexAControl = Schemas["AnnexAControlRead"];
 /** Wersja apetytu na ryzyko i progów poziomów (obowiązująca, oczekująca albo odrzucona). */
 export type RiskSettings = Schemas["SettingsRead"];
 export type SettingsProposal = Schemas["SettingsProposal"];
+export type CloseReason = Schemas["CloseReason"];

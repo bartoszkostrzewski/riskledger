@@ -3,10 +3,13 @@ import { Link, useParams } from "react-router-dom";
 
 import { apiPatch, apiPost } from "../../api/client";
 import { usePlans, useRisk, useRiskAssessments, useUserDirectory } from "../../api/hooks";
+import type { CloseReason, Risk, RiskUpdate, TreatmentStrategy } from "../../api/types";
+import { useCurrentUser } from "../../auth/session";
 import { PlanForm } from "../plans/PlanForm";
 import { PlanList } from "../plans/PlanList";
-import type { Risk, RiskUpdate, TreatmentStrategy } from "../../api/types";
-import { formatDateTime, personLabel, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
+import {
+  CLOSE_REASON_LABEL, formatDateTime, personLabel, RISK_STATUS_LABEL, TREATMENT_LABEL,
+} from "../../shared/lib/labels";
 import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
 
@@ -182,6 +185,64 @@ function AssessmentHistory({ riskId }: { riskId: number }) {
   );
 }
 
+const CLOSE_HINT: Record<CloseReason, string> = {
+  no_longer_exists: "Aktywo lub zagrożenie przestało istnieć (np. system wycofany). Zamyka Risk Manager z uzasadnieniem.",
+  reduced: "Zabezpieczenia wdrożone, zadania zweryfikowane, ryzyko szczątkowe w granicach apetytu. Potwierdza właściciel ryzyka.",
+};
+
+function CloseForm({ risk, reason, onSaved }: { risk: Risk; reason: CloseReason; onSaved: () => void }) {
+  const [justification, setJustification] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const { busy, error, run } = useSave(onSaved);
+  const allowed = !!risk.can?.[`close_${reason}`];
+  const blockers = risk.close_blockers?.[reason] ?? [];
+
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-200 p-4">
+      <p className="text-sm font-medium">{CLOSE_REASON_LABEL[reason]}</p>
+      <p className="text-xs text-slate-500">{CLOSE_HINT[reason]}</p>
+      {blockers.length > 0 ? (
+        <ul className="list-disc space-y-1 pl-5 text-sm text-amber-800">
+          {blockers.map((b) => <li key={b}>{b}</li>)}
+        </ul>
+      ) : allowed && (
+        <>
+          <ErrorNote error={error} />
+          <textarea className={`${inputClass} text-sm`} rows={2} maxLength={4000} value={justification}
+            onChange={(e) => setJustification(e.target.value)} placeholder="Uzasadnienie (wymagane)" />
+          <input className={`${inputClass} text-sm`} maxLength={4000} value={evidence} onChange={(e) => setEvidence(e.target.value)}
+            placeholder="Dowód (opcjonalnie), np. link do decyzji albo raportu" />
+          <button type="button" disabled={busy || justification.trim().length < 10} className={buttonClass}
+            onClick={() => run(() => apiPost(`/api/v1/risks/${risk.id}/close`, {
+              reason, justification, evidence: evidence.trim() || null,
+            }))}>
+            Zamknij ryzyko
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Zamknięcie ryzyka. Sekcję „zredukowane” widzi właściciel ryzyka, „przestało istnieć” – Risk Manager
+ * (`abilities.assess_risks`); przycisk działa według `can`, a powody blokady podaje API (`close_blockers`).
+ */
+function RiskClosure({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
+  const user = useCurrentUser();
+  const reasons: CloseReason[] = [];
+  if (risk.can?.close_no_longer_exists || user.abilities?.assess_risks) reasons.push("no_longer_exists");
+  if (risk.can?.close_reduced || risk.my_relation?.includes("risk_owner")) reasons.push("reduced");
+  if (risk.status === "closed" || reasons.length === 0) return null;
+  return (
+    <Card title="Zamknięcie ryzyka" className="lg:col-span-3">
+      <div className="grid gap-4 md:grid-cols-2">
+        {reasons.map((reason) => <CloseForm key={reason} risk={risk} reason={reason} onSaved={onSaved} />)}
+      </div>
+    </Card>
+  );
+}
+
 /** Plany mitygacji ryzyka; nowe zadanie dodaje Risk Manager (`can.add_plan`). */
 function RiskPlans({ risk }: { risk: Risk }) {
   const plans = usePlans(`risk_id=${risk.id}`);
@@ -232,6 +293,17 @@ export default function RiskDetailPage() {
     <>
       <Link to="/risks" className="text-sm text-slate-600 hover:underline">← Rejestr ryzyk</Link>
       <PageHeader title={`${r.asset_name} – ${r.threat_name}`} subtitle={`Ryzyko #${r.id} · ${RISK_STATUS_LABEL[r.status]}`} />
+      {r.status === "closed" && (
+        <div role="status" className="mb-6 rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-sm text-slate-800">
+          <p className="font-medium">
+            Ryzyko zamknięte: {r.close_reason ? CLOSE_REASON_LABEL[r.close_reason] : "—"}
+            {r.closed_at && `, ${formatDateTime(r.closed_at)}`}{r.closed_by_name && `, ${r.closed_by_name}`}
+          </p>
+          {r.close_justification && <p className="mt-1">„{r.close_justification}”</p>}
+          {r.close_evidence && <p className="mt-1 break-all text-xs">Dowód: {r.close_evidence}</p>}
+          <p className="mt-1 text-xs text-slate-500">Zamknięte ryzyko jest tylko do odczytu.</p>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Opis" className="lg:col-span-2"
@@ -292,6 +364,8 @@ export default function RiskDetailPage() {
         )}
 
         <RiskPlans risk={r} />
+
+        <RiskClosure risk={r} onSaved={refresh} />
 
         <Card title="Historia ocen" className="lg:col-span-3">
           {/* Nowy klucz po zapisie przeładowuje historię. */}
