@@ -81,3 +81,7 @@ export const THREAT_SOURCE_LABEL: Record<ThreatSource, string> = {
   technical: "Techniczne",
   environmental: "Środowiskowe",
 };
+
+/** Podpis osoby na listach wyboru. E-mail (unikalny klucz) przychodzi z API tylko do osób, które wyznaczają właścicieli. */
+export const personLabel = (p: { full_name: string; email?: string | null }) =>
+  p.email ? `${p.full_name} (${p.email})` : p.full_name;

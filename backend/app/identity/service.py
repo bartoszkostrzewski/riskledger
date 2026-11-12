@@ -16,7 +16,7 @@ from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
 from app import permissions
-from app.identity.schemas import MeRead, PasswordChange, UserCreate, UserRead, UserUpdate
+from app.identity.schemas import MeRead, PasswordChange, UserCreate, UserDirectoryEntry, UserRead, UserUpdate
 from app.permissions import Action, RoleGrantFacts, RoleRequestFacts, UserFacts
 from app.permissions.responsibilities import RESPONSIBILITY_LABEL, Responsibility, can_hold
 # Odpowiedzialności to relacje z obiektami innych modułów; czytamy tylko ich modele, nie routery.
@@ -129,9 +129,17 @@ def create_user(db: Session, actor: User, payload: UserCreate) -> User:
     return user
 
 
-def list_directory(db: Session, actor: User) -> list[User]:
-    ensure(subject_of(actor), Action.USER_DIRECTORY)
-    return db.scalars(select(User).order_by(User.full_name, User.id)).all()
+def list_directory(db: Session, actor: User) -> list[UserDirectoryEntry]:
+    subject = subject_of(actor)
+    ensure(subject, Action.USER_DIRECTORY)
+    # E-mail jako unikalny klucz widzi tylko ten, kto wyznacza właścicieli – reszta dostaje same nazwiska.
+    show_email = any(permissions.authorize(subject, action)
+                     for action in (Action.ASSET_CHANGE_OWNER, Action.RISK_ASSIGN_OWNER))
+    return [
+        UserDirectoryEntry(id=u.id, full_name=u.full_name, role=u.role, is_active=u.is_active,
+                           email=u.email if show_email else None)
+        for u in db.scalars(select(User).order_by(User.full_name, User.id)).all()
+    ]
 
 
 def responsibilities_of(db: Session, user_id: int) -> dict[Responsibility, list[dict]]:

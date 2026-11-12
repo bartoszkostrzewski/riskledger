@@ -48,13 +48,17 @@ class MeRead(UserRead):
 
 
 class UserDirectoryEntry(BaseModel):
-    """Katalog osób dla wszystkich zalogowanych: bez e-maili i dat (minimalizacja danych)."""
-    model_config = ConfigDict(from_attributes=True)
-
+    """Katalog osób dla wszystkich zalogowanych: bez dat i, poza osobami przypisującymi odpowiedzialności,
+    bez e-maili (minimalizacja danych)."""
     id: int
     full_name: str
     role: Role
     is_active: bool
+    email: str | None = Field(
+        default=None,
+        description="Tylko dla osób, które wyznaczają właścicieli (np. Risk Manager): unikalny klucz, żeby nie "
+                    "pomylić osób o tym samym imieniu i nazwisku. Dla pozostałych null",
+    )
 
     @computed_field(description="Odpowiedzialności, które ta osoba może pełnić (np. asset_owner)")
     @property

@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { apiPatch, apiPost } from "../../api/client";
 import { useRisk, useRiskAssessments, useUserDirectory } from "../../api/hooks";
 import type { Risk, RiskUpdate, TreatmentStrategy } from "../../api/types";
-import { formatDateTime, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
+import { formatDateTime, personLabel, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
 import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
 
@@ -100,7 +100,7 @@ function OwnerForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
       <div className="flex flex-wrap gap-2">
         <select className={`${inputClass} w-auto min-w-56`} value={ownerId} onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : "")}>
           <option value="">— brak właściciela —</option>
-          {owners.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+          {owners.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}</option>)}
         </select>
         <button type="button" disabled={busy || !changed} className={buttonClass}
           onClick={() => run(() => apiPatch(`/api/v1/risks/${risk.id}`, { risk_owner_id: ownerId === "" ? null : ownerId }))}>

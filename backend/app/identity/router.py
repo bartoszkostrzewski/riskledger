@@ -81,7 +81,10 @@ def list_users(user: Annotated[User, Depends(permit(Action.USER_LIST))], db: Db)
 
 @users_router.get("/directory", response_model=list[UserDirectoryEntry])
 def user_directory(user: Annotated[User, Depends(permit(Action.USER_DIRECTORY))], db: Db):
-    """Imię, nazwisko i rola wszystkich kont – do wyboru właściciela aktywa lub wykonawcy zadania."""
+    """Imię, nazwisko i rola wszystkich kont – do wyboru właściciela aktywa, ryzyka lub wykonawcy zadania.
+
+    E-mail (unikalny klucz) dostaje tylko osoba, która wyznacza właścicieli; pozostali widzą null.
+    """
     return service.list_directory(db, user)
 
 

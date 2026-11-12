@@ -111,7 +111,9 @@ export interface paths {
         };
         /**
          * User Directory
-         * @description Imię, nazwisko i rola wszystkich kont – do wyboru właściciela aktywa lub wykonawcy zadania.
+         * @description Imię, nazwisko i rola wszystkich kont – do wyboru właściciela aktywa, ryzyka lub wykonawcy zadania.
+         *
+         *     E-mail (unikalny klucz) dostaje tylko osoba, która wyznacza właścicieli; pozostali widzą null.
          */
         get: operations["user_directory_api_v1_users_directory_get"];
         put?: never;
@@ -1177,7 +1179,8 @@ export interface components {
         };
         /**
          * UserDirectoryEntry
-         * @description Katalog osób dla wszystkich zalogowanych: bez e-maili i dat (minimalizacja danych).
+         * @description Katalog osób dla wszystkich zalogowanych: bez dat i, poza osobami przypisującymi odpowiedzialności,
+         *     bez e-maili (minimalizacja danych).
          */
         UserDirectoryEntry: {
             /** Id */
@@ -1187,6 +1190,11 @@ export interface components {
             role: components["schemas"]["Role"];
             /** Is Active */
             is_active: boolean;
+            /**
+             * Email
+             * @description Tylko dla osób, które wyznaczają właścicieli (np. Risk Manager): unikalny klucz, żeby nie pomylić osób o tym samym imieniu i nazwisku. Dla pozostałych null
+             */
+            email?: string | null;
             /**
              * Eligible For
              * @description Odpowiedzialności, które ta osoba może pełnić (np. asset_owner)

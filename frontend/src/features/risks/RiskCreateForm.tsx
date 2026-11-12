@@ -4,6 +4,7 @@ import { apiPost } from "../../api/client";
 import { useAssets, useThreats, useUserDirectory } from "../../api/hooks";
 import type { Risk, RiskCreate } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
+import { personLabel } from "../../shared/lib/labels";
 import { buttonClass, inputClass } from "../../shared/ui";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
 
@@ -103,7 +104,7 @@ export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk
             <select className={`mt-1 ${inputClass}`} value={ownerId}
               onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : "")}>
               <option value="">— wyznaczę później —</option>
-              {owners.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              {owners.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}</option>)}
             </select>
           </label>
         )}

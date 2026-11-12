@@ -109,13 +109,19 @@ def test_auditor_reads_accounts_but_cannot_change_them(client, auth_headers, mak
 
 
 @pytest.mark.parametrize("role", list(Role))
-def test_directory_is_available_to_everyone_without_emails(client, auth_headers, make_user, role):
+def test_directory_is_available_to_everyone_emails_only_for_assigners(client, auth_headers, make_user, role):
     make_user(Role.EMPLOYEE)
     r = client.get("/api/v1/users/directory", headers=auth_headers(role))
     assert r.status_code == 200
-    assert r.json() and all(
-        set(entry) == {"id", "full_name", "role", "is_active", "eligible_for"} for entry in r.json()
+    entries = r.json()
+    assert entries and all(
+        set(entry) == {"id", "full_name", "role", "is_active", "email", "eligible_for"} for entry in entries
     )
+    # E-mail (unikalny klucz) tylko dla wyznaczającego właścicieli, czyli Risk Managera.
+    if role == Role.RISK_MANAGER:
+        assert all(entry["email"] for entry in entries)
+    else:
+        assert all(entry["email"] is None for entry in entries)
 
 
 def test_directory_lists_eligible_responsibilities(client, make_user):

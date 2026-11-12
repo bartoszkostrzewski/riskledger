@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { apiPatch, apiPost } from "../../api/client";
 import type { Asset, AssetCreate, AssetType, AssetUpdate, Classification, DirectoryEntry } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
-import { ASSET_TYPE_LABEL, CIA_LABEL, CLASSIFICATION_LABEL } from "../../shared/lib/labels";
+import { ASSET_TYPE_LABEL, CIA_LABEL, CLASSIFICATION_LABEL, personLabel } from "../../shared/lib/labels";
 import { buttonClass, inputClass } from "../../shared/ui";
 
 type FormState = Required<Omit<AssetCreate, "description" | "location" | "owner_id">> & {
@@ -130,7 +130,7 @@ export function AssetForm({ asset, directory, onSaved, onCancel }: {
             <select className={`mt-1 ${inputClass}`} value={form.owner_id ?? ""}
               onChange={(e) => set("owner_id", e.target.value ? Number(e.target.value) : null)}>
               <option value="">— brak właściciela —</option>
-              {owners.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.is_active ? "" : " (nieaktywne)"}</option>)}
+              {owners.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}{p.is_active ? "" : " (nieaktywne)"}</option>)}
             </select>
           ) : (
             <span className="mt-1 block rounded-md bg-slate-50 px-3 py-2 text-slate-700">
