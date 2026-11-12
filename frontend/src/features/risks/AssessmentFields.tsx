@@ -1,5 +1,6 @@
 import { LEVEL_LABEL } from "../../shared/lib/labels";
 import { riskLevel } from "../../shared/lib/risk";
+import { useRiskSettings } from "../../shared/RiskSettingsContext";
 import { inputClass } from "../../shared/ui";
 
 /** Wartości formularza oceny; puste szczątkowe = brak oceny szczątkowej. */
@@ -41,6 +42,9 @@ export function AssessmentFields({ value, onChange, suggestedImpact }: {
   suggestedImpact?: number;
 }) {
   const set = <K extends keyof AssessmentForm>(key: K, v: AssessmentForm[K]) => onChange({ ...value, [key]: v });
+  // Poziom w podglądzie według obowiązujących progów; właściwy poziom i tak liczy backend.
+  const { settings } = useRiskSettings();
+  const levelLabel = (score: number) => (settings ? ` (${LEVEL_LABEL[riskLevel(score, settings)]})` : "");
   const score = value.likelihood * value.impact;
   const residualSet = value.residual_likelihood !== "" && value.residual_impact !== "";
   const residualScore = residualSet ? Number(value.residual_likelihood) * Number(value.residual_impact) : null;
@@ -80,7 +84,7 @@ export function AssessmentFields({ value, onChange, suggestedImpact }: {
         </label>
         <div className="text-sm">
           <span className="font-medium text-slate-700">Wynik</span>
-          <p className="mt-1 py-2 tabular-nums">{value.likelihood} × {value.impact} = <strong>{score}</strong> ({LEVEL_LABEL[riskLevel(score)]})</p>
+          <p className="mt-1 py-2 tabular-nums">{value.likelihood} × {value.impact} = <strong>{score}</strong>{levelLabel(score)}</p>
         </div>
       </div>
 
@@ -96,7 +100,7 @@ export function AssessmentFields({ value, onChange, suggestedImpact }: {
         <div className="text-sm">
           <span className="text-slate-600">Wynik szczątkowy</span>
           <p className="mt-1 py-2 tabular-nums">
-            {residualScore != null ? <>{residualScore} ({LEVEL_LABEL[riskLevel(residualScore)]})</> : "—"}
+            {residualScore != null ? <>{residualScore}{levelLabel(residualScore)}</> : "—"}
           </p>
         </div>
       </div>

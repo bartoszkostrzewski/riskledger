@@ -1,18 +1,22 @@
 import type { RiskLevel } from "../../api/types";
 
-// Kopia progów z backend/app/services/risk.py – wyłącznie do kolorowania macierzy w UI.
-// Źródłem prawdy jest backend (pole `level` w odpowiedzi API).
-export function riskLevel(score: number): RiskLevel {
-  if (score <= 4) return "low";
-  if (score <= 9) return "medium";
-  if (score <= 16) return "high";
-  return "critical";
+/** Progi poziomów z obowiązującej wersji (`/api/v1/risk-settings`) – górne granice low, medium, high. */
+export interface Thresholds {
+  low_max: number;
+  medium_max: number;
+  high_max: number;
 }
 
-// ZAŁOŻENIE tymczasowe: apetyt na ryzyko = górna granica poziomu „medium”.
-// Docelowo konfigurowalny i zwracany przez API.
-export const RISK_APPETITE = 9;
-export const isAboveAppetite = (score: number) => score > RISK_APPETITE;
+/**
+ * Poziom wyniku według progów z API – do kolorowania macierzy i podglądu w formularzu.
+ * Poziomy ryzyk w tabelach podaje backend (pole `level`), tu nie ma żadnej kopii wartości.
+ */
+export function riskLevel(score: number, t: Thresholds): RiskLevel {
+  if (score <= t.low_max) return "low";
+  if (score <= t.medium_max) return "medium";
+  if (score <= t.high_max) return "high";
+  return "critical";
+}
 
 export const LEVELS: RiskLevel[] = ["low", "medium", "high", "critical"];
 

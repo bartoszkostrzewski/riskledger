@@ -63,3 +63,7 @@ export type PlanStatus = Schemas["PlanStatus"];
 export type Submission = Schemas["SubmissionRead"];
 /** Kontrola ISO/IEC 27001:2022 Annex A (dane referencyjne). */
 export type AnnexAControl = Schemas["AnnexAControlRead"];
+
+/** Wersja apetytu na ryzyko i progów poziomów (obowiązująca, oczekująca albo odrzucona). */
+export type RiskSettings = Schemas["SettingsRead"];
+export type SettingsProposal = Schemas["SettingsProposal"];

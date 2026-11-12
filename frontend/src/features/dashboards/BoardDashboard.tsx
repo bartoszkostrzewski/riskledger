@@ -1,14 +1,15 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 
-import { usePlans, useRisks, useRoleRequests } from "../../api/hooks";
+import { usePlans, useRisks, useRiskSettingsVersions, useRoleRequests } from "../../api/hooks";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { LEVEL_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
-import { isAboveAppetite, LEVELS, LEVEL_STYLE, RISK_APPETITE } from "../../shared/lib/risk";
+import { LEVELS, LEVEL_STYLE } from "../../shared/lib/risk";
+import { useRiskSettings } from "../../shared/RiskSettingsContext";
 
-/** Widok zarządu: obraz ryzyka (odczyt) i decyzje zarządu – na razie wnioski o role uprzywilejowane. */
+/** Widok zarządu: obraz ryzyka (odczyt) i decyzje zarządu: apetyt na ryzyko i wnioski o role uprzywilejowane. */
 export default function BoardDashboard() {
   const requests = useRoleRequests();
   const pendingRequests = requests.data.filter((r) => r.status === "pending");
@@ -17,7 +18,9 @@ export default function BoardDashboard() {
 
   const risks = allRisks.filter((r) => r.status !== "closed");
   const assessed = risks.filter((r) => r.score != null);
-  const aboveAppetite = assessed.filter((r) => isAboveAppetite(r.score ?? 0));
+  const aboveAppetite = assessed.filter((r) => r.above_appetite);
+  const { settings } = useRiskSettings();
+  const pendingSettings = useRiskSettingsVersions().data.find((v) => v.status === "pending");
   const highOrCritical = risks.filter((r) => r.level === "high" || r.level === "critical");
   const overdue = plans.filter((p) => p.overdue);
   const done = plans.filter((p) => p.status === "verified").length;
@@ -30,6 +33,14 @@ export default function BoardDashboard() {
     <>
       <PageHeader title="Panel zarządu" subtitle="Profil ryzyka organizacji i decyzje zarządu" />
 
+      {pendingSettings && (
+        <div className="mb-6 rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-900">
+          Risk Manager wnioskuje o zmianę apetytu na ryzyko (apetyt {settings?.appetite} → <b>{pendingSettings.appetite}</b>,
+          progi {pendingSettings.low_max} / {pendingSettings.medium_max} / {pendingSettings.high_max}).{" "}
+          <Link to="/risk-settings" className="font-medium underline">Rozpatrz wniosek →</Link>
+        </div>
+      )}
+
       <div className="mb-6">
         <Card title={`Wnioski o role do decyzji (${pendingRequests.length})`}>
           {requests.error
@@ -41,7 +52,7 @@ export default function BoardDashboard() {
       <StatGrid>
         <StatCard label="Otwarte ryzyka" value={risks.length} hint={`${risks.length - assessed.length} czeka na ocenę`} />
         <StatCard label="Wysokie i krytyczne" value={highOrCritical.length} tone={highOrCritical.length ? "critical" : "good"} />
-        <StatCard label="Ponad apetytem" value={aboveAppetite.length} tone={aboveAppetite.length ? "warning" : "good"} hint={`Wynik P×S > ${RISK_APPETITE}`} />
+        <StatCard label="Ponad apetytem" value={aboveAppetite.length} tone={aboveAppetite.length ? "warning" : "good"} hint={settings ? `Wynik P×S > ${settings.appetite} (wersja ${settings.version})` : undefined} />
         <StatCard label="Realizacja planów" value={`${progress}%`} hint={`${done}/${plans.length} zweryfikowanych, ${overdue.length} po terminie`} tone={overdue.length ? "warning" : "neutral"} />
       </StatGrid>
 

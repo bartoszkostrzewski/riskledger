@@ -1,6 +1,7 @@
 import type { Risk } from "../api/types";
 import { LEVEL_LABEL } from "./lib/labels";
-import { LEVELS, LEVEL_STYLE, riskLevel } from "./lib/risk";
+import { LEVELS, LEVEL_STYLE, riskLevel, type Thresholds } from "./lib/risk";
+import { useRiskSettings } from "./RiskSettingsContext";
 
 const SCALE = [1, 2, 3, 4, 5];
 
@@ -9,6 +10,9 @@ const SCALE = [1, 2, 3, 4, 5];
  * liczba = ile ryzyk w niej leży. Tryb „residual” pomija ryzyka bez oceny szczątkowej.
  */
 export function RiskHeatmap({ risks, mode = "inherent" }: { risks: Risk[]; mode?: "inherent" | "residual" }) {
+  // Kolory komórek według obowiązujących progów z API.
+  const { settings } = useRiskSettings();
+  if (!settings) return <p className="text-sm text-slate-500">Ładowanie progów…</p>;
   const counts = new Map<string, number>();
   for (const r of risks) {
     const l = mode === "inherent" ? r.likelihood : r.residual_likelihood;
@@ -27,7 +31,7 @@ export function RiskHeatmap({ risks, mode = "inherent" }: { risks: Risk[]; mode?
         <div className="flex-1">
           <div className="grid grid-cols-[1.25rem_repeat(5,minmax(0,1fr))] gap-0.5">
             {[...SCALE].reverse().map((l) => (
-              <Row key={l} l={l} counts={counts} />
+              <Row key={l} l={l} counts={counts} thresholds={settings} />
             ))}
             <div />
             {SCALE.map((i) => (
@@ -49,13 +53,13 @@ export function RiskHeatmap({ risks, mode = "inherent" }: { risks: Risk[]; mode?
   );
 }
 
-function Row({ l, counts }: { l: number; counts: Map<string, number> }) {
+function Row({ l, counts, thresholds }: { l: number; counts: Map<string, number>; thresholds: Thresholds }) {
   return (
     <>
       <div className="flex items-center justify-center text-xs text-slate-500">{l}</div>
       {SCALE.map((i) => {
         const n = counts.get(`${l}-${i}`) ?? 0;
-        const lvl = riskLevel(l * i);
+        const lvl = riskLevel(l * i, thresholds);
         return (
           <div
             key={i}

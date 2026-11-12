@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { HOME_BY_ROLE } from "../auth/roles";
 import { useCurrentUser, useSession } from "../auth/session";
 import { ROLE_LABEL } from "../shared/lib/labels";
+import { RiskSettingsProvider } from "../shared/RiskSettingsContext";
 
 export function Layout() {
   const user = useCurrentUser();
@@ -22,6 +23,7 @@ export function Layout() {
           {user.abilities?.list_assets && <NavLink to="/assets" className={linkClass}>Aktywa</NavLink>}
           {user.abilities?.list_risks && <NavLink to="/risks" className={linkClass}>Ryzyka</NavLink>}
           {user.abilities?.list_plans && <NavLink to="/plans" className={linkClass}>Plany mitygacji</NavLink>}
+          {user.abilities?.view_risk_settings && <NavLink to="/risk-settings" className={linkClass}>Apetyt na ryzyko</NavLink>}
           {user.abilities?.list_threats && <NavLink to="/threats" className={linkClass}>Zagrożenia</NavLink>}
         </nav>
       </aside>
@@ -41,7 +43,7 @@ export function Layout() {
           </button>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 md:px-8">
-          <Outlet />
+          <RiskSettingsProvider><Outlet /></RiskSettingsProvider>
         </main>
       </div>
     </div>

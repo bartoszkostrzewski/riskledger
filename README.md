@@ -116,7 +116,9 @@ frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany),
 
 - Aktywo: poufność, integralność, dostępność w skali **1–3**. Krytyczność = max(C, I, A).
 - Ryzyko: prawdopodobieństwo × skutek, oba w skali **1–5**. Wynik 1–25.
-- Poziomy: low ≤ 4, medium ≤ 9, high ≤ 16, critical > 16.
+- Poziomy i apetyt na ryzyko są wersjonowane (`/api/v1/risk-settings`). Wartości początkowe: low ≤ 4, medium ≤ 9,
+  high ≤ 16, critical > 16; apetyt 9 (ryzyko z wynikiem większym jest ponad apetytem). Zmianę proponuje Risk Manager,
+  zatwierdza członek zarządu; każda zmiana to nowa wersja, poprzednie zostają w historii.
 - Sugerowany skutek z krytyczności aktywa: 1 → 1, 2 → 3, 3 → 5 (tylko podpowiedź dla Risk Managera).
 - Każda ocena trafia do historii (`risk_assessments`); ryzyko pokazuje ostatnią, nieodłączną i szczątkową.
 - Strategię (redukcja, akceptacja, transfer, unikanie) proponuje Risk Manager, a wybiera właściciel ryzyka.

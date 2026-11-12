@@ -7,7 +7,7 @@ import { PlanList } from "../plans/PlanList";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { ASSET_TYPE_LABEL, PLAN_STATUS_LABEL } from "../../shared/lib/labels";
-import { isAboveAppetite, RISK_APPETITE } from "../../shared/lib/risk";
+import { useRiskSettings } from "../../shared/RiskSettingsContext";
 
 const OPEN_PLAN_STATUSES: PlanStatus[] = ["assigned", "in_progress", "submitted", "rejected"];
 
@@ -20,7 +20,8 @@ export default function RiskManagerDashboard() {
   const risks = allRisks.filter((r) => r.status !== "closed");
   const toAssess = risks.filter((r) => r.status === "identified");
   // Ponad apetytem i bez decyzji właściciela ryzyka – do dopilnowania przez RM.
-  const missingTreatment = risks.filter((r) => r.score != null && isAboveAppetite(r.score) && !r.treatment);
+  const missingTreatment = risks.filter((r) => r.above_appetite && !r.treatment);
+  const { settings } = useRiskSettings();
   // Właściciel wybrał redukcję, ale nie ma jeszcze żadnego zadania.
   const planned = new Set(plans.data.map((p) => p.risk_id));
   const mitigateWithoutPlan = risks.filter((r) => r.treatment === "mitigate" && !planned.has(r.id));
@@ -44,7 +45,7 @@ export default function RiskManagerDashboard() {
 
       <StatGrid>
         <StatCard label="Do oceny" value={toAssess.length} hint="Zgłoszone, bez oceny" tone={toAssess.length ? "warning" : "good"} />
-        <StatCard label="Ponad apetytem bez strategii" value={missingTreatment.length} hint={`Wynik > ${RISK_APPETITE}`} tone={missingTreatment.length ? "critical" : "good"} />
+        <StatCard label="Ponad apetytem bez strategii" value={missingTreatment.length} hint={settings ? `Wynik > ${settings.appetite}` : undefined} tone={missingTreatment.length ? "critical" : "good"} />
         <StatCard label="Zgłoszenia do weryfikacji" value={toReview.length} tone={toReview.length ? "warning" : "good"} />
         <StatCard label="Zadania po terminie" value={overdue.length} tone={overdue.length ? "critical" : "good"} />
       </StatGrid>

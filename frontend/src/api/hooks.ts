@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiGet } from "./client";
 import type {
-  AnnexAControl, Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RoleRequest, Submission, Threat,
-  User,
+  AnnexAControl, Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RiskSettings, RoleRequest,
+  Submission, Threat, User,
 } from "./types";
 
 /** GET z API ze stanem ładowania/błędu i możliwością przeładowania (np. po zapisie). */
@@ -42,6 +42,7 @@ const NO_ASSESSMENTS: Assessment[] = [];
 const NO_PLANS: MitigationPlan[] = [];
 const NO_SUBMISSIONS: Submission[] = [];
 const NO_CONTROLS: AnnexAControl[] = [];
+const NO_SETTINGS: RiskSettings[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -82,6 +83,9 @@ export const usePlanSubmissions = (id: number) => useApi<Submission[]>(`/api/v1/
 
 /** Kontrole ISO/IEC 27001:2022 Annex A do wyboru w planie. */
 export const useAnnexAControls = () => useApi<AnnexAControl[]>("/api/v1/plans/annex-a-controls", NO_CONTROLS);
+
+/** Wersje apetytu i progów: obowiązująca, oczekujący wniosek, odrzucone; najnowsze pierwsze. */
+export const useRiskSettingsVersions = () => useApi<RiskSettings[]>("/api/v1/risk-settings/versions", NO_SETTINGS);
 
 /** GET /health – działa bez logowania. */
 export function useHealth() {
