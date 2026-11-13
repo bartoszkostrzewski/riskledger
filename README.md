@@ -133,6 +133,13 @@ frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany),
 - Zamknięcie ryzyka: „przestało istnieć” (RM), „zredukowane” (właściciel; zadania zweryfikowane, szczątkowe w apetycie),
   „zaakceptowane” (właściciel; ważna akceptacja).
 
+## Zastępstwa
+
+- Osoba zastępowana (albo Risk Manager) ustawia zastępstwo: zastępca, zakres (aktywa, ryzyka, zadania), daty od–do i powód.
+  Zastępca musi móc pełnić przejmowane odpowiedzialności. Zastępstwo nie zmienia właścicieli, nie przechodzi dalej
+  i wygasa samo; można je odwołać wcześniej.
+- Decyzje zastępcy zapisują, w czyim imieniu je podjął. Rozdział obowiązków obejmuje zastępstwa.
+
 ## Plany mitygacji
 
 - Zadanie wskazuje kontrolę **ISO/IEC 27001:2022 Annex A** (np. `A.8.13`, lista 93 kontroli w
