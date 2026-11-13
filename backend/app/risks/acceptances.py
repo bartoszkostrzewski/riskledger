@@ -249,12 +249,16 @@ def present(acceptance: RiskAcceptance, user: User, other_board: int) -> Accepta
     pending = acceptance.status == AcceptanceStatus.PENDING
     risk_open = acceptance.risk.status != RiskStatus.CLOSED
 
-    def ok(action: Action) -> bool:
-        return permissions.authorize(subject, action, _facts(acceptance, other_board=other_board)).allowed
+    def ok(action: Action, governance: bool = False) -> bool:
+        facts = _facts(acceptance, other_board=other_board, governance=governance)
+        return permissions.authorize(subject, action, facts).allowed
 
     can = {
         "approve": pending and risk_open and ok(Action.ACCEPTANCE_APPROVE),
         "reject": pending and ok(Action.ACCEPTANCE_REJECT),
+        # Jedyny członek zarządu przy własnym ryzyku: decyzja możliwa tylko z jawnym wyjątkiem governance.
+        "approve_governance": pending and risk_open and not ok(Action.ACCEPTANCE_APPROVE)
+        and ok(Action.ACCEPTANCE_APPROVE, governance=True),
         "revoke": acceptance.status in service.CURRENT_ACCEPTANCE and risk_open and ok(Action.ACCEPTANCE_REVOKE),
     }
     return AcceptanceRead(

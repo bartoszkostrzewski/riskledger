@@ -2,14 +2,17 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { apiPatch, apiPost } from "../../api/client";
-import { usePlans, useRisk, useRiskAssessments, useUserDirectory } from "../../api/hooks";
+import { usePlans, useRisk, useRiskAcceptances, useRiskAssessments, useUserDirectory } from "../../api/hooks";
 import type { CloseReason, Risk, RiskUpdate, TreatmentStrategy } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
+import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { PlanForm } from "../plans/PlanForm";
 import { PlanList } from "../plans/PlanList";
 import {
-  CLOSE_REASON_LABEL, formatDateTime, personLabel, RISK_STATUS_LABEL, TREATMENT_LABEL,
+  ACCEPTANCE_STATUS_LABEL, ACCEPTANCE_STATUS_STYLE, CLOSE_REASON_LABEL, formatDate, formatDateTime, personLabel,
+  RISK_STATUS_LABEL, TREATMENT_LABEL,
 } from "../../shared/lib/labels";
+import { useRiskSettings } from "../../shared/RiskSettingsContext";
 import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
 
@@ -244,6 +247,54 @@ function RiskClosure({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
   );
 }
 
+/** Akceptacja ryzyka: formularz właściciela (`can.request_acceptance`) i historia decyzji z akcjami. */
+function RiskAcceptance({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
+  const history = useRiskAcceptances(risk.id);
+  const { settings } = useRiskSettings();
+  const yearAhead = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  const [justification, setJustification] = useState("");
+  const [controls, setControls] = useState("");
+  const [validUntil, setValidUntil] = useState(yearAhead);
+  const { busy, error, run } = useSave(() => { setJustification(""); history.reload(); onSaved(); });
+  if (risk.treatment !== "accept" && history.data.length === 0) return null;
+
+  // Akceptuje się ryzyko, które zostaje: szczątkowe, a bez oceny szczątkowej – nieodłączne (jak w API).
+  const score = risk.residual_score ?? risk.score;
+  const within = settings && score != null ? score <= settings.appetite : null;
+  const changed = () => { history.reload(); onSaved(); };
+
+  return (
+    <Card title="Akceptacja ryzyka" className="lg:col-span-3">
+      {risk.can?.request_acceptance && (
+        <div className="mb-4 space-y-2 rounded-lg border border-slate-200 p-4">
+          <ErrorNote error={error} />
+          {within != null && (
+            <p className={`text-sm ${within ? "text-emerald-800" : "text-violet-800"}`}>
+              Wynik {score} {within ? "≤" : ">"} apetyt {settings?.appetite}:{" "}
+              {within ? "akceptacja będzie ważna od razu (decyzja właściciela ryzyka)." : "wniosek trafi do decyzji członka zarządu."}
+            </p>
+          )}
+          <textarea className={`${inputClass} text-sm`} rows={2} maxLength={4000} value={justification}
+            onChange={(e) => setJustification(e.target.value)} placeholder="Dlaczego akceptujesz ryzyko (wymagane)" />
+          <input className={`${inputClass} text-sm`} maxLength={4000} value={controls} onChange={(e) => setControls(e.target.value)}
+            placeholder="Istniejące zabezpieczenia (opcjonalnie)" />
+          <label className="block text-sm">
+            <span className="text-slate-600">Ważna do</span>
+            <input type="date" className={`mt-1 ${inputClass} w-48`} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+          </label>
+          <button type="button" disabled={busy || justification.trim().length < 10 || !validUntil} className={buttonClass}
+            onClick={() => run(() => apiPost(`/api/v1/risks/${risk.id}/acceptances`, {
+              justification, controls: controls.trim() || null, valid_until: validUntil,
+            }))}>
+            {within === false ? "Złóż wniosek do zarządu" : "Zaakceptuj ryzyko"}
+          </button>
+        </div>
+      )}
+      <AcceptanceList items={history.data} onChanged={changed} empty="Ryzyko nie było jeszcze akceptowane" />
+    </Card>
+  );
+}
+
 /** Plany mitygacji ryzyka; nowe zadanie dodaje Risk Manager (`can.add_plan`). */
 function RiskPlans({ risk }: { risk: Risk }) {
   const plans = usePlans(`risk_id=${risk.id}`);
@@ -349,8 +400,14 @@ export default function RiskDetailPage() {
         <Card title="Strategia postępowania" className="lg:col-span-2">
           <p className="mb-3 text-sm">
             Wybrana: <b>{r.treatment ? TREATMENT_LABEL[r.treatment] : "nie wybrano"}</b>
-            {r.treatment === "accept" && (
-              <span className="mt-1 block text-xs text-amber-700">Akceptacja wymaga osobnej decyzji (w granicach apetytu – właściciel, ponad apetytem – zarząd).</span>
+            {r.acceptance_status && (
+              <Badge className={`ml-2 ${ACCEPTANCE_STATUS_STYLE[r.acceptance_status]}`}>
+                akceptacja: {ACCEPTANCE_STATUS_LABEL[r.acceptance_status]}
+                {r.acceptance_valid_until && r.acceptance_status === "valid" && ` do ${formatDate(r.acceptance_valid_until)}`}
+              </Badge>
+            )}
+            {r.treatment === "accept" && !r.acceptance_status && (
+              <span className="mt-1 block text-xs text-amber-700">Akceptacja wymaga osobnej decyzji (w granicach apetytu – właściciel, ponad apetytem – zarząd) – sekcja „Akceptacja ryzyka” niżej.</span>
             )}
           </p>
           {can.choose_treatment ? <TreatmentForm key={`${r.treatment}-${r.proposed_treatment}`} risk={r} onSaved={refresh} />
@@ -366,6 +423,8 @@ export default function RiskDetailPage() {
         )}
 
         <RiskPlans risk={r} />
+
+        <RiskAcceptance risk={r} onSaved={refresh} />
 
         <RiskClosure risk={r} onSaved={refresh} />
 

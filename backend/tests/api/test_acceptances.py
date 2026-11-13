@@ -238,3 +238,18 @@ def test_above_appetite_mitigation_needs_a_plan(client, h, people, make_risk):
     client.post(f"{RISKS}/{risk_id}/plans", json={"title": "Segmentacja sieci"}, headers=h["rm"])
     r = client.post(f"{RISKS}/{risk_id}/treatment", json={"treatment": "mitigate"}, headers=h["owner"])
     assert r.status_code == 200 and r.json()["status"] == "treating"
+
+
+def test_can_flags_for_governance(client, db, h, people, make_risk):
+    """Właściciel-pracownik nie dostaje formularza decyzji; jedyny członek zarządu – tylko z wyjątkiem."""
+    employee_risk = make_risk(4, 5)
+    _request(client, h, employee_risk)
+    mine = client.get(f"{RISKS}/{employee_risk}/acceptances", headers=h["owner"]).json()[0]["can"]
+    assert mine == {"approve": False, "reject": False, "approve_governance": False, "revoke": True}
+
+    people["board2"].is_active = False
+    db.commit()
+    board_risk = make_risk(4, 5, owner="board")
+    _request(client, h, board_risk, who="board")
+    own = client.get(f"{RISKS}/{board_risk}/acceptances", headers=h["board"]).json()[0]["can"]
+    assert own["approve"] is False and own["approve_governance"] is True

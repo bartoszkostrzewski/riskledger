@@ -972,7 +972,7 @@ export interface components {
             revoke_reason: string | null;
             /**
              * Can
-             * @description Wskazówka dla UI (approve, reject, revoke)
+             * @description Wskazówka dla UI (approve, reject, revoke; approve_governance – tylko z wyjątkiem governance)
              */
             can?: {
                 [key: string]: boolean;

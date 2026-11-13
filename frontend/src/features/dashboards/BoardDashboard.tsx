@@ -1,7 +1,8 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 
-import { usePlans, useRisks, useRiskSettingsVersions, useRoleRequests } from "../../api/hooks";
+import { useAcceptances, usePlans, useRisks, useRiskSettingsVersions, useRoleRequests } from "../../api/hooks";
+import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
@@ -13,6 +14,7 @@ import { useRiskSettings } from "../../shared/RiskSettingsContext";
 export default function BoardDashboard() {
   const requests = useRoleRequests();
   const pendingRequests = requests.data.filter((r) => r.status === "pending");
+  const pendingAcceptances = useAcceptances("status=pending");
   const { data: allRisks } = useRisks();
   const { data: plans } = usePlans();
 
@@ -42,6 +44,13 @@ export default function BoardDashboard() {
           <Link to="/risk-settings" className="font-medium underline">Rozpatrz wniosek →</Link>
         </div>
       )}
+
+      <div className="mb-6">
+        <Card title={`Akceptacja ryzyka ponad apetytem – do decyzji (${pendingAcceptances.data.length})`}>
+          <AcceptanceList items={pendingAcceptances.data} onChanged={pendingAcceptances.reload} showRisk
+            empty="Brak wniosków o akceptację ryzyka" />
+        </Card>
+      </div>
 
       <div className="mb-6">
         <Card title={`Wnioski o role do decyzji (${pendingRequests.length})`}>

@@ -325,4 +325,7 @@ class AcceptanceRead(BaseModel):
     revoked_by_name: str | None
     revoked_at: datetime | None
     revoke_reason: str | None
-    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (approve, reject, revoke)")
+    can: dict[str, bool] = Field(
+        default_factory=dict,
+        description="Wskazówka dla UI (approve, reject, revoke; approve_governance – tylko z wyjątkiem governance)",
+    )

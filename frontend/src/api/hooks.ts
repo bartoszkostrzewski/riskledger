@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiGet } from "./client";
 import type {
-  AnnexAControl, Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RiskSettings, RoleRequest,
-  Submission, Threat, User,
+  Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RiskSettings,
+  RoleRequest, Submission, Threat, User,
 } from "./types";
 
 /** GET z API ze stanem ładowania/błędu i możliwością przeładowania (np. po zapisie). */
@@ -43,6 +43,7 @@ const NO_PLANS: MitigationPlan[] = [];
 const NO_SUBMISSIONS: Submission[] = [];
 const NO_CONTROLS: AnnexAControl[] = [];
 const NO_SETTINGS: RiskSettings[] = [];
+const NO_ACCEPTANCES: Acceptance[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -86,6 +87,14 @@ export const useAnnexAControls = () => useApi<AnnexAControl[]>("/api/v1/plans/an
 
 /** Wersje apetytu i progów: obowiązująca, oczekujący wniosek, odrzucone; najnowsze pierwsze. */
 export const useRiskSettingsVersions = () => useApi<RiskSettings[]>("/api/v1/risk-settings/versions", NO_SETTINGS);
+
+/** Akceptacje ryzyka, najnowsze pierwsze. */
+export const useRiskAcceptances = (riskId: number) =>
+  useApi<Acceptance[]>(`/api/v1/risks/${riskId}/acceptances`, NO_ACCEPTANCES);
+
+/** Kolejki akceptacji, np. "status=pending" (zarząd), "status=review_required", "exception_only=true" (audytor). */
+export const useAcceptances = (query = "") =>
+  useApi<Acceptance[]>(`/api/v1/acceptances${query ? `?${query}` : ""}`, NO_ACCEPTANCES);
 
 /** GET /health – działa bez logowania. */
 export function useHealth() {

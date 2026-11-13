@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 
-import { useAuditLog, useManagedUsers, useRoleRequests } from "../../api/hooks";
+import { useAcceptances, useAuditLog, useManagedUsers, useRoleRequests } from "../../api/hooks";
+import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { MAX_RECOMMENDED_ADMINS } from "../../auth/roles";
 import { IntegrityCheck } from "../audit/IntegrityCheck";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
@@ -26,6 +27,12 @@ const ENTITY_LABEL: Record<string, string> = {
   threats: "Zagrożenia",
   users: "Konta",
   role_requests: "Wnioski o role",
+  risks: "Ryzyka",
+  risk_assessments: "Oceny ryzyk",
+  risk_acceptances: "Akceptacje ryzyk",
+  risk_settings: "Apetyt i progi",
+  mitigation_plans: "Plany mitygacji",
+  plan_submissions: "Zgłoszenia wykonania",
   audit_log: "Audit log",
 };
 
@@ -54,6 +61,7 @@ function ChangesPreview({ entry }: { entry: AuditLogEntry }) {
 
 /** Panel audytora (3. linia obrony): pełny audit log i przegląd kont. Wyłącznie odczyt. */
 export default function AuditorDashboard() {
+  const exceptions = useAcceptances("exception_only=true");
   const [entityType, setEntityType] = useState("");
   const [actorId, setActorId] = useState("");
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -91,6 +99,13 @@ export default function AuditorDashboard() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Integralność audit logu" className="lg:col-span-3">
           <IntegrityCheck />
+        </Card>
+
+        <Card title={`Wyjątki od rozdziału obowiązków – akceptacje ryzyka (${exceptions.data.length})`} className="lg:col-span-3">
+          <p className="mb-3 text-xs text-slate-500">
+            Decyzje jedynego członka zarządu o własnym ryzyku (wyjątek governance) – do kontroli następczej.
+          </p>
+          <AcceptanceList items={exceptions.data} onChanged={exceptions.reload} showRisk empty="Brak wyjątków" />
         </Card>
 
         <Card title="Audit log" className="lg:col-span-3">

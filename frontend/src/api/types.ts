@@ -68,3 +68,6 @@ export type AnnexAControl = Schemas["AnnexAControlRead"];
 export type RiskSettings = Schemas["SettingsRead"];
 export type SettingsProposal = Schemas["SettingsProposal"];
 export type CloseReason = Schemas["CloseReason"];
+/** Decyzja o akceptacji ryzyka (z wynikiem i apetytem z chwili wniosku). `status` uwzględnia termin ważności. */
+export type Acceptance = Schemas["AcceptanceRead"];
+export type AcceptanceStatus = Schemas["AcceptanceStatus"];

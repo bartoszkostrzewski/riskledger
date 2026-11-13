@@ -1,8 +1,9 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 
-import { useAssets, usePlans, useRisks } from "../../api/hooks";
+import { useAcceptances, useAssets, usePlans, useRisks } from "../../api/hooks";
 import type { PlanStatus } from "../../api/types";
+import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { PlanList } from "../plans/PlanList";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
@@ -16,6 +17,9 @@ export default function RiskManagerDashboard() {
   const { data: allRisks } = useRisks();
   const { data: assetList } = useAssets();
   const plans = usePlans();
+  // Akceptacje do przeglądu: ocena wzrosła, nowy apetyt albo minął termin – RM pilnuje ponownej decyzji.
+  const acceptances = useAcceptances();
+  const acceptancesToReview = acceptances.data.filter((a) => a.status === "review_required" || a.status === "expired");
 
   const risks = allRisks.filter((r) => r.status !== "closed");
   const toAssess = risks.filter((r) => r.status === "identified");
@@ -67,6 +71,10 @@ export default function RiskManagerDashboard() {
               </tr>
             ))}
           </Table>
+        </Card>
+
+        <Card title={`Akceptacje do przeglądu (${acceptancesToReview.length})`} className="lg:col-span-3">
+          <AcceptanceList items={acceptancesToReview} onChanged={acceptances.reload} showRisk empty="Wszystkie akceptacje są aktualne" />
         </Card>
 
         <Card title="Zgłoszenia wykonania do weryfikacji" className="lg:col-span-3"

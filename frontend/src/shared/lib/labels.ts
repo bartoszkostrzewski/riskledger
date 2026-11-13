@@ -1,6 +1,6 @@
 import type {
-  AssetType, Classification, CloseReason, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus, ThreatSource,
-  TreatmentStrategy,
+  AcceptanceStatus, AssetType, Classification, CloseReason, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus,
+  ThreatSource, TreatmentStrategy,
 } from "../../api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -103,4 +103,24 @@ export const CLOSE_REASON_LABEL: Record<CloseReason, string> = {
   no_longer_exists: "Przestało istnieć",
   reduced: "Zredukowane",
   accepted: "Zaakceptowane",
+};
+
+export const ACCEPTANCE_STATUS_LABEL: Record<AcceptanceStatus, string> = {
+  pending: "Czeka na decyzję zarządu",
+  rejected: "Odrzucona",
+  valid: "Ważna",
+  review_required: "Do przeglądu",
+  expired: "Wygasła",
+  revoked: "Cofnięta",
+  superseded: "Zastąpiona",
+};
+
+export const ACCEPTANCE_STATUS_STYLE: Record<AcceptanceStatus, string> = {
+  pending: "bg-violet-50 text-violet-800 ring-violet-600/20",
+  rejected: "bg-slate-100 text-slate-600 ring-slate-500/20",
+  valid: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
+  review_required: "bg-amber-50 text-amber-800 ring-amber-600/20",
+  expired: "bg-red-50 text-red-800 ring-red-600/20",
+  revoked: "bg-slate-100 text-slate-600 ring-slate-500/20",
+  superseded: "bg-slate-100 text-slate-500 ring-slate-500/20",
 };
