@@ -352,6 +352,7 @@ export default function RiskDetailPage() {
           <p className="font-medium">
             Ryzyko zamknięte: {r.close_reason ? CLOSE_REASON_LABEL[r.close_reason] : "—"}
             {r.closed_at && `, ${formatDateTime(r.closed_at)}`}{r.closed_by_name && `, ${r.closed_by_name}`}
+            {r.closed_on_behalf_of_name && ` (w zastępstwie: ${r.closed_on_behalf_of_name})`}
           </p>
           {r.close_justification && <p className="mt-1">„{r.close_justification}”</p>}
           {r.close_evidence && <p className="mt-1 break-all text-xs">Dowód: {r.close_evidence}</p>}

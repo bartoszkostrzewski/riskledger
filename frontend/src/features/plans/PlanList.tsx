@@ -21,7 +21,9 @@ function SubmissionHistory({ planId }: { planId: number }) {
     <ol className="space-y-2">
       {history.data.map((s) => (
         <li key={s.id} className="rounded-md border border-slate-200 bg-white p-3 text-sm">
-          <p className="text-xs text-slate-500">{s.submitted_by_name}, {formatDateTime(s.submitted_at)}</p>
+          <p className="text-xs text-slate-500">
+            {s.submitted_by_name}{s.on_behalf_of_name && ` (w zastępstwie: ${s.on_behalf_of_name})`}, {formatDateTime(s.submitted_at)}
+          </p>
           <p className="mt-1 whitespace-pre-line">{s.evidence}</p>
           {s.decision ? (
             <p className="mt-2 text-xs">

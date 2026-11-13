@@ -17,7 +17,7 @@ from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
 from app import permissions
 from app.identity.schemas import MeRead, PasswordChange, UserCreate, UserDirectoryEntry, UserRead, UserUpdate
-from app.permissions import Action, RoleGrantFacts, RoleRequestFacts, UserFacts
+from app.permissions import Action, DelegationFacts, RoleGrantFacts, RoleRequestFacts, UserFacts
 from app.permissions.responsibilities import RESPONSIBILITY_LABEL, Responsibility, can_hold
 # Odpowiedzialności to relacje z obiektami innych modułów; czytamy tylko ich modele, nie routery.
 from app.assets.models import Asset
@@ -300,6 +300,12 @@ def present_me(user: User) -> MeRead:
         "list_plans": ok(Action.PLAN_LIST),
         "view_risk_settings": ok(Action.RISK_SETTINGS_READ),
         "propose_risk_settings": ok(Action.RISK_SETTINGS_PROPOSE),
+        "list_delegations": ok(Action.DELEGATION_LIST),
+        "create_delegation": ok(Action.DELEGATION_CREATE),
+        # Zastępstwo za inną osobę (delegator_id różny od pytającego) – Risk Manager.
+        "delegate_for_others": permissions.authorize(
+            subject, Action.DELEGATION_CREATE, DelegationFacts(delegator_id=0, delegate_id=0),
+        ).allowed,
     }
     return MeRead(**present(user, user).model_dump(), abilities=abilities)
 

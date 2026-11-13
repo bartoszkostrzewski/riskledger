@@ -75,3 +75,6 @@ export type AcceptanceStatus = Schemas["AcceptanceStatus"];
 export type RiskMatrix = Schemas["MatrixRead"];
 /** Liczniki dla paneli (z danych widocznych dla zalogowanej osoby). */
 export type DashboardSummary = Schemas["DashboardSummary"];
+/** Zastępstwo: zastępca przejmuje wybrane odpowiedzialności na czas od–do (status liczy API z dat). */
+export type Delegation = Schemas["DelegationRead"];
+export type DelegationCreate = Schemas["DelegationCreate"];

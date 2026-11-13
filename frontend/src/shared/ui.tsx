@@ -131,4 +131,5 @@ const RELATION_LABEL: Record<string, string> = {
   subject: "Dotyczy Ciebie",
   asset_owner: "Twoje aktywo",
   risk_owner: "Twoje ryzyko",
+  delegate: "Zastępstwo",
 };

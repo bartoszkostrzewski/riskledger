@@ -101,7 +101,8 @@ export function AcceptanceList({ items, onChanged, showRisk = false, empty = "Br
           <p className="mt-1 text-slate-700">„{a.justification}”</p>
           {a.controls && <p className="mt-1 text-xs text-slate-600">Zabezpieczenia: {a.controls}</p>}
           <p className="mt-2 text-xs text-slate-500">
-            Ważna do {formatDate(a.valid_until)} · wniosek: {a.requested_by_name}, {formatDateTime(a.requested_at)}
+            Ważna do {formatDate(a.valid_until)} · wniosek: {a.requested_by_name}
+            {a.on_behalf_of_name && ` (w zastępstwie: ${a.on_behalf_of_name})`}, {formatDateTime(a.requested_at)}
             {a.decided_by_name && ` · decyzja: ${a.decided_by_name}${a.decided_at ? `, ${formatDateTime(a.decided_at)}` : ""}`}
           </p>
           {a.decision_note && <p className="text-xs text-slate-600">Decyzja: „{a.decision_note}”</p>}

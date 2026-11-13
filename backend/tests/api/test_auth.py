@@ -109,17 +109,18 @@ def test_my_responsibilities(client, db, make_user):
 ABILITIES = {"list_assets", "create_asset", "assign_asset_owner", "view_archived_assets",
              "list_threats", "create_threat", "view_archived_threats", "list_risks", "create_risk",
              "assess_risks", "assign_risk_owner", "list_plans",
-             "view_risk_settings", "propose_risk_settings"}
+             "view_risk_settings", "propose_risk_settings", "list_delegations", "create_delegation",
+             "delegate_for_others"}
 
 
 @pytest.mark.parametrize("role, granted", [
     (Role.RISK_MANAGER, ABILITIES),
     (Role.EMPLOYEE, {"list_assets", "create_asset", "list_threats", "list_risks", "create_risk", "list_plans",
-                    "view_risk_settings"}),
+                    "view_risk_settings", "list_delegations", "create_delegation"}),
     (Role.BOARD, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats", "list_risks",
-                 "list_plans", "view_risk_settings"}),
+                 "list_plans", "view_risk_settings", "list_delegations", "create_delegation"}),
     (Role.AUDITOR, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats", "list_risks",
-                   "list_plans", "view_risk_settings"}),
+                   "list_plans", "view_risk_settings", "list_delegations"}),
     (Role.ADMIN, set()),   # bez dostępu do danych biznesowych
 ])
 def test_me_abilities(client, make_user, role, granted):
