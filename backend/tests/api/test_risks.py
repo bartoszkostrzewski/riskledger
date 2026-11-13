@@ -73,7 +73,8 @@ def test_asset_owner_reports_risk_without_assessment(client, h, people, asset, t
     assert body["my_relation"] == ["asset_owner"]
     assert body["suggested_impact"] == 5 and body["asset_criticality"] == 3
     assert body["can"] == {"assess": False, "edit": False, "assign_owner": False, "choose_treatment": False,
-                           "add_plan": False, "close_no_longer_exists": False, "close_reduced": False}
+                           "add_plan": False, "close_no_longer_exists": False, "close_reduced": False,
+                           "close_accepted": False, "request_acceptance": False}
 
 
 @pytest.mark.parametrize("extra", [
@@ -183,8 +184,9 @@ def test_inactive_user_cannot_become_risk_owner(client, db, h, people, asset, th
 
 
 @pytest.mark.parametrize("treatment, status", [("mitigate", "treating"), ("accept", "assessed"), ("avoid", "treating")])
-def test_risk_owner_chooses_treatment(client, h, people, asset, threats, treatment, status):
+def test_risk_owner_chooses_treatment(client, db, h, people, asset, threats, treatment, status):
     risk_id = _assessed(client, h, asset, threats[0], risk_owner_id=people["risk_owner"].id)["id"]
+    _plan(db, risk_id, "assigned")   # ryzyko 20 jest ponad apetytem: redukcja wymaga planu
     client.patch(f"{RISKS}/{risk_id}", json={"proposed_treatment": "mitigate"}, headers=h["rm"])
 
     seen = client.get(f"{RISKS}/{risk_id}", headers=h["risk_owner"]).json()
@@ -264,13 +266,13 @@ def _plan(db, risk_id, status):
 def _reduced(client, db, h, people, asset, threats, residual=(1, 2), plan="verified"):
     """Ryzyko w postępowaniu, z właścicielem, oceną szczątkową i zadaniem w podanym stanie."""
     risk_id = _assessed(client, h, asset, threats[0], risk_owner_id=people["risk_owner"].id)["id"]
+    if plan:
+        _plan(db, risk_id, plan)   # przed wyborem strategii: ryzyko ponad apetytem wymaga planu
     client.post(f"{RISKS}/{risk_id}/treatment", json={"treatment": "mitigate"}, headers=h["risk_owner"])
     if residual:
         client.post(f"{RISKS}/{risk_id}/assessments", json={
             "likelihood": 4, "impact": 5, "residual_likelihood": residual[0], "residual_impact": residual[1],
         }, headers=h["rm"])
-    if plan:
-        _plan(db, risk_id, plan)
     return risk_id
 
 

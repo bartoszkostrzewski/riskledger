@@ -2,7 +2,7 @@
 
 Kolejność sprawdzeń w każdej operacji: odczyt (cudze ryzyko = 404) → uprawnienie (403) → stan obiektu (409).
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -21,7 +21,10 @@ from app.permissions import Action, RiskFacts, ThreatFacts
 from app.permissions.responsibilities import Responsibility, can_hold, eligible_label
 from app.risks import scoring, workflow
 from app.risks import settings as risk_settings
-from app.risks.models import CloseReason, Risk, RiskAssessment, RiskSettings, RiskStatus, TreatmentStrategy
+from app.risks.models import (
+    AcceptanceStatus, CloseReason, PlanStatus, Risk, RiskAcceptance, RiskAssessment, RiskSettings, RiskStatus,
+    TreatmentStrategy,
+)
 from app.risks.schemas import (
     AssessmentCreate, AssessmentRead, RiskClose, RiskCreate, RiskRead, RiskUpdate, TreatmentChoice,
 )
@@ -38,7 +41,8 @@ def facts_of(risk: Risk) -> RiskFacts:
 
 def _load_options():
     return (selectinload(Risk.asset), selectinload(Risk.threat), selectinload(Risk.risk_owner),
-            selectinload(Risk.reported_by), selectinload(Risk.closed_by), selectinload(Risk.plans))
+            selectinload(Risk.reported_by), selectinload(Risk.closed_by), selectinload(Risk.plans),
+            selectinload(Risk.acceptances))
 
 
 def _get(db: Session, risk_id: int, *, lock: bool = False) -> Risk:
@@ -214,6 +218,7 @@ def assess_risk(db: Session, user: User, risk_id: int, payload: AssessmentCreate
     before = audit.snapshot(risk)
     _apply_assessment(db, user, risk, payload)
     audit.record(db, actor=user, action=AuditAction.UPDATE, entity=risk, before=before)
+    _review_acceptance_after_assessment(db, user, risk)
     db.commit()
     return _get(db, risk.id)
 
@@ -224,11 +229,25 @@ def choose_treatment(db: Session, user: User, risk_id: int, payload: TreatmentCh
     _ensure_open(risk)
     if not risk.assessed:
         raise Conflict("Najpierw Risk Manager musi ocenić ryzyko")
+    active = current_acceptance(risk)
+    if payload.treatment != TreatmentStrategy.ACCEPT and active is not None and active.status in ACTIVE_ACCEPTANCE:
+        raise Conflict("Ryzyko ma oczekującą albo ważną akceptację – najpierw ją cofnij")
+    if payload.treatment != TreatmentStrategy.ACCEPT:
+        blocker = workflow.treating_blocker(
+            scoring.is_above_appetite(risk.score, risk_settings.current(db).appetite),
+            sum(p.status != PlanStatus.CANCELLED for p in risk.plans),
+        )
+        if blocker:
+            raise Conflict(blocker)
 
     before = audit.snapshot(risk)
     risk.treatment = payload.treatment
-    # Akceptacja to osobna decyzja (z apetytem na ryzyko), więc do tego czasu ryzyko zostaje ocenione.
-    _move(risk, RiskStatus.ASSESSED if payload.treatment == TreatmentStrategy.ACCEPT else RiskStatus.TREATING)
+    # Akceptacja to osobna decyzja (z apetytem na ryzyko), więc do tego czasu ryzyko zostaje ocenione
+    # (zaakceptowane zostaje zaakceptowane – ponowny wybór akceptacji nic nie zmienia).
+    if payload.treatment != TreatmentStrategy.ACCEPT:
+        _move(risk, RiskStatus.TREATING)
+    elif risk.status != RiskStatus.ACCEPTED:
+        _move(risk, RiskStatus.ASSESSED)
     audit.record(db, actor=user, action=AuditAction.UPDATE, entity=risk, before=before)
     db.commit()
     return _get(db, risk.id)
@@ -247,6 +266,7 @@ def _close_blockers(risk: Risk, reason: CloseReason, appetite: int) -> list[str]
     return workflow.close_blockers(
         reason.value, status=risk.status.value, plan_statuses=[p.status.value for p in risk.plans],
         residual_score=risk.residual_score, appetite=appetite,
+        acceptance_valid=acceptance_status(current_acceptance(risk)) == AcceptanceStatus.VALID,
     )
 
 
@@ -298,6 +318,13 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
         "choose_treatment": ok(Action.RISK_CHOOSE_TREATMENT) and open_ and risk.assessed,
         "add_plan": ok(Action.PLAN_CREATE) and open_,
     }
+    acceptance = current_acceptance(risk)
+    acc_status = acceptance_status(acceptance)
+    # Nowa akceptacja: strategia „akceptacja”, ryzyko ocenione, brak oczekującej i ważnej (wygasła nie blokuje).
+    can["request_acceptance"] = (
+        ok(Action.ACCEPTANCE_REQUEST) and open_ and risk.assessed and risk.treatment == TreatmentStrategy.ACCEPT
+        and acc_status not in (AcceptanceStatus.PENDING, AcceptanceStatus.VALID)
+    )
     blockers = {reason.value: _close_blockers(risk, reason, cfg.appetite) for reason in CloseReason}
     for reason in CloseReason:
         allowed = permissions.authorize(subject, Action.RISK_CLOSE, RiskFacts(
@@ -322,6 +349,8 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
         created_at=risk.created_at, close_reason=risk.close_reason, closed_at=risk.closed_at,
         closed_by_name=risk.closed_by.full_name if risk.closed_by else None,
         close_justification=risk.close_justification, close_evidence=risk.close_evidence, close_blockers=blockers,
+        acceptance_id=acceptance.id if acceptance else None, acceptance_status=acc_status,
+        acceptance_valid_until=acceptance.valid_until if acceptance else None,
         my_relation=relation, can=can,
     )
 
@@ -351,3 +380,38 @@ def _present_assessment(entry: RiskAssessment, thresholds: scoring.Thresholds) -
         rationale=entry.rationale, assessed_by_id=entry.assessed_by_id,
         assessed_by_name=entry.assessed_by.full_name, assessed_at=entry.assessed_at,
     )
+
+
+# ───────────────────────────── Akceptacja (stan ryzyka) ─────────────────────────────
+# Oczekująca albo ważna akceptacja blokuje kolejną (UNIQUE w bazie) i zmianę strategii.
+ACTIVE_ACCEPTANCE = frozenset({AcceptanceStatus.PENDING, AcceptanceStatus.VALID})
+CURRENT_ACCEPTANCE = ACTIVE_ACCEPTANCE | {AcceptanceStatus.REVIEW_REQUIRED}
+
+
+def current_acceptance(risk: Risk) -> RiskAcceptance | None:
+    """Najnowsza akceptacja, która jeszcze „żyje”: oczekuje, obowiązuje albo czeka na przegląd."""
+    return next((a for a in reversed(risk.acceptances) if a.status in CURRENT_ACCEPTANCE), None)
+
+
+def acceptance_status(acceptance: RiskAcceptance | None, today: date | None = None) -> AcceptanceStatus | None:
+    """Status z uwzględnieniem terminu: po valid_until ważna albo „do przeglądu” jest wygasła."""
+    if acceptance is None:
+        return None
+    return AcceptanceStatus(workflow.effective_acceptance_status(
+        acceptance.status.value, acceptance.valid_until, today or date.today(),
+    ))
+
+
+def _review_acceptance_after_assessment(db: Session, user: User, risk: Risk) -> None:
+    """Wzrost oceny po akceptacji: ważna akceptacja przechodzi do przeglądu i wymaga ponownej decyzji."""
+    acceptance = current_acceptance(risk)
+    if acceptance is None or acceptance.status != AcceptanceStatus.VALID or risk.score is None:
+        return
+    reason = workflow.review_after_assessment(
+        acceptance.accepted_score, workflow.accepted_score(risk.score, risk.residual_score),
+    )
+    if reason:
+        before = audit.snapshot(acceptance)
+        acceptance.status = AcceptanceStatus.REVIEW_REQUIRED
+        acceptance.review_reason = reason
+        audit.record(db, actor=user, action=AuditAction.UPDATE, entity=acceptance, before=before)

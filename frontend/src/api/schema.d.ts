@@ -478,6 +478,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risks/{risk_id}/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Risk Acceptances
+         * @description Akceptacje ryzyka, najnowsze pierwsze.
+         */
+        get: operations["risk_acceptances_api_v1_risks__risk_id__acceptances_get"];
+        put?: never;
+        /**
+         * Request Acceptance
+         * @description Właściciel ryzyka akceptuje ryzyko: w granicach apetytu decyzja od razu, ponad apetytem wniosek do zarządu.
+         */
+        post: operations["request_acceptance_api_v1_risks__risk_id__acceptances_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plans/annex-a-controls": {
         parameters: {
             query?: never;
@@ -727,6 +751,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Acceptances
+         * @description Kolejki: `status=pending` (zarząd), `review_required` / `expired` (przegląd), `exception_only` (audytor).
+         */
+        get: operations["list_acceptances_api_v1_acceptances_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acceptances/{acceptance_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Acceptance
+         * @description Członek zarządu inny niż właściciel ryzyka akceptuje ryzyko ponad apetytem.
+         */
+        post: operations["approve_acceptance_api_v1_acceptances__acceptance_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acceptances/{acceptance_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Acceptance
+         * @description Odrzucenie wniosku z uzasadnieniem.
+         */
+        post: operations["reject_acceptance_api_v1_acceptances__acceptance_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/acceptances/{acceptance_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Acceptance
+         * @description Cofnięcie przez akceptującego albo zarząd (oczekujący wniosek wycofuje jego autor); ryzyko wraca do decyzji.
+         */
+        post: operations["revoke_acceptance_api_v1_acceptances__acceptance_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-log": {
         parameters: {
             query?: never;
@@ -797,6 +901,126 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptanceApprove */
+        AcceptanceApprove: {
+            /** Note */
+            note?: string | null;
+            /**
+             * Governance Exception
+             * @description Jedyny członek zarządu decyduje o akceptacji własnego ryzyka (oznaczony wyjątek)
+             * @default false
+             */
+            governance_exception: boolean;
+        };
+        /** AcceptanceRead */
+        AcceptanceRead: {
+            /** Id */
+            id: number;
+            /** Risk Id */
+            risk_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** Threat Name */
+            threat_name: string;
+            /** @description Status z uwzględnieniem terminu ważności (expired liczone z daty) */
+            status: components["schemas"]["AcceptanceStatus"];
+            /** Accepted Score */
+            accepted_score: number;
+            /**
+             * Appetite
+             * @description Apetyt w chwili wniosku
+             */
+            appetite: number;
+            /** Settings Version */
+            settings_version: number | null;
+            /** Within Appetite */
+            within_appetite: boolean;
+            /** Justification */
+            justification: string;
+            /** Controls */
+            controls: string | null;
+            /**
+             * Valid Until
+             * Format: date
+             */
+            valid_until: string;
+            /** Requested By Name */
+            requested_by_name: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /**
+             * Exception
+             * @description governance – jedyny członek zarządu zdecydował o własnym ryzyku
+             */
+            exception: string | null;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Revoked By Name */
+            revoked_by_name: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Revoke Reason */
+            revoke_reason: string | null;
+            /**
+             * Can
+             * @description Wskazówka dla UI (approve, reject, revoke)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
+        /** AcceptanceReject */
+        AcceptanceReject: {
+            /**
+             * Note
+             * @description Uzasadnienie odrzucenia (wymagane)
+             */
+            note: string;
+            /**
+             * Governance Exception
+             * @default false
+             */
+            governance_exception: boolean;
+        };
+        /**
+         * AcceptanceRequest
+         * @description Akceptacja właściciela ryzyka. W granicach apetytu obowiązuje od razu, ponad apetytem trafia do zarządu.
+         */
+        AcceptanceRequest: {
+            /** Justification */
+            justification: string;
+            /**
+             * Controls
+             * @description Istniejące zabezpieczenia, które ograniczają ryzyko
+             */
+            controls?: string | null;
+            /**
+             * Valid Until
+             * Format: date
+             * @description Termin ważności akceptacji (po nim ryzyko wraca do decyzji)
+             */
+            valid_until: string;
+        };
+        /** AcceptanceRevoke */
+        AcceptanceRevoke: {
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * AcceptanceStatus
+         * @description Akceptacja ryzyka. Aktywne (blokują kolejną): PENDING i VALID.
+         * @enum {string}
+         */
+        AcceptanceStatus: "pending" | "rejected" | "valid" | "review_required" | "expired" | "revoked" | "superseded";
         /** AnnexAControlRead */
         AnnexAControlRead: {
             /** Code */
@@ -1079,7 +1303,7 @@ export interface components {
          * @description Powód zamknięcia ryzyka; wymagania sprawdza risks/workflow.py.
          * @enum {string}
          */
-        CloseReason: "no_longer_exists" | "reduced";
+        CloseReason: "no_longer_exists" | "reduced" | "accepted";
         /** FieldChange */
         FieldChange: {
             /** Old */
@@ -1415,6 +1639,14 @@ export interface components {
             close_justification: string | null;
             /** Close Evidence */
             close_evidence: string | null;
+            /**
+             * Acceptance Id
+             * @description Bieżąca akceptacja (oczekująca, ważna, do przeglądu)
+             */
+            acceptance_id?: number | null;
+            acceptance_status?: components["schemas"]["AcceptanceStatus"] | null;
+            /** Acceptance Valid Until */
+            acceptance_valid_until?: string | null;
             /**
              * Close Blockers
              * @description Niespełnione warunki zamknięcia dla każdego powodu (pusta lista = warunki spełnione)
@@ -2954,6 +3186,72 @@ export interface operations {
             };
         };
     };
+    risk_acceptances_api_v1_risks__risk_id__acceptances_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_acceptance_api_v1_risks__risk_id__acceptances_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     annex_a_controls_api_v1_plans_annex_a_controls_get: {
         parameters: {
             query?: never;
@@ -3408,6 +3706,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_acceptances_api_v1_acceptances_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AcceptanceStatus"] | null;
+                exception_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_acceptance_api_v1_acceptances__acceptance_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                acceptance_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceApprove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_acceptance_api_v1_acceptances__acceptance_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                acceptance_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceReject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_acceptance_api_v1_acceptances__acceptance_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                acceptance_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceRevoke"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceRead"];
                 };
             };
             /** @description Validation Error */

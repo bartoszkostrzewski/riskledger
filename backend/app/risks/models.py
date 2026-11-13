@@ -3,8 +3,8 @@ import enum
 from datetime import date, datetime
 
 from sqlalchemy import (
-    CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func,
-    text,
+    Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, Text, UniqueConstraint,
+    func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +27,7 @@ class CloseReason(str, enum.Enum):
     """Powód zamknięcia ryzyka; wymagania sprawdza risks/workflow.py."""
     NO_LONGER_EXISTS = "no_longer_exists"   # przestało istnieć – decyduje Risk Manager
     REDUCED = "reduced"                     # zredukowane – potwierdza właściciel ryzyka
+    ACCEPTED = "accepted"                   # zaakceptowane – ważna akceptacja, potwierdza właściciel ryzyka
 
 
 class TreatmentStrategy(str, enum.Enum):
@@ -131,6 +132,9 @@ class Risk(Base):
     plans: Mapped[list["MitigationPlan"]] = relationship(back_populates="risk")
     assessments: Mapped[list["RiskAssessment"]] = relationship(
         back_populates="risk", order_by="RiskAssessment.id",
+    )
+    acceptances: Mapped[list["RiskAcceptance"]] = relationship(
+        back_populates="risk", order_by="RiskAcceptance.id",
     )
 
     @property
@@ -296,3 +300,72 @@ class RiskSettings(Base):
     @property
     def thresholds(self) -> scoring.Thresholds:
         return scoring.Thresholds(self.low_max, self.medium_max, self.high_max)
+
+
+class AcceptanceStatus(str, enum.Enum):
+    """Akceptacja ryzyka. Aktywne (blokują kolejną): PENDING i VALID."""
+    PENDING = "pending"                  # ponad apetytem: czeka na decyzję zarządu
+    REJECTED = "rejected"                # zarząd odrzucił wniosek
+    VALID = "valid"                      # obowiązuje
+    REVIEW_REQUIRED = "review_required"  # ocena wzrosła albo nowy apetyt przekroczony – do ponownej decyzji
+    EXPIRED = "expired"                  # minął termin ważności
+    REVOKED = "revoked"                  # cofnięta przez akceptującego albo zarząd
+    SUPERSEDED = "superseded"            # zastąpiona nowszą decyzją
+
+
+class RiskAcceptance(Base):
+    """Decyzja o akceptacji ryzyka z wynikiem i apetytem z chwili decyzji. Historia się nie zmienia –
+    zmienia się tylko status (przegląd, wygaśnięcie, cofnięcie, zastąpienie)."""
+    __tablename__ = "risk_acceptances"
+    __table_args__ = (
+        # Najwyżej jedna oczekująca albo ważna akceptacja ryzyka naraz.
+        Index("uq_risk_acceptances_active", "risk_id", unique=True,
+              postgresql_where=text("status IN ('PENDING', 'VALID')"),
+              sqlite_where=text("status IN ('PENDING', 'VALID')")),
+        CheckConstraint("accepted_score BETWEEN 1 AND 25", name="ck_risk_acceptance_score"),
+        # Oczekująca nie ma decyzji; wynik decyzji ma datę. Cofnięta może jej nie mieć (wycofany wniosek).
+        CheckConstraint(
+            "(status = 'PENDING' AND decided_at IS NULL) OR status = 'REVOKED' OR "
+            "(status NOT IN ('PENDING', 'REVOKED') AND decided_at IS NOT NULL)",
+            name="ck_risk_acceptance_decided",
+        ),
+        CheckConstraint("decided_at IS NULL OR decided_by_id IS NOT NULL", name="ck_risk_acceptance_decider"),
+        CheckConstraint("status <> 'REJECTED' OR decision_note IS NOT NULL", name="ck_risk_acceptance_reject_note"),
+        CheckConstraint(
+            "(status = 'REVOKED') = (revoked_at IS NOT NULL AND revoked_by_id IS NOT NULL AND revoke_reason IS NOT NULL)",
+            name="ck_risk_acceptance_revoked",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    risk_id: Mapped[int] = mapped_column(ForeignKey("risks.id", ondelete="RESTRICT"), index=True)
+    status: Mapped[AcceptanceStatus] = mapped_column(
+        SAEnum(AcceptanceStatus, name="acceptance_status", native_enum=False, length=20)
+    )
+    # Stan w chwili wniosku: akceptowany wynik (szczątkowy, a bez niego nieodłączny) i obowiązujący apetyt.
+    accepted_score: Mapped[int] = mapped_column(Integer)
+    settings_id: Mapped[int] = mapped_column(ForeignKey("risk_settings.id", ondelete="RESTRICT"))
+    appetite: Mapped[int] = mapped_column(Integer)
+    within_appetite: Mapped[bool] = mapped_column(Boolean)
+    justification: Mapped[str] = mapped_column(Text)
+    controls: Mapped[str | None] = mapped_column(Text)        # istniejące zabezpieczenia
+    valid_until: Mapped[date] = mapped_column(Date)
+
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    decision_basis: Mapped[str | None] = mapped_column(String(30))   # risk_owner / role
+    exception: Mapped[str | None] = mapped_column(String(40))        # governance (jednoosobowy zarząd)
+    review_reason: Mapped[str | None] = mapped_column(Text)          # dlaczego do przeglądu
+
+    revoked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoke_reason: Mapped[str | None] = mapped_column(Text)
+
+    risk: Mapped[Risk] = relationship(back_populates="acceptances")
+    settings: Mapped[RiskSettings] = relationship()
+    requested_by: Mapped[User] = relationship(foreign_keys=[requested_by_id])
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
+    revoked_by: Mapped[User | None] = relationship(foreign_keys=[revoked_by_id])

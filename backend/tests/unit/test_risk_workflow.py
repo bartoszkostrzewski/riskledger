@@ -58,3 +58,37 @@ def test_closed_cannot_be_closed_again():
 def test_cancelled_tasks_do_not_block_closure():
     assert blockers(wf.REDUCED, plans=("verified", "cancelled")) == []
     assert blockers(wf.NO_LONGER_EXISTS, plans=("cancelled", "cancelled")) == []
+
+
+def test_accepted_closure_needs_valid_acceptance():
+    ok = wf.close_blockers(wf.ACCEPTED_REASON, status=wf.ACCEPTED, plan_statuses=(), residual_score=None,
+                           appetite=9, acceptance_valid=True)
+    assert ok == []
+    no = wf.close_blockers(wf.ACCEPTED_REASON, status=wf.ACCEPTED, plan_statuses=("assigned",), residual_score=None,
+                           appetite=9, acceptance_valid=False)
+    assert "ważną akceptacją" in no[0] and "Niezakończone zadania: 1" in no[1]
+
+
+def test_accepted_score_prefers_residual():
+    assert wf.accepted_score(16, 6) == 6 and wf.accepted_score(16, None) == 16
+
+
+def test_effective_status_expires():
+    from datetime import date
+    today = date(2026, 11, 13)
+    assert wf.effective_acceptance_status("valid", date(2026, 11, 12), today) == "expired"
+    assert wf.effective_acceptance_status("review_required", date(2026, 11, 12), today) == "expired"
+    assert wf.effective_acceptance_status("valid", date(2026, 11, 13), today) == "valid"
+    assert wf.effective_acceptance_status("revoked", date(2020, 1, 1), today) == "revoked"
+
+
+def test_review_rules():
+    assert wf.review_after_assessment(9, 9) is None and "wzrosła z 9 do 12" in wf.review_after_assessment(9, 12)
+    assert wf.review_after_appetite(9, True, 6) is not None
+    assert wf.review_after_appetite(9, True, 9) is None
+    assert wf.review_after_appetite(16, False, 6) is None   # akceptacja zarządu ponad apetytem zostaje
+
+
+def test_treating_blocker():
+    assert wf.treating_blocker(True, 0) is not None
+    assert wf.treating_blocker(True, 1) is None and wf.treating_blocker(False, 0) is None

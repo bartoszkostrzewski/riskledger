@@ -1,6 +1,6 @@
 """Testy generowane z macierzy uprawnień (scenarios.py): silnik (unit) i endpointy (API)."""
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from itertools import count
 from typing import Any
 
@@ -12,9 +12,12 @@ from app.assets.models import Asset, AssetType
 from app.identity.models import RoleRequest, RoleRequestStatus
 from app.identity.roles import Role
 from app.main import app
-from app.permissions import Action, AssetFacts, PlanFacts, RiskFacts, Subject, ThreatFacts, UserFacts
+from app.permissions import AcceptanceFacts, Action, AssetFacts, PlanFacts, RiskFacts, Subject, ThreatFacts, UserFacts
 from app.permissions.types import RoleGrantFacts, RoleRequestFacts
-from app.risks.models import MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskSettings, RiskStatus, SettingsStatus
+from app.risks.models import (
+    AcceptanceStatus, MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskAcceptance, RiskSettings, RiskStatus,
+    SettingsStatus, TreatmentStrategy,
+)
 from app.threats.models import Threat, ThreatSource
 from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for
@@ -30,6 +33,12 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
     name = sc.action.name
     if name.startswith("ASSET_") and name not in ("ASSET_LIST", "ASSET_LIST_ARCHIVED"):
         return AssetFacts(owner_id=me if sc.basis == "asset_owner" else other, archived=archived)
+    if sc.action in (Action.ACCEPTANCE_APPROVE, Action.ACCEPTANCE_REJECT, Action.ACCEPTANCE_REVOKE):
+        mine = sc.basis == "risk_owner"
+        return AcceptanceFacts(risk_owner_id=me if mine else other, decided_by_id=me if mine else other,
+                               other_board_members=0 if mine else 1)
+    if sc.action in (Action.ACCEPTANCE_REQUEST, Action.ACCEPTANCE_HISTORY):
+        return RiskFacts(asset_owner_id=other, risk_owner_id=me if sc.basis == "risk_owner" else None)
     if name.startswith("RISK_") and name != "RISK_LIST":
         return RiskFacts(asset_owner_id=me if sc.basis == "asset_owner" else other,
                          risk_owner_id=me if sc.basis == "risk_owner" else None,
@@ -96,6 +105,7 @@ class World:
     request_id: int = 0       # oczekujący wniosek o rolę
     plan_id: int = 0
     settings_id: int = 0      # oczekujący wniosek o zmianę apetytu
+    acceptance_id: int = 0
 
 
 _emails = count(1)
@@ -153,6 +163,18 @@ ENDPOINTS: dict[Action, Any] = {
         "reason": CLOSE_REASON[w.basis], "justification": "System wycofany z użytku w październiku",
     }),
 
+    Action.ACCEPTANCE_LIST: lambda w: Call("GET", "/api/v1/acceptances"),
+    Action.ACCEPTANCE_HISTORY: lambda w: Call("GET", "/api/v1/risks/{risk_id}/acceptances"),
+    Action.ACCEPTANCE_REQUEST: lambda w: Call("POST", "/api/v1/risks/{risk_id}/acceptances", {
+        "justification": "Koszt zabezpieczeń przewyższa możliwą stratę",
+        "valid_until": (date.today() + timedelta(days=180)).isoformat(),
+    }),
+    Action.ACCEPTANCE_APPROVE: lambda w: Call("POST", "/api/v1/acceptances/{acceptance_id}/approve", {}),
+    Action.ACCEPTANCE_REJECT: lambda w: Call("POST", "/api/v1/acceptances/{acceptance_id}/reject",
+                                             {"note": "Za wysokie ryzyko"}),
+    Action.ACCEPTANCE_REVOKE: lambda w: Call("POST", "/api/v1/acceptances/{acceptance_id}/revoke",
+                                             {"reason": "Zmiana sytuacji biznesowej"}),
+
     Action.RISK_SETTINGS_READ: lambda w: Call("GET", "/api/v1/risk-settings"),
     Action.RISK_SETTINGS_HISTORY: lambda w: Call("GET", "/api/v1/risk-settings/versions"),
     Action.RISK_SETTINGS_PROPOSE: lambda w: Call("POST", "/api/v1/risk-settings/versions", {
@@ -188,6 +210,34 @@ OUTSIDE_MATRIX = {
     ("GET", "/api/v1/plans/annex-a-controls"),   # dane referencyjne
     ("GET", "/health"),
 }
+
+
+ACCEPTANCE_ACTIONS = (Action.ACCEPTANCE_REQUEST, Action.ACCEPTANCE_APPROVE, Action.ACCEPTANCE_REJECT,
+                      Action.ACCEPTANCE_REVOKE)
+
+
+def _acceptance_for(db, sc: Scenario, risk: Risk, me, other) -> int:
+    """Ryzyko ze strategią akceptacji; wniosek oczekujący (decyzja zarządu) albo ważna akceptacja (cofnięcie)."""
+    if sc.action not in ACCEPTANCE_ACTIONS:
+        return 0
+    risk.treatment = TreatmentStrategy.ACCEPT
+    if sc.action == Action.ACCEPTANCE_REQUEST:
+        return 0
+    mine = sc.basis == "risk_owner"
+    revoking = sc.action == Action.ACCEPTANCE_REVOKE
+    if revoking:
+        risk.status = RiskStatus.ACCEPTED
+    acceptance = RiskAcceptance(
+        risk_id=risk.id, accepted_score=9, settings_id=1, appetite=9, within_appetite=revoking,
+        justification="Akceptacja testowa", valid_until=date.today() + timedelta(days=90),
+        requested_by_id=me.id if mine else other.id,
+        status=AcceptanceStatus.VALID if revoking else AcceptanceStatus.PENDING,
+        decided_by_id=(me.id if mine else other.id) if revoking else None,
+        decided_at=datetime.now(timezone.utc) if revoking else None,
+    )
+    db.add(acceptance)
+    db.flush()
+    return acceptance.id
 
 
 # Stan zadania potrzebny, żeby operacja w ogóle była możliwa (inaczej 409 zamiast 200).
@@ -242,16 +292,17 @@ def world(db, make_user):
             db.add(proposal)
             db.flush()
             settings_id = proposal.id
+        acceptance_id = _acceptance_for(db, sc, risk, me, other)
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
-                     request.id, plan.id, settings_id)
+                     request.id, plan.id, settings_id, acceptance_id)
     return build
 
 
 def _url(call: Call, w: World) -> str:
     return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
-                            settings_id=w.settings_id)
+                            settings_id=w.settings_id, acceptance_id=w.acceptance_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)

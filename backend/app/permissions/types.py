@@ -56,6 +56,14 @@ class Action(str, enum.Enum):
     RISK_CHOOSE_TREATMENT = "risk_choose_treatment"  # decyzja właściciela ryzyka
     RISK_CLOSE = "risk_close"                        # przestało istnieć (RM) albo zredukowane (właściciel ryzyka)
 
+    # Akceptacja ryzyka
+    ACCEPTANCE_LIST = "acceptance_list"           # kolejki: wnioski do zarządu, przeglądy, wyjątki
+    ACCEPTANCE_HISTORY = "acceptance_history"     # akceptacje konkretnego ryzyka
+    ACCEPTANCE_REQUEST = "acceptance_request"     # właściciel ryzyka: decyzja w apetycie albo wniosek ponad nim
+    ACCEPTANCE_APPROVE = "acceptance_approve"     # zarząd: akceptacja ponad apetytem
+    ACCEPTANCE_REJECT = "acceptance_reject"
+    ACCEPTANCE_REVOKE = "acceptance_revoke"       # akceptujący albo zarząd
+
     # Apetyt na ryzyko i progi poziomów (wersjonowane)
     RISK_SETTINGS_READ = "risk_settings_read"         # obowiązująca wersja
     RISK_SETTINGS_HISTORY = "risk_settings_history"   # wszystkie wersje i wnioski
@@ -110,6 +118,16 @@ class RiskFacts:
 
 
 @dataclass(frozen=True)
+class AcceptanceFacts:
+    """Akceptacja ryzyka: właściciel ryzyka, kto zdecydował i stan zarządu (wyjątek governance)."""
+    risk_owner_id: int | None
+    decided_by_id: int | None = None
+    # Liczba INNYCH aktywnych członków zarządu – potrzebna do wyjątku jednoosobowego zarządu.
+    other_board_members: int = 1
+    governance_confirmed: bool = False
+
+
+@dataclass(frozen=True)
 class PlanFacts:
     """Plan mitygacji: wykonawca oraz odpowiedzialności z ryzyka, którego dotyczy."""
     responsible_id: int | None
@@ -145,7 +163,9 @@ class RoleRequestFacts:
     governance_confirmed: bool = False
 
 
-Facts = AssetFacts | ThreatFacts | RiskFacts | PlanFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
+Facts = (
+    AssetFacts | ThreatFacts | RiskFacts | AcceptanceFacts | PlanFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
+)
 
 
 # ───────────────────────────── Decyzja ─────────────────────────────

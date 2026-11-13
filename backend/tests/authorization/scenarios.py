@@ -109,6 +109,19 @@ RULES: list[Rule] = [
     r(Action.RISK_CLOSE, RM, hidden_from=(EMP,)),           # „przestało istnieć”: tylko RM
     r(Action.RISK_CLOSE, EMP, B, basis="risk_owner"),        # „zredukowane”: potwierdza właściciel ryzyka, nie RM
 
+    # ── Akceptacja: właściciel w apetycie, zarząd ponad apetytem; zarząd nie akceptuje własnego ryzyka ──
+    r(Action.ACCEPTANCE_LIST, *BUSINESS),
+    r(Action.ACCEPTANCE_HISTORY, RM, B, AUD, hidden_from=(EMP,)),
+    r(Action.ACCEPTANCE_HISTORY, *BUSINESS, basis="risk_owner"),
+    r(Action.ACCEPTANCE_REQUEST, hidden_from=(EMP,)),          # cudze ryzyko: nikt
+    r(Action.ACCEPTANCE_REQUEST, EMP, B, basis="risk_owner"),
+    r(Action.ACCEPTANCE_APPROVE, B),
+    r(Action.ACCEPTANCE_APPROVE, basis="risk_owner"),          # własne ryzyko (bez wyjątku governance): nikt
+    r(Action.ACCEPTANCE_REJECT, B),
+    r(Action.ACCEPTANCE_REJECT, basis="risk_owner"),
+    r(Action.ACCEPTANCE_REVOKE, B, hidden_from=(EMP,)),        # cudzą cofa tylko zarząd
+    r(Action.ACCEPTANCE_REVOKE, EMP, B, basis="risk_owner"),   # właściciel cofa akceptację, którą sam wydał
+
     # ── Apetyt i progi: wnioskuje RM, zatwierdza zarząd; czytają role biznesowe ──
     r(Action.RISK_SETTINGS_READ, *BUSINESS),
     r(Action.RISK_SETTINGS_HISTORY, *BUSINESS),

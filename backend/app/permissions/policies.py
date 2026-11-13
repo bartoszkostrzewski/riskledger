@@ -8,8 +8,8 @@ from typing import Any
 
 from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
 from app.permissions.types import (
-    Action, AssetFacts, Decision, PlanFacts, RiskFacts, RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow,
-    deny,
+    AcceptanceFacts, Action, AssetFacts, Decision, PlanFacts, RiskFacts, RoleGrantFacts, RoleRequestFacts, Subject,
+    ThreatFacts, allow, deny,
 )
 
 Rule = Callable[[Subject, Any], Decision]
@@ -132,6 +132,43 @@ def close_risk(subject: Subject, facts: RiskFacts | None) -> Decision:
     if subject.role != RM and facts.risk_owner_id == subject.id:
         return allow("risk_owner")
     return deny("Zamknięcie ryzyka zredukowanego potwierdza jego właściciel")
+
+
+# ───────────────────────────── Akceptacja ryzyka ─────────────────────────────
+def request_acceptance(subject: Subject, facts: RiskFacts | None) -> Decision:
+    """Akceptację składa właściciel ryzyka: w granicach apetytu decyduje sam, ponad apetytem – wniosek do zarządu."""
+    if subject.role not in (EMP, B):
+        return business(EMP, B)(subject, facts)
+    if facts is None or facts.risk_owner_id == subject.id:
+        return allow("risk_owner")
+    return deny("Akceptację składa właściciel tego ryzyka")
+
+
+def decide_acceptance(subject: Subject, facts: AcceptanceFacts | None) -> Decision:
+    """Akceptacja ponad apetytem: członek zarządu inny niż właściciel ryzyka; jednoosobowy zarząd – wyjątek governance."""
+    if subject.role != B:
+        return business(B)(subject, facts)
+    if facts is None or facts.risk_owner_id != subject.id:
+        return allow("role")
+    if facts.other_board_members > 0:
+        return deny("Akceptację Twojego ryzyka rozpatruje inny członek zarządu")
+    if not facts.governance_confirmed:
+        return deny(
+            "Jesteś jedynym członkiem zarządu i właścicielem tego ryzyka. Decyzja wymaga jawnego potwierdzenia "
+            "wyjątku governance (governance_exception) i uzasadnienia"
+        )
+    return allow("role", exception=GOVERNANCE_EXCEPTION)
+
+
+def revoke_acceptance(subject: Subject, facts: AcceptanceFacts | None) -> Decision:
+    """Cofa akceptujący (np. właściciel, który zaakceptował w apetycie) albo zarząd."""
+    if subject.role == B:
+        return allow("role")
+    if subject.role == EMP and (facts is None or facts.decided_by_id == subject.id):
+        return allow("acceptor")
+    if subject.role == A:
+        return deny(NO_BUSINESS_DATA)
+    return deny("Akceptację cofa osoba, która ją wydała, albo członek zarządu")
 
 
 # ───────────────────────────── Plany mitygacji ─────────────────────────────
@@ -276,6 +313,14 @@ POLICIES: dict[Action, Rule] = {
     Action.RISK_ASSIGN_OWNER: business(RM),
     Action.RISK_CHOOSE_TREATMENT: choose_treatment,
     Action.RISK_CLOSE: close_risk,
+
+    # ── Akceptacja: właściciel w apetycie, zarząd ponad apetytem; nikt nie akceptuje własnego wniosku. ──
+    Action.ACCEPTANCE_LIST: business(*BUSINESS),
+    Action.ACCEPTANCE_HISTORY: read_risk,
+    Action.ACCEPTANCE_REQUEST: request_acceptance,
+    Action.ACCEPTANCE_APPROVE: decide_acceptance,
+    Action.ACCEPTANCE_REJECT: decide_acceptance,
+    Action.ACCEPTANCE_REVOKE: revoke_acceptance,
 
     # ── Apetyt i progi: wnioskuje Risk Manager, zatwierdza zarząd (ISO 27001 6.1.2 – kryteria akceptacji ryzyka). ──
     Action.RISK_SETTINGS_READ: business(*BUSINESS),

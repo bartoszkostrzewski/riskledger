@@ -7,9 +7,10 @@ from app.core.database import get_db
 from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
-from app.risks import annex_a, plans, service, settings
-from app.risks.models import PlanStatus, RiskStatus
+from app.risks import acceptances, annex_a, plans, service, settings
+from app.risks.models import AcceptanceStatus, PlanStatus, RiskStatus
 from app.risks.schemas import (
+    AcceptanceApprove, AcceptanceRead, AcceptanceReject, AcceptanceRequest, AcceptanceRevoke,
     AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCancel, PlanCreate, PlanRead, PlanUpdate, ReviewApprove,
     ReviewReject, RiskClose, RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead,
     SettingsRejection, SubmissionCreate, SubmissionRead, TreatmentChoice,
@@ -206,3 +207,53 @@ def reject_settings(settings_id: int, payload: SettingsRejection,
 def cancel_plan(plan_id: int, payload: PlanCancel, user: Annotated[User, Depends(permit(Action.PLAN_CANCEL))], db: Db):
     """Risk Manager anuluje niezakończone zadanie z uzasadnieniem; zadanie zostaje w historii."""
     return plans.present_one(db, plans.cancel_plan(db, user, plan_id, payload), user)
+
+
+# ───────────────────────────── Akceptacja ryzyka ─────────────────────────────
+@router.post("/{risk_id}/acceptances", response_model=AcceptanceRead, status_code=status.HTTP_201_CREATED)
+def request_acceptance(risk_id: int, payload: AcceptanceRequest,
+                       user: Annotated[User, Depends(permit(Action.ACCEPTANCE_REQUEST))], db: Db):
+    """Właściciel ryzyka akceptuje ryzyko: w granicach apetytu decyzja od razu, ponad apetytem wniosek do zarządu."""
+    return acceptances.present_one(db, acceptances.request(db, user, risk_id, payload), user)
+
+
+@router.get("/{risk_id}/acceptances", response_model=list[AcceptanceRead])
+def risk_acceptances(risk_id: int, user: CurrentUser, db: Db):
+    """Akceptacje ryzyka, najnowsze pierwsze."""
+    return acceptances.list_for_risk(db, user, risk_id)
+
+
+# Brak PATCH i DELETE: decyzji się nie edytuje; zmienia się tylko jej status (przegląd, cofnięcie, wygaśnięcie).
+acceptances_router = APIRouter(prefix="/api/v1/acceptances", tags=["acceptances"])
+
+
+@acceptances_router.get("", response_model=list[AcceptanceRead])
+def list_acceptances(
+    user: Annotated[User, Depends(permit(Action.ACCEPTANCE_LIST))],
+    db: Db,
+    status: AcceptanceStatus | None = None,
+    exception_only: bool = False,
+):
+    """Kolejki: `status=pending` (zarząd), `review_required` / `expired` (przegląd), `exception_only` (audytor)."""
+    return acceptances.list_all(db, user, status=status, exception_only=exception_only)
+
+
+@acceptances_router.post("/{acceptance_id}/approve", response_model=AcceptanceRead)
+def approve_acceptance(acceptance_id: int, payload: AcceptanceApprove,
+                       user: Annotated[User, Depends(permit(Action.ACCEPTANCE_APPROVE))], db: Db):
+    """Członek zarządu inny niż właściciel ryzyka akceptuje ryzyko ponad apetytem."""
+    return acceptances.present_one(db, acceptances.approve(db, user, acceptance_id, payload), user)
+
+
+@acceptances_router.post("/{acceptance_id}/reject", response_model=AcceptanceRead)
+def reject_acceptance(acceptance_id: int, payload: AcceptanceReject,
+                      user: Annotated[User, Depends(permit(Action.ACCEPTANCE_REJECT))], db: Db):
+    """Odrzucenie wniosku z uzasadnieniem."""
+    return acceptances.present_one(db, acceptances.reject(db, user, acceptance_id, payload), user)
+
+
+@acceptances_router.post("/{acceptance_id}/revoke", response_model=AcceptanceRead)
+def revoke_acceptance(acceptance_id: int, payload: AcceptanceRevoke,
+                      user: Annotated[User, Depends(permit(Action.ACCEPTANCE_REVOKE))], db: Db):
+    """Cofnięcie przez akceptującego albo zarząd (oczekujący wniosek wycofuje jego autor); ryzyko wraca do decyzji."""
+    return acceptances.present_one(db, acceptances.revoke(db, user, acceptance_id, payload), user)

@@ -5,7 +5,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 
 from app.risks import annex_a, scoring
 from app.risks.models import (
-    CloseReason, PlanStatus, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy,
+    AcceptanceStatus, CloseReason, PlanStatus, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy,
 )
 from app.risks.scoring import RISK_MAX, RISK_MIN, RiskLevel
 
@@ -115,6 +115,9 @@ class RiskRead(BaseModel):
     closed_by_name: str | None
     close_justification: str | None
     close_evidence: str | None
+    acceptance_id: int | None = Field(default=None, description="Bieżąca akceptacja (oczekująca, ważna, do przeglądu)")
+    acceptance_status: AcceptanceStatus | None = None
+    acceptance_valid_until: date | None = None
     close_blockers: dict[str, list[str]] = Field(
         default_factory=dict,
         description="Niespełnione warunki zamknięcia dla każdego powodu (pusta lista = warunki spełnione)",
@@ -273,3 +276,53 @@ class SettingsRead(BaseModel):
     decided_at: datetime | None = Field(description="Po zatwierdzeniu: data, od której wersja obowiązuje")
     decision_note: str | None
     can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (approve, reject)")
+
+
+# ───────────────────────────── Akceptacja ryzyka ─────────────────────────────
+class AcceptanceRequest(BaseModel):
+    """Akceptacja właściciela ryzyka. W granicach apetytu obowiązuje od razu, ponad apetytem trafia do zarządu."""
+    justification: Annotated[str, Field(min_length=10, max_length=4000)]
+    controls: LongText | None = Field(default=None, description="Istniejące zabezpieczenia, które ograniczają ryzyko")
+    valid_until: date = Field(description="Termin ważności akceptacji (po nim ryzyko wraca do decyzji)")
+
+
+class AcceptanceApprove(BaseModel):
+    note: LongText | None = None
+    governance_exception: bool = Field(
+        default=False, description="Jedyny członek zarządu decyduje o akceptacji własnego ryzyka (oznaczony wyjątek)",
+    )
+
+
+class AcceptanceReject(BaseModel):
+    note: Annotated[str, Field(min_length=5, max_length=4000, description="Uzasadnienie odrzucenia (wymagane)")]
+    governance_exception: bool = False
+
+
+class AcceptanceRevoke(BaseModel):
+    reason: Annotated[str, Field(min_length=10, max_length=4000)]
+
+
+class AcceptanceRead(BaseModel):
+    id: int
+    risk_id: int
+    asset_name: str
+    threat_name: str
+    status: AcceptanceStatus = Field(description="Status z uwzględnieniem terminu ważności (expired liczone z daty)")
+    accepted_score: int
+    appetite: int = Field(description="Apetyt w chwili wniosku")
+    settings_version: int | None
+    within_appetite: bool
+    justification: str
+    controls: str | None
+    valid_until: date
+    requested_by_name: str
+    requested_at: datetime
+    decided_by_name: str | None
+    decided_at: datetime | None
+    decision_note: str | None
+    exception: str | None = Field(description="governance – jedyny członek zarządu zdecydował o własnym ryzyku")
+    review_reason: str | None
+    revoked_by_name: str | None
+    revoked_at: datetime | None
+    revoke_reason: str | None
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (approve, reject, revoke)")

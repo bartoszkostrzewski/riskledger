@@ -188,6 +188,7 @@ function AssessmentHistory({ riskId }: { riskId: number }) {
 const CLOSE_HINT: Record<CloseReason, string> = {
   no_longer_exists: "Aktywo lub zagrożenie przestało istnieć (np. system wycofany). Zamyka Risk Manager z uzasadnieniem.",
   reduced: "Zabezpieczenia wdrożone, zadania zweryfikowane, ryzyko szczątkowe w granicach apetytu. Potwierdza właściciel ryzyka.",
+  accepted: "Ryzyko ma ważną akceptację i nie wymaga dalszego postępowania. Potwierdza właściciel ryzyka.",
 };
 
 function CloseForm({ risk, reason, onSaved }: { risk: Risk; reason: CloseReason; onSaved: () => void }) {

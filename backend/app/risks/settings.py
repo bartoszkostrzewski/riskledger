@@ -94,6 +94,10 @@ def _decide(db: Session, user: User, settings_id: int, action: Action, approve: 
         # Numer nadawany przy zatwierdzeniu; UNIQUE na version chroni przed dwoma takimi samymi numerami.
         proposal.version = (db.scalar(select(func.max(RiskSettings.version))) or 0) + 1
         proposal.status = SettingsStatus.APPROVED
+        # Import lokalny: acceptances korzysta z serwisu ryzyk, który importuje ten moduł.
+        from app.risks.acceptances import review_after_new_appetite
+        db.flush()
+        review_after_new_appetite(db, user, proposal.appetite)
     else:
         proposal.status = SettingsStatus.REJECTED
     audit.record(db, actor=user, action=AuditAction.APPROVE if approve else AuditAction.REJECT,

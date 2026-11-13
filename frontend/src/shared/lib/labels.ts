@@ -102,4 +102,5 @@ export const personLabel = (p: { full_name: string; email?: string | null }) =>
 export const CLOSE_REASON_LABEL: Record<CloseReason, string> = {
   no_longer_exists: "Przestało istnieć",
   reduced: "Zredukowane",
+  accepted: "Zaakceptowane",
 };
