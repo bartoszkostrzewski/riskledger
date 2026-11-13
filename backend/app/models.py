@@ -8,7 +8,7 @@ Relacje:
 """
 from app.assets.models import Asset, AssetType, Classification
 from app.audit.models import AuditAction, AuditLog
-from app.identity.models import Role, RoleRequest, RoleRequestStatus, User
+from app.identity.models import Delegation, Role, RoleRequest, RoleRequestStatus, User
 from app.risks.models import (
     AcceptanceStatus, CloseReason, MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskAcceptance, RiskAssessment,
     RiskSettings, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy,
@@ -18,7 +18,7 @@ from app.threats.models import Threat, ThreatSource
 __all__ = [
     "Asset", "AssetType", "Classification",
     "AuditAction", "AuditLog",
-    "Role", "RoleRequest", "RoleRequestStatus", "User",
+    "Delegation", "Role", "RoleRequest", "RoleRequestStatus", "User",
     "AcceptanceStatus", "CloseReason", "MitigationPlan", "PlanStatus", "PlanSubmission", "Risk", "RiskAcceptance",
     "RiskAssessment", "RiskSettings",
     "RiskStatus", "SettingsStatus", "SubmissionDecision", "TreatmentStrategy",

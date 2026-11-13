@@ -115,6 +115,7 @@ class RiskRead(BaseModel):
     close_reason: CloseReason | None
     closed_at: datetime | None
     closed_by_name: str | None
+    closed_on_behalf_of_name: str | None = Field(default=None, description="Zamknięcie przez zastępcę – w czyim imieniu")
     close_justification: str | None
     close_evidence: str | None
     acceptance_id: int | None = Field(default=None, description="Bieżąca akceptacja (oczekująca, ważna, do przeglądu)")
@@ -198,6 +199,7 @@ class SubmissionRead(BaseModel):
     decided_by_name: str | None
     decided_at: datetime | None
     decision_note: str | None
+    on_behalf_of_name: str | None = Field(default=None, description="Zgłoszenie przez zastępcę – w czyim imieniu")
     exception: str | None = Field(description="np. no_independent_review – wyjątek od rozdziału obowiązków")
 
 
@@ -323,6 +325,7 @@ class AcceptanceRead(BaseModel):
     decided_at: datetime | None
     decision_note: str | None
     exception: str | None = Field(description="governance – jedyny członek zarządu zdecydował o własnym ryzyku")
+    on_behalf_of_name: str | None = Field(default=None, description="Wniosek / decyzja zastępcy – w czyim imieniu")
     review_reason: str | None
     revoked_by_name: str | None
     revoked_at: datetime | None

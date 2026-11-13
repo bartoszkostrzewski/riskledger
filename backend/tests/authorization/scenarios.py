@@ -8,6 +8,8 @@ basis:
   "asset_owner" – użytkownik jest właścicielem aktywa
   "risk_owner"  – użytkownik jest właścicielem ryzyka (aktywo należy do kogoś innego)
   "assignee"    – użytkownik jest wykonawcą zadania (w świecie testowym jest też drugi Risk Manager)
+  "delegator"   – użytkownik jest osobą zastępowaną (zastępstwa)
+  "delegate"    – użytkownik ma aktywne zastępstwo osoby odpowiedzialnej (ryzyko i zadanie należą do niej)
   "privileged_role" – nadanie roli uprzywilejowanej (Administrator, Risk Manager, Zarząd, Audytor) bez wniosku
   "own_request"   – wniosek o rolę dotyczy samego rozpatrującego (jedyny członek zarządu, bez wyjątku governance)
 state:
@@ -149,6 +151,19 @@ RULES: list[Rule] = [
     r(Action.PLAN_REJECT, RM),
     r(Action.PLAN_REJECT, basis="assignee"),
     r(Action.PLAN_CANCEL, RM),
+
+    # ── Zastępstwa: ustawia osoba zastępowana albo RM; odwołuje ona, autor albo RM ──
+    r(Action.DELEGATION_LIST, *BUSINESS),
+    r(Action.DELEGATION_CREATE, RM),                                 # za inną osobę
+    r(Action.DELEGATION_CREATE, RM, EMP, B, basis="delegator"),      # za siebie
+    r(Action.DELEGATION_REVOKE, RM, hidden_from=(EMP,)),
+    r(Action.DELEGATION_REVOKE, RM, EMP, B, basis="delegator"),
+
+    # ── Zastępca (basis „delegate”) działa za osobę zastępowaną; rozdział obowiązków obowiązuje dalej ──
+    r(Action.RISK_READ, *BUSINESS, basis="delegate"),
+    r(Action.RISK_CHOOSE_TREATMENT, EMP, B, basis="delegate"),
+    r(Action.PLAN_START, RM, EMP, basis="delegate"),
+    r(Action.PLAN_VERIFY, basis="delegate"),          # zadanie zastępowanej osoby jest jak własne
 
     # ── Audit log: pełny tylko audytor; pracownik własne działania ──
     r(Action.AUDIT_READ, AUD),

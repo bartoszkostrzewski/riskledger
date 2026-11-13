@@ -134,7 +134,8 @@ def list_submissions(db: Session, user: User, plan_id: int) -> list[SubmissionRe
     ensure(subject_of(user), Action.PLAN_HISTORY, facts_of(plan), not_found=NOT_FOUND)
     entries = db.scalars(
         select(PlanSubmission).where(PlanSubmission.plan_id == plan.id)
-        .options(selectinload(PlanSubmission.submitted_by), selectinload(PlanSubmission.decided_by))
+        .options(selectinload(PlanSubmission.submitted_by), selectinload(PlanSubmission.decided_by),
+                 selectinload(PlanSubmission.on_behalf_of))
         .order_by(PlanSubmission.id.desc())
     ).all()
     return [_present_submission(s) for s in entries]
@@ -196,12 +197,13 @@ def start_plan(db: Session, user: User, plan_id: int) -> MitigationPlan:
 
 def submit_plan(db: Session, user: User, plan_id: int, payload: SubmissionCreate) -> MitigationPlan:
     plan = _readable(db, user, plan_id, lock=True)
-    ensure(subject_of(user), Action.PLAN_SUBMIT, facts_of(plan))
+    granted = ensure(subject_of(user), Action.PLAN_SUBMIT, facts_of(plan))
     _ensure_risk_open(plan.risk)
     if plan.status not in SUBMITTABLE:
         raise Conflict("Zgłoszenie już czeka na weryfikację albo zadanie jest zweryfikowane")
 
-    submission = PlanSubmission(plan_id=plan.id, evidence=payload.evidence, submitted_by_id=user.id)
+    submission = PlanSubmission(plan_id=plan.id, evidence=payload.evidence, submitted_by_id=user.id,
+                                on_behalf_of_id=granted.on_behalf_of)
     db.add(submission)
     before = audit.snapshot(plan)
     plan.status = PlanStatus.SUBMITTED
@@ -293,8 +295,11 @@ def present(plan: MitigationPlan, user: User, other_rms: int) -> PlanRead:
         # Anulowanie także przy zarchiwizowanym aktywie – to droga do zamknięcia ryzyka „przestało istnieć”.
         "cancel": ok(Action.PLAN_CANCEL) and plan.risk.status != RiskStatus.CLOSED and plan.status not in FINISHED,
     }
-    relation = [name for name, who in (("assignee", plan.responsible_id), ("risk_owner", plan.risk.risk_owner_id),
-                                       ("asset_owner", plan.risk.asset.owner_id)) if who == user.id]
+    pairs = (("assignee", plan.responsible_id), ("risk_owner", plan.risk.risk_owner_id),
+             ("asset_owner", plan.risk.asset.owner_id))
+    relation = [name for name, who in pairs if who == user.id]
+    if any((name, who) in subject.substitutes for name, who in pairs):
+        relation.append("delegate")
     control = annex_a.get(plan.annex_a_control) if plan.annex_a_control else None
     verified = next((s for s in reversed(plan.submissions) if s.decision == SubmissionDecision.VERIFIED), None)
     return PlanRead(
@@ -325,4 +330,5 @@ def _present_submission(s: PlanSubmission) -> SubmissionRead:
         submitted_at=s.submitted_at, decision=s.decision, decided_by_id=s.decided_by_id,
         decided_by_name=s.decided_by.full_name if s.decided_by else None, decided_at=s.decided_at,
         decision_note=s.decision_note, exception=s.exception,
+        on_behalf_of_name=s.on_behalf_of.full_name if s.on_behalf_of else None,
     )

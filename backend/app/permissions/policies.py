@@ -8,8 +8,8 @@ from typing import Any
 
 from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
 from app.permissions.types import (
-    AcceptanceFacts, Action, AssetFacts, Decision, PlanFacts, RiskFacts, RoleGrantFacts, RoleRequestFacts, Subject,
-    ThreatFacts, allow, deny,
+    AcceptanceFacts, Action, AssetFacts, Decision, DelegationFacts, PlanFacts, RiskFacts, RoleGrantFacts,
+    RoleRequestFacts, Subject, ThreatFacts, allow, deny,
 )
 
 Rule = Callable[[Subject, Any], Decision]
@@ -38,6 +38,28 @@ def roles(*allowed: Role) -> Rule:
 
 NO_BUSINESS_DATA = "Administrator nie ma dostępu do danych biznesowych (aktywa, zagrożenia, ryzyka)"
 
+# Odpowiedzialności (wartości jak w permissions/responsibilities.Responsibility).
+ASSET_OWNER, RISK_OWNER, ASSIGNEE = "asset_owner", "risk_owner", "assignee"
+
+
+def holds(subject: Subject, responsibility: str, person_id: int | None) -> Decision | None:
+    """Odpowiedzialność za obiekt: własna albo przez aktywne zastępstwo tej osoby (w tym zakresie).
+
+    Zwraca ALLOW z podstawą (np. "risk_owner" albo "delegate" + on_behalf_of) albo None, gdy brak relacji.
+    """
+    if person_id is None:
+        return None
+    if person_id == subject.id:
+        return allow(responsibility)
+    if (responsibility, person_id) in subject.substitutes:
+        return allow("delegate", on_behalf_of=person_id)
+    return None
+
+
+def is_own(subject: Subject, responsibility: str, person_id: int | None) -> bool:
+    """Rozdział obowiązków: praca zastępowanej osoby liczy się jak własna (nie zatwierdzasz jej)."""
+    return holds(subject, responsibility, person_id) is not None
+
 
 def business(*allowed: Role) -> Rule:
     """Jak roles(), ale administratorowi wyjaśnia, że dane biznesowe są poza jego zakresem."""
@@ -55,8 +77,8 @@ def _read_business_object(subject: Subject, facts: AssetFacts | ThreatFacts | No
     if facts is not None and facts.archived and subject.role not in ARCHIVE_READERS:
         # Pracownik nie widzi archiwum: odpowiadamy jak przy braku obiektu.
         return deny("Nie znaleziono obiektu", hide=True)
-    if isinstance(facts, AssetFacts) and facts.owner_id == subject.id:
-        return allow("asset_owner")
+    if isinstance(facts, AssetFacts):
+        return holds(subject, ASSET_OWNER, facts.owner_id) or allow("role")
     return allow("role")
 
 
@@ -76,8 +98,10 @@ def asset_update(subject: Subject, facts: AssetFacts | None) -> Decision:
     if subject.role == RM:
         return allow("role")
     if subject.role == EMP:
-        if facts is None or facts.owner_id == subject.id:
-            return allow("asset_owner")
+        if facts is None:
+            return allow(ASSET_OWNER)
+        if granted := holds(subject, ASSET_OWNER, facts.owner_id):
+            return granted
         return deny("Możesz edytować tylko aktywa, których jesteś właścicielem. Pozostałe edytuje Risk Manager")
     return deny("Brak uprawnień. Aktywo edytuje Risk Manager albo jego właściciel (Pracownik)")
 
@@ -89,10 +113,9 @@ def read_risk(subject: Subject, facts: RiskFacts | None) -> Decision:
         return deny(NO_BUSINESS_DATA)
     if subject.role in (RM, B, AUD) or facts is None:
         return allow("role")
-    if facts.risk_owner_id == subject.id:
-        return allow("risk_owner")
-    if facts.asset_owner_id == subject.id:
-        return allow("asset_owner")
+    granted = holds(subject, RISK_OWNER, facts.risk_owner_id) or holds(subject, ASSET_OWNER, facts.asset_owner_id)
+    if granted:
+        return granted
     # Cudze ryzyko: odpowiadamy jak przy braku obiektu.
     return deny("Nie znaleziono ryzyka", hide=True)
 
@@ -101,9 +124,11 @@ def risk_create(subject: Subject, facts: RiskFacts | None) -> Decision:
     if subject.role == RM:
         return allow("role")
     if subject.role == EMP:
-        # Właściciel aktywa zgłasza ryzyko na swoim aktywie (status `identified`, bez oceny).
-        if facts is None or facts.asset_owner_id == subject.id:
-            return allow("asset_owner")
+        # Właściciel aktywa (albo jego zastępca) zgłasza ryzyko na tym aktywie (status `identified`, bez oceny).
+        if facts is None:
+            return allow(ASSET_OWNER)
+        if granted := holds(subject, ASSET_OWNER, facts.asset_owner_id):
+            return granted
         return deny("Ryzyko zgłaszasz tylko dla aktywów, których jesteś właścicielem. Pozostałe rejestruje Risk Manager")
     return business(RM, EMP)(subject, facts)
 
@@ -114,9 +139,9 @@ def choose_treatment(subject: Subject, facts: RiskFacts | None) -> Decision:
         return deny("Strategię postępowania wybiera właściciel ryzyka. Risk Manager może ją zaproponować")
     if subject.role not in (EMP, B):
         return deny("Strategię postępowania wybiera właściciel ryzyka (Pracownik albo członek zarządu)")
-    if facts is None or facts.risk_owner_id == subject.id:
-        return allow("risk_owner")
-    return deny("Strategię wybiera właściciel tego ryzyka")
+    if facts is None:
+        return allow(RISK_OWNER)
+    return holds(subject, RISK_OWNER, facts.risk_owner_id) or deny("Strategię wybiera właściciel tego ryzyka")
 
 
 def close_risk(subject: Subject, facts: RiskFacts | None) -> Decision:
@@ -129,9 +154,9 @@ def close_risk(subject: Subject, facts: RiskFacts | None) -> Decision:
         return allow("role") if subject.role == RM else deny(
             "Ryzyko, które przestało istnieć, zamyka Risk Manager"
         )
-    if subject.role != RM and facts.risk_owner_id == subject.id:
-        return allow("risk_owner")
-    return deny("Zamknięcie ryzyka zredukowanego potwierdza jego właściciel")
+    if subject.role != RM and (granted := holds(subject, RISK_OWNER, facts.risk_owner_id)):
+        return granted
+    return deny("Zamknięcie ryzyka zredukowanego albo zaakceptowanego potwierdza jego właściciel")
 
 
 # ───────────────────────────── Akceptacja ryzyka ─────────────────────────────
@@ -139,16 +164,17 @@ def request_acceptance(subject: Subject, facts: RiskFacts | None) -> Decision:
     """Akceptację składa właściciel ryzyka: w granicach apetytu decyduje sam, ponad apetytem – wniosek do zarządu."""
     if subject.role not in (EMP, B):
         return business(EMP, B)(subject, facts)
-    if facts is None or facts.risk_owner_id == subject.id:
-        return allow("risk_owner")
-    return deny("Akceptację składa właściciel tego ryzyka")
+    if facts is None:
+        return allow(RISK_OWNER)
+    return holds(subject, RISK_OWNER, facts.risk_owner_id) or deny("Akceptację składa właściciel tego ryzyka")
 
 
 def decide_acceptance(subject: Subject, facts: AcceptanceFacts | None) -> Decision:
     """Akceptacja ponad apetytem: członek zarządu inny niż właściciel ryzyka; jednoosobowy zarząd – wyjątek governance."""
     if subject.role != B:
         return business(B)(subject, facts)
-    if facts is None or facts.risk_owner_id != subject.id:
+    # Zastępca właściciela ryzyka jest w tym samym konflikcie co właściciel.
+    if facts is None or not is_own(subject, RISK_OWNER, facts.risk_owner_id):
         return allow("role")
     if facts.other_board_members > 0:
         return deny("Akceptację Twojego ryzyka rozpatruje inny członek zarządu")
@@ -181,34 +207,73 @@ def read_plan(subject: Subject, facts: PlanFacts | None) -> Decision:
         return deny(NO_BUSINESS_DATA)
     if subject.role in (RM, B, AUD) or facts is None:
         return allow("role")
-    if facts.responsible_id == subject.id:
-        return allow("assignee")
-    if facts.risk_owner_id == subject.id:
-        return allow("risk_owner")
-    if facts.asset_owner_id == subject.id:
-        return allow("asset_owner")
-    return deny("Nie znaleziono planu", hide=True)
+    granted = (holds(subject, ASSIGNEE, facts.responsible_id) or holds(subject, RISK_OWNER, facts.risk_owner_id)
+               or holds(subject, ASSET_OWNER, facts.asset_owner_id))
+    return granted or deny("Nie znaleziono planu", hide=True)
 
 
 def work_on_plan(subject: Subject, facts: PlanFacts | None) -> Decision:
     """Rozpoczęcie i zgłoszenie wykonania: tylko wykonawca zadania (Pracownik albo Risk Manager)."""
     if subject.role not in (EMP, RM):
         return deny("Zadanie realizuje jego wykonawca (Pracownik albo Risk Manager)")
-    if facts is None or facts.responsible_id == subject.id:
-        return allow("assignee")
-    return deny("Zadanie realizuje jego wykonawca. Wykonawcę zmienia Risk Manager")
+    if facts is None:
+        return allow(ASSIGNEE)
+    return holds(subject, ASSIGNEE, facts.responsible_id) or deny(
+        "Zadanie realizuje jego wykonawca. Wykonawcę zmienia Risk Manager"
+    )
 
 
 def review_plan(subject: Subject, facts: PlanFacts | None) -> Decision:
     """Weryfikacja zgłoszenia: Risk Manager inny niż wykonawca. Jedyny RM – jako oznaczony wyjątek."""
     if subject.role != RM:
         return business(RM)(subject, facts)
-    if facts is None or facts.responsible_id != subject.id:
+    # Zadanie osoby, którą zastępujesz, jest jak własne – też go nie weryfikujesz.
+    if facts is None or not is_own(subject, ASSIGNEE, facts.responsible_id):
         return allow("role")
     if facts.other_risk_managers > 0:
-        return deny("Nie weryfikujesz własnego zadania. Zgłoszenie weryfikuje inny Risk Manager")
+        return deny(
+            "Nie weryfikujesz własnego zadania (ani zadania osoby, którą zastępujesz). Weryfikuje inny Risk Manager"
+        )
     # Brak drugiego RM: decyzja dozwolona, ale oznaczona i widoczna dla audytora (kontrola następcza).
     return allow("role", exception=NO_INDEPENDENT_REVIEW)
+
+
+# ───────────────────────────── Zastępstwa ─────────────────────────────
+def read_delegation(subject: Subject, facts: DelegationFacts | None) -> Decision:
+    """RM, zarząd i audytor widzą wszystkie zastępstwa; pozostali – te, w których są stroną."""
+    if subject.role == A:
+        return deny(NO_BUSINESS_DATA)
+    if subject.role in (RM, B, AUD) or facts is None:
+        return allow("role")
+    if subject.id in (facts.delegator_id, facts.delegate_id):
+        return allow("party")
+    return deny("Nie znaleziono zastępstwa", hide=True)
+
+
+def create_delegation(subject: Subject, facts: DelegationFacts | None) -> Decision:
+    """Zastępstwo ustawia osoba zastępowana albo Risk Manager (np. nagła nieobecność). Role się nie delegują."""
+    if subject.role == A:
+        return deny(NO_BUSINESS_DATA)
+    if subject.role not in (RM, EMP, B):
+        return deny("Zastępstwo ustawia osoba zastępowana albo Risk Manager")
+    if facts is None or facts.delegator_id == subject.id:
+        return allow("self")
+    if subject.role == RM:
+        return allow("role")
+    return deny("Zastępstwo ustawiasz tylko dla siebie. Za inną osobę ustawia je Risk Manager")
+
+
+def revoke_delegation(subject: Subject, facts: DelegationFacts | None) -> Decision:
+    """Odwołuje osoba zastępowana, autor zastępstwa albo Risk Manager."""
+    if subject.role == A:
+        return deny(NO_BUSINESS_DATA)
+    if subject.role not in (RM, EMP, B):
+        return deny("Zastępstwo odwołuje osoba zastępowana, jego autor albo Risk Manager")
+    if subject.role == RM:
+        return allow("role")
+    if facts is None or subject.id in (facts.delegator_id, facts.created_by_id):
+        return allow("self")
+    return deny("Zastępstwo odwołuje osoba zastępowana, jego autor albo Risk Manager")
 
 
 # ───────────────────────────── Role ─────────────────────────────
@@ -343,6 +408,11 @@ POLICIES: dict[Action, Rule] = {
     Action.PLAN_REJECT: review_plan,
     # Anulowanie to decyzja o postępowaniu z ryzykiem, a nie ocena własnej pracy – Risk Manager.
     Action.PLAN_CANCEL: business(RM),
+
+    # ── Zastępstwa: przekazują odpowiedzialności na czas nieobecności, nie role. ──
+    Action.DELEGATION_LIST: read_delegation,
+    Action.DELEGATION_CREATE: create_delegation,
+    Action.DELEGATION_REVOKE: revoke_delegation,
 
     # ── Audit log: niezależność audytu (ISO 27001 9.2) – pełny dziennik czyta wyłącznie audytor. ──
     Action.AUDIT_READ: roles(AUD),

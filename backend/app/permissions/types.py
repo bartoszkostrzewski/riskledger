@@ -85,6 +85,11 @@ class Action(str, enum.Enum):
     PLAN_REJECT = "plan_reject"
     PLAN_CANCEL = "plan_cancel"       # anulowanie niezakończonego zadania z uzasadnieniem
 
+    # Zastępstwa (odpowiedzialności, nie role)
+    DELEGATION_LIST = "delegation_list"
+    DELEGATION_CREATE = "delegation_create"
+    DELEGATION_REVOKE = "delegation_revoke"
+
     # Audit log
     AUDIT_READ = "audit_read"          # cały dziennik (audytor)
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
@@ -94,10 +99,15 @@ class Action(str, enum.Enum):
 # ───────────────────────────── Fakty ─────────────────────────────
 @dataclass(frozen=True)
 class Subject:
-    """Kto pyta. Rola i aktywność pochodzą z bazy z bieżącego żądania, nie z tokenu."""
+    """Kto pyta. Rola i aktywność pochodzą z bazy z bieżącego żądania, nie z tokenu.
+
+    substitutes: aktywne zastępstwa pytającego jako pary (odpowiedzialność, id osoby zastępowanej),
+    np. ("risk_owner", 7). Tylko bezpośrednie – zastępstwo nie przechodzi dalej.
+    """
     id: int
     role: Role
     is_active: bool = True
+    substitutes: frozenset[tuple[str, int]] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -127,6 +137,13 @@ class AcceptanceFacts:
     # Liczba INNYCH aktywnych członków zarządu – potrzebna do wyjątku jednoosobowego zarządu.
     other_board_members: int = 1
     governance_confirmed: bool = False
+
+
+@dataclass(frozen=True)
+class DelegationFacts:
+    delegator_id: int
+    delegate_id: int
+    created_by_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -166,7 +183,8 @@ class RoleRequestFacts:
 
 
 Facts = (
-    AssetFacts | ThreatFacts | RiskFacts | AcceptanceFacts | PlanFacts | UserFacts | RoleGrantFacts | RoleRequestFacts
+    AssetFacts | ThreatFacts | RiskFacts | AcceptanceFacts | PlanFacts | DelegationFacts | UserFacts | RoleGrantFacts
+    | RoleRequestFacts
 )
 
 
@@ -175,7 +193,8 @@ Facts = (
 class Decision:
     """Wynik autoryzacji.
 
-    basis: podstawa uprawnienia (np. "role", "asset_owner"), zapisywana przy decyzjach.
+    basis: podstawa uprawnienia (np. "role", "asset_owner", "delegate"), zapisywana przy decyzjach.
+    on_behalf_of: przy zastępstwie – id osoby zastępowanej (decyzja zapisuje, w czyim imieniu).
     hide: odmowa ma wyglądać jak brak obiektu (404), żeby nie zdradzać jego istnienia.
     exception: oznaczenie wyjątku od rozdziału obowiązków, widoczne dla audytora.
     """
@@ -184,13 +203,14 @@ class Decision:
     basis: str | None = None
     hide: bool = False
     exception: str | None = None
+    on_behalf_of: int | None = None
 
     def __bool__(self) -> bool:
         return self.allowed
 
 
-def allow(basis: str = "role", *, exception: str | None = None) -> Decision:
-    return Decision(True, basis=basis, exception=exception)
+def allow(basis: str = "role", *, exception: str | None = None, on_behalf_of: int | None = None) -> Decision:
+    return Decision(True, basis=basis, exception=exception, on_behalf_of=on_behalf_of)
 
 
 def deny(reason: str, *, hide: bool = False) -> Decision:

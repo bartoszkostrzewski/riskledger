@@ -9,10 +9,12 @@ from fastapi.routing import APIRoute
 
 from app import permissions
 from app.assets.models import Asset, AssetType
-from app.identity.models import RoleRequest, RoleRequestStatus
+from app.identity.models import Delegation, RoleRequest, RoleRequestStatus
 from app.identity.roles import Role
 from app.main import app
-from app.permissions import AcceptanceFacts, Action, AssetFacts, PlanFacts, RiskFacts, Subject, ThreatFacts, UserFacts
+from app.permissions import (
+    AcceptanceFacts, Action, AssetFacts, DelegationFacts, PlanFacts, RiskFacts, Subject, ThreatFacts, UserFacts,
+)
 from app.permissions.types import RoleGrantFacts, RoleRequestFacts
 from app.risks.models import (
     AcceptanceStatus, MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskAcceptance, RiskSettings, RiskStatus,
@@ -41,8 +43,11 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
         return RiskFacts(asset_owner_id=other, risk_owner_id=me if sc.basis == "risk_owner" else None)
     if name.startswith("RISK_") and name != "RISK_LIST":
         return RiskFacts(asset_owner_id=me if sc.basis == "asset_owner" else other,
-                         risk_owner_id=me if sc.basis == "risk_owner" else None,
+                         risk_owner_id=me if sc.basis == "risk_owner" else other if sc.basis == "delegate" else None,
                          close_reason=CLOSE_REASON[sc.basis] if sc.action == Action.RISK_CLOSE else None)
+    if name.startswith("DELEGATION_") and name != "DELEGATION_LIST":
+        mine = sc.basis == "delegator"
+        return DelegationFacts(delegator_id=me if mine else other, delegate_id=3, created_by_id=me if mine else other)
     if name.startswith("PLAN_") and name not in ("PLAN_LIST", "PLAN_CREATE"):
         return PlanFacts(responsible_id=me if sc.basis == "assignee" else other,
                          risk_owner_id=me if sc.basis == "risk_owner" else None, asset_owner_id=other)
@@ -63,7 +68,10 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
 def test_engine(sc: Scenario):
-    decision = permissions.authorize(Subject(id=ME, role=sc.role), sc.action, facts_for(sc))
+    # Zastępca: aktywne zastępstwo osoby OTHER we wszystkich zakresach.
+    substitutes = (frozenset((scope, OTHER) for scope in ("asset_owner", "risk_owner", "assignee"))
+                   if sc.basis == "delegate" else frozenset())
+    decision = permissions.authorize(Subject(id=ME, role=sc.role, substitutes=substitutes), sc.action, facts_for(sc))
     assert decision.allowed is sc.allowed, decision.reason
     if not sc.allowed:
         assert decision.reason, "odmowa musi wyjaśniać, kto może wykonać operację"
@@ -106,6 +114,7 @@ class World:
     plan_id: int = 0
     settings_id: int = 0      # oczekujący wniosek o zmianę apetytu
     acceptance_id: int = 0
+    delegation_id: int = 0
 
 
 _emails = count(1)
@@ -165,6 +174,14 @@ ENDPOINTS: dict[Action, Any] = {
         "reason": CLOSE_REASON[w.basis], "justification": "System wycofany z użytku w październiku",
     }),
 
+    Action.DELEGATION_LIST: lambda w: Call("GET", "/api/v1/delegations"),
+    Action.DELEGATION_CREATE: lambda w: Call("POST", "/api/v1/delegations", {
+        "delegator_id": w.me.id if w.basis == "delegator" else w.user_id, "delegate_id": w.colleague_id,
+        "covers_tasks": True, "starts_on": date.today().isoformat(),
+        "ends_on": (date.today() + timedelta(days=7)).isoformat(), "reason": "Urlop wypoczynkowy",
+    }),
+    Action.DELEGATION_REVOKE: lambda w: Call("POST", "/api/v1/delegations/{delegation_id}/revoke"),
+
     Action.ACCEPTANCE_LIST: lambda w: Call("GET", "/api/v1/acceptances"),
     Action.ACCEPTANCE_HISTORY: lambda w: Call("GET", "/api/v1/risks/{risk_id}/acceptances"),
     Action.ACCEPTANCE_REQUEST: lambda w: Call("POST", "/api/v1/risks/{risk_id}/acceptances", {
@@ -212,6 +229,23 @@ OUTSIDE_MATRIX = {
     ("GET", "/api/v1/plans/annex-a-controls"),   # dane referencyjne
     ("GET", "/health"),
 }
+
+
+def _delegation_for(db, sc: Scenario, me, other, colleague) -> int:
+    """Zastępstwo w świecie testowym: me zastępuje other (basis „delegate”) albo do odwołania (DELEGATION_REVOKE)."""
+    today = date.today()
+    if sc.basis == "delegate":
+        delegator, delegate = other, me
+    elif sc.action == Action.DELEGATION_REVOKE:
+        delegator, delegate = (me if sc.basis == "delegator" else other), colleague
+    else:
+        return 0
+    delegation = Delegation(delegator_id=delegator.id, delegate_id=delegate.id, covers_assets=True, covers_risks=True,
+                            covers_tasks=True, starts_on=today - timedelta(days=1), ends_on=today + timedelta(days=7),
+                            reason="Urlop", created_by_id=delegator.id)
+    db.add(delegation)
+    db.flush()
+    return delegation.id
 
 
 ACCEPTANCE_ACTIONS = (Action.ACCEPTANCE_REQUEST, Action.ACCEPTANCE_APPROVE, Action.ACCEPTANCE_REJECT,
@@ -277,7 +311,7 @@ def world(db, make_user):
         risk = Risk(asset_id=asset.id, threat_id=threat.id, likelihood=3, impact=3,
                     status=RiskStatus.TREATING if closing else RiskStatus.ASSESSED,
                     residual_likelihood=1 if closing else None, residual_impact=1 if closing else None,
-                    risk_owner_id=me.id if sc.basis == "risk_owner" else None)
+                    risk_owner_id=me.id if sc.basis == "risk_owner" else other.id if sc.basis == "delegate" else None)
         db.add(risk)
         db.flush()
         plan = MitigationPlan(risk_id=risk.id, title="Kopie offline", status=PLAN_STATUS_FOR.get(sc.action, PlanStatus.ASSIGNED),
@@ -295,16 +329,18 @@ def world(db, make_user):
             db.flush()
             settings_id = proposal.id
         acceptance_id = _acceptance_for(db, sc, risk, me, other)
+        delegation_id = _delegation_for(db, sc, me, other, colleague)
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
-                     request.id, plan.id, settings_id, acceptance_id)
+                     request.id, plan.id, settings_id, acceptance_id, delegation_id)
     return build
 
 
 def _url(call: Call, w: World) -> str:
     return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
-                            settings_id=w.settings_id, acceptance_id=w.acceptance_id)
+                            settings_id=w.settings_id, acceptance_id=w.acceptance_id,
+                            delegation_id=w.delegation_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)

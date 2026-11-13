@@ -1,8 +1,10 @@
 import enum
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import (
+    Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, func, text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -11,7 +13,7 @@ from app.identity.roles import Role
 if TYPE_CHECKING:
     from app.assets.models import Asset
 
-__all__ = ["Role", "RoleRequest", "RoleRequestStatus", "User"]
+__all__ = ["Delegation", "Role", "RoleRequest", "RoleRequestStatus", "User"]
 
 # Jeden typ ENUM w Postgresie dla roli konta i roli we wniosku.
 role_enum = SAEnum(Role, name="user_role")
@@ -93,3 +95,45 @@ class RoleRequest(Base):
     @property
     def decided_by_name(self) -> str | None:
         return self.decided_by.full_name if self.decided_by else None
+
+
+class Delegation(Base):
+    """Zastępstwo: zastępca przejmuje wybrane odpowiedzialności osoby zastępowanej na czas od–do.
+
+    Nie zmienia właściciela obiektów i nie przechodzi dalej (zastępca nie przekazuje cudzych odpowiedzialności).
+    Aktywne = nieodwołane i dzisiejsza data w [starts_on, ends_on] – wygasa samo, bez zadania w tle.
+    """
+    __tablename__ = "delegations"
+    __table_args__ = (
+        CheckConstraint("delegator_id <> delegate_id", name="ck_delegation_not_self"),
+        CheckConstraint("ends_on >= starts_on", name="ck_delegation_dates"),
+        CheckConstraint("covers_assets OR covers_risks OR covers_tasks", name="ck_delegation_scope"),
+        CheckConstraint("(revoked_at IS NULL) = (revoked_by_id IS NULL)", name="ck_delegation_revoked"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    delegator_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    delegate_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    covers_assets: Mapped[bool] = mapped_column(Boolean, default=False)   # właściciel aktywa
+    covers_risks: Mapped[bool] = mapped_column(Boolean, default=False)    # właściciel ryzyka
+    covers_tasks: Mapped[bool] = mapped_column(Boolean, default=False)    # wykonawca zadania
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(Text)
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+
+    delegator: Mapped[User] = relationship(foreign_keys=[delegator_id])
+    delegate: Mapped[User] = relationship(foreign_keys=[delegate_id])
+    created_by: Mapped[User] = relationship(foreign_keys=[created_by_id])
+    revoked_by: Mapped[User | None] = relationship(foreign_keys=[revoked_by_id])
+
+    def active_on(self, day: date) -> bool:
+        return self.revoked_at is None and self.starts_on <= day <= self.ends_on
+
+    def scopes(self) -> list[str]:
+        """Odpowiedzialności objęte zastępstwem (wartości jak Responsibility)."""
+        return [name for name, on in (("asset_owner", self.covers_assets), ("risk_owner", self.covers_risks),
+                                      ("assignee", self.covers_tasks)) if on]

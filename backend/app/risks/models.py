@@ -130,12 +130,15 @@ class Risk(Base):
     )
     close_justification: Mapped[str | None] = mapped_column(Text)
     close_evidence: Mapped[str | None] = mapped_column(Text)
+    # Zamknięcie przez zastępcę właściciela ryzyka: w czyim imieniu (closed_by = zastępca).
+    closed_on_behalf_of_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
 
     asset: Mapped[Asset] = relationship(back_populates="risks")
     threat: Mapped[Threat] = relationship(back_populates="risks")
     risk_owner: Mapped[User | None] = relationship(foreign_keys=[risk_owner_id])
     reported_by: Mapped[User | None] = relationship(foreign_keys=[reported_by_id])
     closed_by: Mapped[User | None] = relationship(foreign_keys=[closed_by_id])
+    closed_on_behalf_of: Mapped[User | None] = relationship(foreign_keys=[closed_on_behalf_of_id])
     plans: Mapped[list["MitigationPlan"]] = relationship(back_populates="risk")
     assessments: Mapped[list["RiskAssessment"]] = relationship(
         back_populates="risk", order_by="RiskAssessment.id",
@@ -239,6 +242,7 @@ class PlanSubmission(Base):
     evidence: Mapped[str] = mapped_column(Text)   # opis wykonania, link do dowodu
     submitted_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    on_behalf_of_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))   # zastępstwo
 
     # native_enum=False: zwykły VARCHAR, bez osobnego typu w Postgresie.
     decision: Mapped[SubmissionDecision | None] = mapped_column(
@@ -253,6 +257,7 @@ class PlanSubmission(Base):
 
     plan: Mapped[MitigationPlan] = relationship(back_populates="submissions")
     submitted_by: Mapped[User] = relationship(foreign_keys=[submitted_by_id])
+    on_behalf_of: Mapped[User | None] = relationship(foreign_keys=[on_behalf_of_id])
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
 
 
@@ -366,6 +371,7 @@ class RiskAcceptance(Base):
     decision_note: Mapped[str | None] = mapped_column(Text)
     decision_basis: Mapped[str | None] = mapped_column(String(30))   # risk_owner / role
     exception: Mapped[str | None] = mapped_column(String(40))        # governance (jednoosobowy zarząd)
+    on_behalf_of_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))   # zastępstwo
     review_reason: Mapped[str | None] = mapped_column(Text)          # dlaczego do przeglądu
 
     revoked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
@@ -377,3 +383,4 @@ class RiskAcceptance(Base):
     requested_by: Mapped[User] = relationship(foreign_keys=[requested_by_id])
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
     revoked_by: Mapped[User | None] = relationship(foreign_keys=[revoked_by_id])
+    on_behalf_of: Mapped[User | None] = relationship(foreign_keys=[on_behalf_of_id])

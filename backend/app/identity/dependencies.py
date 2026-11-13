@@ -3,18 +3,20 @@
 To jedyne miejsce, które wie, skąd pochodzi tożsamość. Przy przejściu na Keycloak
 zmieni się wnętrze get_current_user (walidacja przez JWKS), a endpointy zostaną bez zmian.
 """
+from datetime import date
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, object_session
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.errors import Forbidden
 from app import permissions
 from app.identity import security
-from app.identity.models import User
+from app.identity.models import Delegation, User
 from app.permissions import Action, Subject
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -49,6 +51,8 @@ def get_authenticated_user(
     if user is None or not user.is_active:
         raise _unauthorized()
     request.state.user_id = user.id   # tylko id – do logu technicznego (core/logging.py)
+    # Zastępstwa wczytujemy raz na żądanie; silnik uprawnień dostaje je w Subject (subject_of).
+    user._substitutes = load_substitutes(db, user.id)
     return user
 
 
@@ -72,8 +76,23 @@ def get_current_user(user: AuthenticatedUser) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def load_substitutes(db: Session, user_id: int, today: date | None = None) -> frozenset[tuple[str, int]]:
+    """Aktywne zastępstwa użytkownika: pary (odpowiedzialność, osoba zastępowana). Wygasłe i odwołane – pomijane."""
+    day = today or date.today()
+    rows = db.scalars(select(Delegation).where(
+        Delegation.delegate_id == user_id, Delegation.revoked_at.is_(None),
+        Delegation.starts_on <= day, Delegation.ends_on >= day,
+    )).all()
+    return frozenset((scope, d.delegator_id) for d in rows for scope in d.scopes())
+
+
 def subject_of(user: User) -> Subject:
-    return Subject(id=user.id, role=user.role, is_active=user.is_active)
+    substitutes = getattr(user, "_substitutes", None)
+    if substitutes is None:
+        # Poza żądaniem HTTP (CLI, wywołania serwisów w testach) – wprost z bazy.
+        session = object_session(user)
+        substitutes = load_substitutes(session, user.id) if session is not None else frozenset()
+    return Subject(id=user.id, role=user.role, is_active=user.is_active, substitutes=substitutes)
 
 
 def permit(action: Action):

@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.identity import role_requests, security, service
+from app.identity import delegations, role_requests, security, service
 from app.identity.dependencies import AuthenticatedUser, CurrentUser, permit
 from app.identity.models import RoleRequestStatus, User
 from app.identity.schemas import (
+    DelegationCreate, DelegationRead,
     PasswordChange, ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
     MeRead, UserCreate, UserDirectoryEntry, UserRead, UserUpdate,
 )
@@ -133,3 +134,27 @@ def reject_role_request(
     request_id: int, payload: RoleRequestReject, user: Annotated[User, Depends(permit(Action.ROLE_REQUEST_REJECT))], db: Db,
 ):
     return role_requests.present(db, role_requests.reject(db, user, request_id, payload), user)
+
+
+# ───────────────────────────── Zastępstwa ─────────────────────────────
+# Brak DELETE: zastępstwo się odwołuje, a historia (kto kogo zastępował i kiedy) zostaje.
+delegations_router = APIRouter(prefix="/api/v1/delegations", tags=["delegations"])
+
+
+@delegations_router.get("", response_model=list[DelegationRead])
+def list_delegations(user: Annotated[User, Depends(permit(Action.DELEGATION_LIST))], db: Db):
+    """RM, zarząd i audytor widzą wszystkie zastępstwa; pozostali – te, w których są stroną."""
+    return [delegations.present(d, user) for d in delegations.list_delegations(db, user)]
+
+
+@delegations_router.post("", response_model=DelegationRead, status_code=status.HTTP_201_CREATED)
+def create_delegation(payload: DelegationCreate, user: Annotated[User, Depends(permit(Action.DELEGATION_CREATE))],
+                      db: Db):
+    """Zastępstwo za siebie albo (Risk Manager) za inną osobę. Zastępca musi móc pełnić przejmowane odpowiedzialności."""
+    return delegations.present(delegations.create(db, user, payload), user)
+
+
+@delegations_router.post("/{delegation_id}/revoke", response_model=DelegationRead)
+def revoke_delegation(delegation_id: int, user: Annotated[User, Depends(permit(Action.DELEGATION_REVOKE))], db: Db):
+    """Odwołanie przed terminem: osoba zastępowana, autor zastępstwa albo Risk Manager."""
+    return delegations.present(delegations.revoke(db, user, delegation_id), user)

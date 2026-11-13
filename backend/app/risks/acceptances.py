@@ -45,7 +45,8 @@ def _load_options():
             selectinload(RiskAcceptance.risk).selectinload(Risk.threat),
             selectinload(RiskAcceptance.risk).selectinload(Risk.acceptances),
             selectinload(RiskAcceptance.settings), selectinload(RiskAcceptance.requested_by),
-            selectinload(RiskAcceptance.decided_by), selectinload(RiskAcceptance.revoked_by))
+            selectinload(RiskAcceptance.decided_by), selectinload(RiskAcceptance.revoked_by),
+            selectinload(RiskAcceptance.on_behalf_of))
 
 
 def _get(db: Session, acceptance_id: int, *, lock: bool = False) -> RiskAcceptance:
@@ -98,7 +99,7 @@ def _accept_risk(risk: Risk) -> None:
 # ───────────────────────────── Wniosek właściciela ─────────────────────────────
 def request(db: Session, user: User, risk_id: int, payload: AcceptanceRequest) -> RiskAcceptance:
     risk = service._readable(db, user, risk_id, lock=True)
-    ensure(subject_of(user), Action.ACCEPTANCE_REQUEST, service.facts_of(risk))
+    granted = ensure(subject_of(user), Action.ACCEPTANCE_REQUEST, service.facts_of(risk))
     service._ensure_open(risk)
     if not risk.assessed:
         raise Conflict("Najpierw Risk Manager musi ocenić ryzyko")
@@ -118,13 +119,14 @@ def request(db: Session, user: User, risk_id: int, payload: AcceptanceRequest) -
         risk_id=risk.id, accepted_score=score, settings_id=cfg.id, appetite=cfg.appetite, within_appetite=within,
         justification=payload.justification, controls=payload.controls, valid_until=payload.valid_until,
         requested_by_id=user.id, status=AcceptanceStatus.PENDING,
+        on_behalf_of_id=granted.on_behalf_of,   # zastępca właściciela ryzyka działa w jego imieniu
     )
     if within:
         # W granicach apetytu właściciel ryzyka decyduje sam.
         acceptance.status = AcceptanceStatus.VALID
         acceptance.decided_by_id = user.id
         acceptance.decided_at = datetime.now(timezone.utc)
-        acceptance.decision_basis = "risk_owner"
+        acceptance.decision_basis = granted.basis
     db.add(acceptance)
     try:
         db.flush()
@@ -271,6 +273,7 @@ def present(acceptance: RiskAcceptance, user: User, other_board: int) -> Accepta
         decided_by_name=acceptance.decided_by.full_name if acceptance.decided_by else None,
         decided_at=acceptance.decided_at, decision_note=acceptance.decision_note, exception=acceptance.exception,
         review_reason=acceptance.review_reason,
+        on_behalf_of_name=acceptance.on_behalf_of.full_name if acceptance.on_behalf_of else None,
         revoked_by_name=acceptance.revoked_by.full_name if acceptance.revoked_by else None,
         revoked_at=acceptance.revoked_at, revoke_reason=acceptance.revoke_reason, can=can,
     )

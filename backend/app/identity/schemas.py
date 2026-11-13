@@ -1,7 +1,7 @@
-from datetime import datetime
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, computed_field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, computed_field, model_validator
 
 from app.identity.models import Role, RoleRequestStatus
 from app.permissions.responsibilities import Responsibility, can_hold
@@ -145,3 +145,45 @@ class ResponsibilitiesRead(BaseModel):
     asset_owner: list[ResponsibilityItem]
     risk_owner: list[ResponsibilityItem]
     assignee: list[ResponsibilityItem]
+
+
+# ───────────────────────────── Zastępstwa ─────────────────────────────
+class DelegationCreate(BaseModel):
+    """Zastępstwo na czas nieobecności. Bez delegator_id – za siebie; za inną osobę ustawia je Risk Manager."""
+    delegator_id: int | None = Field(default=None, description="Osoba zastępowana (domyślnie Ty)")
+    delegate_id: int
+    covers_assets: bool = Field(default=False, description="Odpowiedzialność właściciela aktywa")
+    covers_risks: bool = Field(default=False, description="Odpowiedzialność właściciela ryzyka")
+    covers_tasks: bool = Field(default=False, description="Zadania (wykonawca planu mitygacji)")
+    starts_on: date
+    ends_on: date
+    reason: Annotated[str, Field(min_length=5, max_length=2000)]
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        if not (self.covers_assets or self.covers_risks or self.covers_tasks):
+            raise ValueError("Zastępstwo musi obejmować co najmniej jeden rodzaj odpowiedzialności")
+        if self.ends_on < self.starts_on:
+            raise ValueError("Koniec zastępstwa nie może być przed jego początkiem")
+        return self
+
+
+class DelegationRead(BaseModel):
+    id: int
+    delegator_id: int
+    delegator_name: str
+    delegate_id: int
+    delegate_name: str
+    covers_assets: bool
+    covers_risks: bool
+    covers_tasks: bool
+    starts_on: date
+    ends_on: date
+    reason: str
+    status: Literal["planned", "active", "expired", "revoked"] = Field(description="Liczone z dat i odwołania")
+    created_by_name: str
+    created_at: datetime
+    revoked_by_name: str | None
+    revoked_at: datetime | None
+    my_relation: list[str] = Field(default_factory=list, description="delegator (zastępowany) albo delegate (zastępca)")
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (revoke)")

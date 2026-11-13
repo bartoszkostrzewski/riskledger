@@ -197,6 +197,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Delegations
+         * @description RM, zarząd i audytor widzą wszystkie zastępstwa; pozostali – te, w których są stroną.
+         */
+        get: operations["list_delegations_api_v1_delegations_get"];
+        put?: never;
+        /**
+         * Create Delegation
+         * @description Zastępstwo za siebie albo (Risk Manager) za inną osobę. Zastępca musi móc pełnić przejmowane odpowiedzialności.
+         */
+        post: operations["create_delegation_api_v1_delegations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delegations/{delegation_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Delegation
+         * @description Odwołanie przed terminem: osoba zastępowana, autor zastępstwa albo Risk Manager.
+         */
+        post: operations["revoke_delegation_api_v1_delegations__delegation_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets": {
         parameters: {
             query?: never;
@@ -1002,6 +1046,11 @@ export interface components {
              * @description governance – jedyny członek zarządu zdecydował o własnym ryzyku
              */
             exception: string | null;
+            /**
+             * On Behalf Of Name
+             * @description Wniosek / decyzja zastępcy – w czyim imieniu
+             */
+            on_behalf_of_name?: string | null;
             /** Review Reason */
             review_reason: string | null;
             /** Revoked By Name */
@@ -1391,6 +1440,109 @@ export interface components {
              */
             acceptances_to_review: number;
         };
+        /**
+         * DelegationCreate
+         * @description Zastępstwo na czas nieobecności. Bez delegator_id – za siebie; za inną osobę ustawia je Risk Manager.
+         */
+        DelegationCreate: {
+            /**
+             * Delegator Id
+             * @description Osoba zastępowana (domyślnie Ty)
+             */
+            delegator_id?: number | null;
+            /** Delegate Id */
+            delegate_id: number;
+            /**
+             * Covers Assets
+             * @description Odpowiedzialność właściciela aktywa
+             * @default false
+             */
+            covers_assets: boolean;
+            /**
+             * Covers Risks
+             * @description Odpowiedzialność właściciela ryzyka
+             * @default false
+             */
+            covers_risks: boolean;
+            /**
+             * Covers Tasks
+             * @description Zadania (wykonawca planu mitygacji)
+             * @default false
+             */
+            covers_tasks: boolean;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Reason */
+            reason: string;
+        };
+        /** DelegationRead */
+        DelegationRead: {
+            /** Id */
+            id: number;
+            /** Delegator Id */
+            delegator_id: number;
+            /** Delegator Name */
+            delegator_name: string;
+            /** Delegate Id */
+            delegate_id: number;
+            /** Delegate Name */
+            delegate_name: string;
+            /** Covers Assets */
+            covers_assets: boolean;
+            /** Covers Risks */
+            covers_risks: boolean;
+            /** Covers Tasks */
+            covers_tasks: boolean;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /**
+             * Ends On
+             * Format: date
+             */
+            ends_on: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @description Liczone z dat i odwołania
+             * @enum {string}
+             */
+            status: "planned" | "active" | "expired" | "revoked";
+            /** Created By Name */
+            created_by_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Revoked By Name */
+            revoked_by_name: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * My Relation
+             * @description delegator (zastępowany) albo delegate (zastępca)
+             */
+            my_relation?: string[];
+            /**
+             * Can
+             * @description Wskazówka dla UI (revoke)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
         /** FieldChange */
         FieldChange: {
             /** Old */
@@ -1762,6 +1914,11 @@ export interface components {
             closed_at: string | null;
             /** Closed By Name */
             closed_by_name: string | null;
+            /**
+             * Closed On Behalf Of Name
+             * @description Zamknięcie przez zastępcę – w czyim imieniu
+             */
+            closed_on_behalf_of_name?: string | null;
             /** Close Justification */
             close_justification: string | null;
             /** Close Evidence */
@@ -2045,6 +2202,11 @@ export interface components {
             decided_at: string | null;
             /** Decision Note */
             decision_note: string | null;
+            /**
+             * On Behalf Of Name
+             * @description Zgłoszenie przez zastępcę – w czyim imieniu
+             */
+            on_behalf_of_name?: string | null;
             /**
              * Exception
              * @description np. no_independent_review – wyjątek od rozdziału obowiązków
@@ -2604,6 +2766,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoleRequestRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_delegations_api_v1_delegations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRead"][];
+                };
+            };
+        };
+    };
+    create_delegation_api_v1_delegations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelegationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_delegation_api_v1_delegations__delegation_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                delegation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRead"];
                 };
             };
             /** @description Validation Error */

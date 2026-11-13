@@ -41,7 +41,8 @@ def facts_of(risk: Risk) -> RiskFacts:
 
 def _load_options():
     return (selectinload(Risk.asset), selectinload(Risk.threat), selectinload(Risk.risk_owner),
-            selectinload(Risk.reported_by), selectinload(Risk.closed_by), selectinload(Risk.plans),
+            selectinload(Risk.reported_by), selectinload(Risk.closed_by), selectinload(Risk.closed_on_behalf_of),
+            selectinload(Risk.plans),
             selectinload(Risk.acceptances))
 
 
@@ -276,7 +277,7 @@ def _close_blockers(risk: Risk, reason: CloseReason, appetite: int) -> list[str]
 def close_risk(db: Session, user: User, risk_id: int, payload: RiskClose) -> Risk:
     """Zamknięcie z powodem. Zarchiwizowane aktywo nie blokuje zamknięcia – to typowy powód „przestało istnieć”."""
     risk = _readable(db, user, risk_id, lock=True)
-    ensure(subject_of(user), Action.RISK_CLOSE, RiskFacts(
+    granted = ensure(subject_of(user), Action.RISK_CLOSE, RiskFacts(
         asset_owner_id=risk.asset.owner_id, risk_owner_id=risk.risk_owner_id, close_reason=payload.reason.value,
     ))
     blockers = _close_blockers(risk, payload.reason, risk_settings.current(db).appetite)
@@ -287,6 +288,7 @@ def close_risk(db: Session, user: User, risk_id: int, payload: RiskClose) -> Ris
     _move(risk, RiskStatus.CLOSED)
     risk.closed_at = datetime.now(timezone.utc)
     risk.closed_by_id = user.id
+    risk.closed_on_behalf_of_id = granted.on_behalf_of
     risk.close_reason = payload.reason
     risk.close_justification = payload.justification
     risk.close_evidence = payload.evidence
@@ -334,8 +336,11 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
             asset_owner_id=risk.asset.owner_id, risk_owner_id=risk.risk_owner_id, close_reason=reason.value,
         )).allowed
         can[f"close_{reason.value}"] = allowed and not blockers[reason.value]
-    relation = [name for name, owner in (("risk_owner", risk.risk_owner_id), ("asset_owner", risk.asset.owner_id))
-                if owner == user.id]
+    pairs = (("risk_owner", risk.risk_owner_id), ("asset_owner", risk.asset.owner_id))
+    relation = [name for name, owner in pairs if owner == user.id]
+    # Zastępujesz właściciela ryzyka albo aktywa – UI pokazuje „Zastępstwo”.
+    if any((name, owner) in subject.substitutes for name, owner in pairs):
+        relation.append("delegate")
     return RiskRead(
         id=risk.id, asset_id=risk.asset_id, asset_name=risk.asset.name, asset_criticality=risk.asset.criticality,
         suggested_impact=scoring.suggested_impact(risk.asset.criticality),
@@ -351,6 +356,7 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
         reported_by_id=risk.reported_by_id, reported_by_name=risk.reported_by.full_name if risk.reported_by else None,
         created_at=risk.created_at, close_reason=risk.close_reason, closed_at=risk.closed_at,
         closed_by_name=risk.closed_by.full_name if risk.closed_by else None,
+        closed_on_behalf_of_name=risk.closed_on_behalf_of.full_name if risk.closed_on_behalf_of else None,
         close_justification=risk.close_justification, close_evidence=risk.close_evidence, close_blockers=blockers,
         acceptance_id=acceptance.id if acceptance else None, acceptance_status=acc_status,
         acceptance_valid_until=acceptance.valid_until if acceptance else None,
