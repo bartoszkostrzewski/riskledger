@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiGet } from "./client";
 import type {
-  Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DirectoryEntry, MitigationPlan, Risk, RiskSettings,
-  RoleRequest, Submission, Threat, User,
+  Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DashboardSummary, DirectoryEntry, MitigationPlan, Risk,
+  RiskMatrix, RiskSettings, RoleRequest, Submission, Threat, User,
 } from "./types";
 
 /** GET z API ze stanem ładowania/błędu i możliwością przeładowania (np. po zapisie). */
@@ -91,6 +91,13 @@ export const useRiskSettingsVersions = () => useApi<RiskSettings[]>("/api/v1/ris
 /** Akceptacje ryzyka, najnowsze pierwsze. */
 export const useRiskAcceptances = (riskId: number) =>
   useApi<Acceptance[]>(`/api/v1/risks/${riskId}/acceptances`, NO_ACCEPTANCES);
+
+/** Macierz 5×5 liczona w API: `inherent` (nieodłączne) albo `residual` (szczątkowe). */
+export const useRiskMatrix = (mode: "inherent" | "residual" = "inherent") =>
+  useApi<RiskMatrix | null>(`/api/v1/risks/matrix?mode=${mode}`, null);
+
+/** Liczniki dla paneli liczone w API. */
+export const useDashboardSummary = () => useApi<DashboardSummary | null>("/api/v1/dashboard/summary", null);
 
 /** Kolejki akceptacji, np. "status=pending" (zarząd), "status=review_required", "exception_only=true" (audytor). */
 export const useAcceptances = (query = "") =>

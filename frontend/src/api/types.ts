@@ -71,3 +71,7 @@ export type CloseReason = Schemas["CloseReason"];
 /** Decyzja o akceptacji ryzyka (z wynikiem i apetytem z chwili wniosku). `status` uwzględnia termin ważności. */
 export type Acceptance = Schemas["AcceptanceRead"];
 export type AcceptanceStatus = Schemas["AcceptanceStatus"];
+/** Macierz 5×5 z API: komórki z poziomem, apetytem i liczbą widocznych otwartych ryzyk. */
+export type RiskMatrix = Schemas["MatrixRead"];
+/** Liczniki dla paneli (z danych widocznych dla zalogowanej osoby). */
+export type DashboardSummary = Schemas["DashboardSummary"];

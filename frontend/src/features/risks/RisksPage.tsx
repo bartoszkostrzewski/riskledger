@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useRisks } from "../../api/hooks";
 import type { RiskLevel, RiskStatus } from "../../api/types";
@@ -19,6 +19,11 @@ export default function RisksPage() {
   const [level, setLevel] = useState<RiskLevel | "unassessed" | "">("");
   const [status, setStatus] = useState<RiskStatus | "">("");
   const [onlyMine, setOnlyMine] = useState(false);
+  // Komórka macierzy z heatmapy (?likelihood=4&impact=5&mode=inherent): tylko otwarte ryzyka z tą oceną.
+  const [params, setParams] = useSearchParams();
+  const cell = params.get("likelihood") && params.get("impact")
+    ? { l: Number(params.get("likelihood")), i: Number(params.get("impact")), residual: params.get("mode") === "residual" }
+    : null;
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -27,10 +32,13 @@ export default function RisksPage() {
         (!q || r.asset_name.toLowerCase().includes(q) || r.threat_name.toLowerCase().includes(q))
         && (!level || (level === "unassessed" ? r.level == null : r.level === level))
         && (!status || r.status === status)
-        && (!onlyMine || (r.my_relation?.length ?? 0) > 0))
+        && (!onlyMine || (r.my_relation?.length ?? 0) > 0)
+        && (!cell || (r.status !== "closed" && (cell.residual
+          ? r.residual_likelihood === cell.l && r.residual_impact === cell.i
+          : r.likelihood === cell.l && r.impact === cell.i))))
       // Najpierw nieocenione (czekają na RM), potem od najwyższego wyniku.
       .sort((a, b) => (b.score ?? 100) - (a.score ?? 100) || a.id - b.id);
-  }, [risks.data, query, level, status, onlyMine]);
+  }, [risks.data, query, level, status, onlyMine, cell?.l, cell?.i, cell?.residual]);
 
   return (
     <>
@@ -53,6 +61,12 @@ export default function RisksPage() {
           </ActionButton>
         )}
       >
+        {cell && (
+          <p className="mb-3 flex flex-wrap items-center gap-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            Komórka macierzy: P = {cell.l}, S = {cell.i} ({cell.residual ? "szczątkowe" : "nieodłączne"}), tylko otwarte ryzyka.
+            <button type="button" className="underline" onClick={() => setParams({})}>Pokaż wszystkie</button>
+          </p>
+        )}
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <label className="min-w-48 flex-1 text-sm">
             <span className="block text-slate-600">Szukaj</span>

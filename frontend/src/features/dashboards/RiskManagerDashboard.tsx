@@ -1,14 +1,13 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 
-import { useAcceptances, useAssets, usePlans, useRisks } from "../../api/hooks";
+import { useAcceptances, useAssets, useDashboardSummary, usePlans, useRisks } from "../../api/hooks";
 import type { PlanStatus } from "../../api/types";
 import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { PlanList } from "../plans/PlanList";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { ASSET_TYPE_LABEL, PLAN_STATUS_LABEL } from "../../shared/lib/labels";
-import { useRiskSettings } from "../../shared/RiskSettingsContext";
 
 const OPEN_PLAN_STATUSES: PlanStatus[] = ["assigned", "in_progress", "submitted", "rejected"];
 
@@ -25,7 +24,10 @@ export default function RiskManagerDashboard() {
   const toAssess = risks.filter((r) => r.status === "identified");
   // Ponad apetytem i bez decyzji właściciela ryzyka – do dopilnowania przez RM.
   const missingTreatment = risks.filter((r) => r.above_appetite && !r.treatment);
-  const { settings } = useRiskSettings();
+  // Kafelki liczy API; listy i wykres poniżej – z rejestru ryzyk i zadań.
+  const summaryApi = useDashboardSummary();
+  const summary = summaryApi.data;
+  const refresh = () => { plans.reload(); acceptances.reload(); summaryApi.reload(); };
   // Właściciel wybrał redukcję, ale nie ma jeszcze żadnego zadania.
   const planned = new Set(plans.data.map((p) => p.risk_id));
   const mitigateWithoutPlan = risks.filter((r) => r.treatment === "mitigate" && !planned.has(r.id));
@@ -48,15 +50,16 @@ export default function RiskManagerDashboard() {
       <PageHeader title="Panel Risk Managera" subtitle="Ocena ryzyk, postępowanie z ryzykiem i nadzór nad planami mitygacji" />
 
       <StatGrid>
-        <StatCard label="Do oceny" value={toAssess.length} hint="Zgłoszone, bez oceny" tone={toAssess.length ? "warning" : "good"} />
-        <StatCard label="Ponad apetytem bez strategii" value={missingTreatment.length} hint={settings ? `Wynik > ${settings.appetite}` : undefined} tone={missingTreatment.length ? "critical" : "good"} />
-        <StatCard label="Zgłoszenia do weryfikacji" value={toReview.length} tone={toReview.length ? "warning" : "good"} />
-        <StatCard label="Zadania po terminie" value={overdue.length} tone={overdue.length ? "critical" : "good"} />
+        <StatCard label="Do oceny" value={summary?.risks_unassessed ?? "…"} hint="Zgłoszone, bez oceny" tone={summary?.risks_unassessed ? "warning" : "good"} />
+        <StatCard label="Ponad apetytem bez strategii" value={summary?.risks_above_appetite_without_treatment ?? "…"}
+          hint={summary ? `Wynik > ${summary.appetite}` : undefined} tone={summary?.risks_above_appetite_without_treatment ? "critical" : "good"} />
+        <StatCard label="Zgłoszenia do weryfikacji" value={summary?.plans_submitted ?? "…"} tone={summary?.plans_submitted ? "warning" : "good"} />
+        <StatCard label="Zadania po terminie" value={summary?.plans_overdue ?? "…"} tone={summary?.plans_overdue ? "critical" : "good"} />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Macierz ryzyka – nieodłączne">
-          <RiskHeatmap risks={risks} />
+          <RiskHeatmap mode="inherent" />
         </Card>
 
         <Card title="Kolejka: ryzyka do oceny" className="lg:col-span-2"
@@ -74,12 +77,12 @@ export default function RiskManagerDashboard() {
         </Card>
 
         <Card title={`Akceptacje do przeglądu (${acceptancesToReview.length})`} className="lg:col-span-3">
-          <AcceptanceList items={acceptancesToReview} onChanged={acceptances.reload} showRisk empty="Wszystkie akceptacje są aktualne" />
+          <AcceptanceList items={acceptancesToReview} onChanged={refresh} showRisk empty="Wszystkie akceptacje są aktualne" />
         </Card>
 
         <Card title="Zgłoszenia wykonania do weryfikacji" className="lg:col-span-3"
           action={<Link to="/plans" className="text-xs text-slate-600 hover:underline">Wszystkie plany →</Link>}>
-          <PlanList plans={toReview} onChanged={plans.reload} showRisk empty="Nic nie czeka na weryfikację" />
+          <PlanList plans={toReview} onChanged={refresh} showRisk empty="Nic nie czeka na weryfikację" />
         </Card>
 
         <Card title="Ponad apetytem, właściciel nie wybrał strategii" className="lg:col-span-2">
@@ -111,7 +114,7 @@ export default function RiskManagerDashboard() {
         </Card>
 
         <Card title="Zadania po terminie" className="lg:col-span-3">
-          <PlanList plans={overdue} onChanged={plans.reload} showRisk empty="Brak zadań po terminie" />
+          <PlanList plans={overdue} onChanged={refresh} showRisk empty="Brak zadań po terminie" />
         </Card>
 
         <Card title="Redukcja bez planu" className="lg:col-span-2">

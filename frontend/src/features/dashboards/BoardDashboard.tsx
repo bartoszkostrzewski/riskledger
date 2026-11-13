@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 
-import { useAcceptances, usePlans, useRisks, useRiskSettingsVersions, useRoleRequests } from "../../api/hooks";
+import { useAcceptances, useDashboardSummary, useRisks, useRiskSettingsVersions, useRoleRequests } from "../../api/hooks";
 import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
@@ -16,19 +16,14 @@ export default function BoardDashboard() {
   const pendingRequests = requests.data.filter((r) => r.status === "pending");
   const pendingAcceptances = useAcceptances("status=pending");
   const { data: allRisks } = useRisks();
-  const { data: plans } = usePlans();
+  // Kafelki liczy API (te same reguły widoczności i progów co rejestr); listy poniżej – z rejestru ryzyk.
+  const summaryApi = useDashboardSummary();
+  const summary = summaryApi.data;
+  const { settings } = useRiskSettings();
+  const pendingSettings = useRiskSettingsVersions().data.find((v) => v.status === "pending");
 
   const risks = allRisks.filter((r) => r.status !== "closed");
   const assessed = risks.filter((r) => r.score != null);
-  const aboveAppetite = assessed.filter((r) => r.above_appetite);
-  const { settings } = useRiskSettings();
-  const pendingSettings = useRiskSettingsVersions().data.find((v) => v.status === "pending");
-  const highOrCritical = risks.filter((r) => r.level === "high" || r.level === "critical");
-  const overdue = plans.filter((p) => p.overdue);
-  // Anulowane zadania nie wchodzą do postępu – nie będą realizowane.
-  const counted = plans.filter((p) => p.status !== "cancelled");
-  const done = counted.filter((p) => p.status === "verified").length;
-  const progress = counted.length ? Math.round((done / counted.length) * 100) : 0;
 
   const byLevel = LEVELS.map((lvl) => ({ level: lvl, label: LEVEL_LABEL[lvl], count: risks.filter((r) => r.level === lvl).length }));
   const top = [...assessed].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 5);
@@ -47,7 +42,7 @@ export default function BoardDashboard() {
 
       <div className="mb-6">
         <Card title={`Akceptacja ryzyka ponad apetytem – do decyzji (${pendingAcceptances.data.length})`}>
-          <AcceptanceList items={pendingAcceptances.data} onChanged={pendingAcceptances.reload} showRisk
+          <AcceptanceList items={pendingAcceptances.data} onChanged={() => { pendingAcceptances.reload(); summaryApi.reload(); }} showRisk
             empty="Brak wniosków o akceptację ryzyka" />
         </Card>
       </div>
@@ -61,18 +56,20 @@ export default function BoardDashboard() {
       </div>
 
       <StatGrid>
-        <StatCard label="Otwarte ryzyka" value={risks.length} hint={`${risks.length - assessed.length} czeka na ocenę`} />
-        <StatCard label="Wysokie i krytyczne" value={highOrCritical.length} tone={highOrCritical.length ? "critical" : "good"} />
-        <StatCard label="Ponad apetytem" value={aboveAppetite.length} tone={aboveAppetite.length ? "warning" : "good"} hint={settings ? `Wynik P×S > ${settings.appetite} (wersja ${settings.version})` : undefined} />
-        <StatCard label="Realizacja planów" value={`${progress}%`} hint={`${done}/${counted.length} zweryfikowanych, ${overdue.length} po terminie`} tone={overdue.length ? "warning" : "neutral"} />
+        <StatCard label="Otwarte ryzyka" value={summary?.risks_open ?? "…"} hint={summary ? `${summary.risks_unassessed} czeka na ocenę` : undefined} />
+        <StatCard label="Wysokie i krytyczne" value={summary?.risks_high_or_critical ?? "…"} tone={summary?.risks_high_or_critical ? "critical" : "good"} />
+        <StatCard label="Ponad apetytem" value={summary?.risks_above_appetite ?? "…"} tone={summary?.risks_above_appetite ? "warning" : "good"}
+          hint={summary ? `Wynik P×S > ${summary.appetite} (wersja ${summary.settings_version})` : undefined} />
+        <StatCard label="Realizacja planów" value={summary ? `${summary.plans_progress}%` : "…"} tone={summary?.plans_overdue ? "warning" : "neutral"}
+          hint={summary ? `${summary.plans_verified}/${summary.plans_total} zweryfikowanych, ${summary.plans_overdue} po terminie` : undefined} />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Macierz ryzyka – nieodłączne">
-          <RiskHeatmap risks={risks} mode="inherent" />
+          <RiskHeatmap mode="inherent" />
         </Card>
         <Card title="Macierz ryzyka – szczątkowe">
-          <RiskHeatmap risks={risks} mode="residual" />
+          <RiskHeatmap mode="residual" />
         </Card>
         <Card title="Ryzyka wg poziomu">
           <div className="h-56">
