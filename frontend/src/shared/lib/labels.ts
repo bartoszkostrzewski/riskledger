@@ -1,6 +1,6 @@
 import type {
-  AcceptanceStatus, AssetType, Classification, CloseReason, PlanStatus, RiskLevel, RiskStatus, Role, RoleRequestStatus,
-  ThreatSource, TreatmentStrategy,
+  AcceptanceStatus, AssetType, Classification, CloseReason, FindingClassification, FindingStatus, PlanStatus, RiskLevel,
+  RiskStatus, Role, RoleRequestStatus, ThreatSource, TreatmentStrategy,
 } from "../../api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -123,4 +123,27 @@ export const ACCEPTANCE_STATUS_STYLE: Record<AcceptanceStatus, string> = {
   expired: "bg-red-50 text-red-800 ring-red-600/20",
   revoked: "bg-slate-100 text-slate-600 ring-slate-500/20",
   superseded: "bg-slate-100 text-slate-500 ring-slate-500/20",
+};
+
+export const FINDING_CLASSIFICATION_LABEL: Record<FindingClassification, string> = {
+  major_nonconformity: "Niezgodność krytyczna",
+  minor_nonconformity: "Niezgodność drobna",
+  observation: "Obserwacja",
+  opportunity: "Możliwość doskonalenia",
+  good_practice: "Dobra praktyka",
+};
+
+export const FINDING_CLASSIFICATION_STYLE: Record<FindingClassification, string> = {
+  major_nonconformity: "bg-red-100 text-red-800 ring-red-600/20",
+  minor_nonconformity: "bg-orange-100 text-orange-800 ring-orange-600/20",
+  observation: "bg-sky-50 text-sky-800 ring-sky-600/20",
+  opportunity: "bg-violet-50 text-violet-800 ring-violet-600/20",
+  good_practice: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
+};
+
+export const FINDING_STATUS_LABEL: Record<FindingStatus, string> = {
+  open: "Otwarte",
+  action_planned: "Działanie zaplanowane",
+  action_done: "Działanie wykonane – do weryfikacji",
+  closed: "Zamknięte",
 };

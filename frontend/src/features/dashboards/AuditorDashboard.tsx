@@ -33,6 +33,8 @@ const ENTITY_LABEL: Record<string, string> = {
   risk_settings: "Apetyt i progi",
   mitigation_plans: "Plany mitygacji",
   plan_submissions: "Zgłoszenia wykonania",
+  delegations: "Zastępstwa",
+  audit_findings: "Ustalenia audytowe",
   audit_log: "Audit log",
 };
 

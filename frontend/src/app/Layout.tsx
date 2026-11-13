@@ -26,6 +26,7 @@ export function Layout() {
           {user.abilities?.list_plans && <NavLink to="/plans" className={linkClass}>Plany mitygacji</NavLink>}
           {user.abilities?.view_risk_settings && <NavLink to="/risk-settings" className={linkClass}>Apetyt na ryzyko</NavLink>}
           {user.abilities?.list_delegations && <NavLink to="/delegations" className={linkClass}>Zastępstwa</NavLink>}
+          {user.abilities?.list_findings && <NavLink to="/findings" className={linkClass}>Ustalenia audytowe</NavLink>}
           {user.abilities?.list_threats && <NavLink to="/threats" className={linkClass}>Zagrożenia</NavLink>}
         </nav>
       </aside>

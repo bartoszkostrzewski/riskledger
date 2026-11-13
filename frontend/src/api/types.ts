@@ -78,3 +78,8 @@ export type DashboardSummary = Schemas["DashboardSummary"];
 /** Zastępstwo: zastępca przejmuje wybrane odpowiedzialności na czas od–do (status liczy API z dat). */
 export type Delegation = Schemas["DelegationRead"];
 export type DelegationCreate = Schemas["DelegationCreate"];
+/** Ustalenie audytowe z działaniem korygującym; `conflict_of_interest` tylko dla audytora. */
+export type Finding = Schemas["FindingRead"];
+export type FindingCreate = Schemas["FindingCreate"];
+export type FindingClassification = Schemas["FindingClassification"];
+export type FindingStatus = Schemas["FindingStatus"];

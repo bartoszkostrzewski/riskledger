@@ -15,6 +15,7 @@ import RisksPage from "../features/risks/RisksPage";
 import PlansPage from "../features/plans/PlansPage";
 import RiskSettingsPage from "../features/risk-settings/RiskSettingsPage";
 import DelegationsPage from "../features/delegations/DelegationsPage";
+import FindingsPage from "../features/findings/FindingsPage";
 import AuditorDashboard from "../features/dashboards/AuditorDashboard";
 import BoardDashboard from "../features/dashboards/BoardDashboard";
 import ChangePasswordPage from "../features/account/ChangePasswordPage";
@@ -81,6 +82,7 @@ export default function App() {
         <Route path="plans" element={<RequireAbility ability="list_plans"><PlansPage /></RequireAbility>} />
         <Route path="risk-settings" element={<RequireAbility ability="view_risk_settings"><RiskSettingsPage /></RequireAbility>} />
         <Route path="delegations" element={<RequireAbility ability="list_delegations"><DelegationsPage /></RequireAbility>} />
+        <Route path="findings" element={<RequireAbility ability="list_findings"><FindingsPage /></RequireAbility>} />
         <Route path="*" element={<HomeRedirect />} />
       </Route>
     </Routes>

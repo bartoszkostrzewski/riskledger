@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiGet } from "./client";
 import type {
-  Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry,
+  Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry, Finding,
   MitigationPlan, Risk, RiskMatrix, RiskSettings, RoleRequest, Submission, Threat, User,
 } from "./types";
 
@@ -45,6 +45,7 @@ const NO_CONTROLS: AnnexAControl[] = [];
 const NO_SETTINGS: RiskSettings[] = [];
 const NO_ACCEPTANCES: Acceptance[] = [];
 const NO_DELEGATIONS: Delegation[] = [];
+const NO_FINDINGS: Finding[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -96,6 +97,9 @@ export const useRiskAcceptances = (riskId: number) =>
 /** Macierz 5×5 liczona w API: `inherent` (nieodłączne) albo `residual` (szczątkowe). */
 export const useRiskMatrix = (mode: "inherent" | "residual" = "inherent") =>
   useApi<RiskMatrix | null>(`/api/v1/risks/matrix?mode=${mode}`, null);
+
+/** Ustalenia audytowe widoczne dla zalogowanej osoby (pracownik: te, za których działania odpowiada). */
+export const useFindings = () => useApi<Finding[]>("/api/v1/findings", NO_FINDINGS);
 
 /** Zastępstwa widoczne dla zalogowanej osoby (pracownik: te, w których jest stroną). */
 export const useDelegations = () => useApi<Delegation[]>("/api/v1/delegations", NO_DELEGATIONS);
