@@ -123,6 +123,16 @@ frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany),
 - Każda ocena trafia do historii (`risk_assessments`); ryzyko pokazuje ostatnią, nieodłączną i szczątkową.
 - Strategię (redukcja, akceptacja, transfer, unikanie) proponuje Risk Manager, a wybiera właściciel ryzyka.
 
+## Akceptacja ryzyka
+
+- Właściciel ryzyka wybiera strategię „akceptacja” i składa akceptację z uzasadnieniem i terminem ważności. Akceptuje się
+  wynik szczątkowy (bez niego – nieodłączny). W granicach apetytu decyzja właściciela obowiązuje od razu; ponad apetytem
+  decyduje członek zarządu inny niż właściciel (jedyny członek zarządu – tylko jako oznaczony wyjątek governance).
+- Akceptacja wraca do przeglądu, gdy ocena wzrośnie albo nowy apetyt jest niższy od zaakceptowanego wyniku; wygasa po
+  terminie. Cofa ją akceptujący albo zarząd. Ryzyko ponad apetytem przechodzi do innej strategii tylko z planem.
+- Zamknięcie ryzyka: „przestało istnieć” (RM), „zredukowane” (właściciel; zadania zweryfikowane, szczątkowe w apetycie),
+  „zaakceptowane” (właściciel; ważna akceptacja).
+
 ## Plany mitygacji
 
 - Zadanie wskazuje kontrolę **ISO/IEC 27001:2022 Annex A** (np. `A.8.13`, lista 93 kontroli w
