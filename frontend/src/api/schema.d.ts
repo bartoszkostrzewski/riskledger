@@ -372,6 +372,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risks/matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Risk Matrix
+         * @description Macierz 5×5 otwartych ryzyk widocznych dla pytającego; poziomy i apetyt z obowiązującej wersji.
+         */
+        get: operations["risk_matrix_api_v1_risks_matrix_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risks/{risk_id}": {
         parameters: {
             query?: never;
@@ -825,6 +845,26 @@ export interface paths {
          * @description Cofnięcie przez akceptującego albo zarząd (oczekujący wniosek wycofuje jego autor); ryzyko wraca do decyzji.
          */
         post: operations["revoke_acceptance_api_v1_acceptances__acceptance_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard Summary
+         * @description Liczniki dla paneli (ryzyka, apetyt, zadania, akceptacje) z danych widocznych dla pytającego.
+         */
+        get: operations["dashboard_summary_api_v1_dashboard_summary_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1304,6 +1344,53 @@ export interface components {
          * @enum {string}
          */
         CloseReason: "no_longer_exists" | "reduced" | "accepted";
+        /**
+         * DashboardSummary
+         * @description Liczniki dla paneli – liczone z ryzyk, zadań i akceptacji, które pytający może zobaczyć.
+         */
+        DashboardSummary: {
+            /** Appetite */
+            appetite: number;
+            /** Settings Version */
+            settings_version: number | null;
+            /** Risks Open */
+            risks_open: number;
+            /** Risks Unassessed */
+            risks_unassessed: number;
+            /** Risks High Or Critical */
+            risks_high_or_critical: number;
+            /** Risks Above Appetite */
+            risks_above_appetite: number;
+            /** Risks Above Appetite Without Treatment */
+            risks_above_appetite_without_treatment: number;
+            /** Risks Without Owner */
+            risks_without_owner: number;
+            /** Risks Accepted */
+            risks_accepted: number;
+            /**
+             * Plans Total
+             * @description Zadania bez anulowanych
+             */
+            plans_total: number;
+            /** Plans Verified */
+            plans_verified: number;
+            /** Plans Submitted */
+            plans_submitted: number;
+            /** Plans Overdue */
+            plans_overdue: number;
+            /**
+             * Plans Progress
+             * @description Procent zweryfikowanych zadań (0–100)
+             */
+            plans_progress: number;
+            /** Acceptances Pending */
+            acceptances_pending: number;
+            /**
+             * Acceptances To Review
+             * @description Do przeglądu albo wygasłe
+             */
+            acceptances_to_review: number;
+        };
         /** FieldChange */
         FieldChange: {
             /** Old */
@@ -1315,6 +1402,46 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** MatrixCellRead */
+        MatrixCellRead: {
+            /** Likelihood */
+            likelihood: number;
+            /** Impact */
+            impact: number;
+            /** Score */
+            score: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "low" | "medium" | "high" | "critical";
+            /** Above Appetite */
+            above_appetite: boolean;
+            /** Count */
+            count: number;
+        };
+        /** MatrixRead */
+        MatrixRead: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "inherent" | "residual";
+            /** Settings Version */
+            settings_version: number | null;
+            /** Appetite */
+            appetite: number;
+            /**
+             * Cells
+             * @description 25 komórek, wiersze od P = 5 do P = 1, w wierszu S od 1 do 5
+             */
+            cells: components["schemas"]["MatrixCellRead"][];
+            /**
+             * Not Assessed
+             * @description Otwarte ryzyka bez oceny w tym trybie (np. bez oceny szczątkowej)
+             */
+            not_assessed: number;
         };
         /**
          * MeRead
@@ -2949,6 +3076,37 @@ export interface operations {
             };
         };
     };
+    risk_matrix_api_v1_risks_matrix_get: {
+        parameters: {
+            query?: {
+                mode?: "inherent" | "residual";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatrixRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_risk_api_v1_risks__risk_id__get: {
         parameters: {
             query?: never;
@@ -3852,6 +4010,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_summary_api_v1_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"];
                 };
             };
         };

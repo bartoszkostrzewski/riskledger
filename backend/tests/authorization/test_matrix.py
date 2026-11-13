@@ -152,6 +152,8 @@ ENDPOINTS: dict[Action, Any] = {
     Action.THREAT_RESTORE: lambda w: Call("POST", "/api/v1/threats/{threat_id}/restore"),
 
     Action.RISK_LIST: lambda w: Call("GET", "/api/v1/risks"),
+    Action.RISK_MATRIX: lambda w: Call("GET", "/api/v1/risks/matrix", params={"mode": "residual"}),
+    Action.DASHBOARD_READ: lambda w: Call("GET", "/api/v1/dashboard/summary"),
     Action.RISK_READ: lambda w: Call("GET", "/api/v1/risks/{risk_id}"),
     Action.RISK_HISTORY: lambda w: Call("GET", "/api/v1/risks/{risk_id}/assessments"),
     Action.RISK_CREATE: lambda w: Call("POST", "/api/v1/risks", {"asset_id": w.asset_id, "threat_id": w.threat2_id}),

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
@@ -7,10 +7,11 @@ from app.core.database import get_db
 from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
-from app.risks import acceptances, annex_a, plans, service, settings
+from app.risks import acceptances, annex_a, dashboard, plans, service, settings
 from app.risks.models import AcceptanceStatus, PlanStatus, RiskStatus
 from app.risks.schemas import (
     AcceptanceApprove, AcceptanceRead, AcceptanceReject, AcceptanceRequest, AcceptanceRevoke,
+    DashboardSummary, MatrixRead,
     AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCancel, PlanCreate, PlanRead, PlanUpdate, ReviewApprove,
     ReviewReject, RiskClose, RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead,
     SettingsRejection, SubmissionCreate, SubmissionRead, TreatmentChoice,
@@ -48,6 +49,16 @@ def list_risks(
     risks = service.list_risks(db, user, asset_id=asset_id, threat_id=threat_id, status=status, level=level,
                                risk_owner_id=risk_owner_id, skip=skip, limit=limit)
     return service.present_many(db, risks, user)
+
+
+@router.get("/matrix", response_model=MatrixRead)
+def risk_matrix(
+    user: Annotated[User, Depends(permit(Action.RISK_MATRIX))],
+    db: Db,
+    mode: Literal["inherent", "residual"] = "inherent",
+):
+    """Macierz 5×5 otwartych ryzyk widocznych dla pytającego; poziomy i apetyt z obowiązującej wersji."""
+    return dashboard.matrix(db, user, mode)
 
 
 @router.get("/{risk_id}", response_model=RiskRead)
@@ -257,3 +268,13 @@ def revoke_acceptance(acceptance_id: int, payload: AcceptanceRevoke,
                       user: Annotated[User, Depends(permit(Action.ACCEPTANCE_REVOKE))], db: Db):
     """Cofnięcie przez akceptującego albo zarząd (oczekujący wniosek wycofuje jego autor); ryzyko wraca do decyzji."""
     return acceptances.present_one(db, acceptances.revoke(db, user, acceptance_id, payload), user)
+
+
+# ───────────────────────────── Panele ─────────────────────────────
+dashboard_router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
+
+
+@dashboard_router.get("/summary", response_model=DashboardSummary)
+def dashboard_summary(user: Annotated[User, Depends(permit(Action.DASHBOARD_READ))], db: Db):
+    """Liczniki dla paneli (ryzyka, apetyt, zadania, akceptacje) z danych widocznych dla pytającego."""
+    return dashboard.summary(db, user)

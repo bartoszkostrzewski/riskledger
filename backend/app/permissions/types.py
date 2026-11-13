@@ -55,6 +55,8 @@ class Action(str, enum.Enum):
     RISK_ASSIGN_OWNER = "risk_assign_owner"
     RISK_CHOOSE_TREATMENT = "risk_choose_treatment"  # decyzja właściciela ryzyka
     RISK_CLOSE = "risk_close"                        # przestało istnieć (RM) albo zredukowane (właściciel ryzyka)
+    RISK_MATRIX = "risk_matrix"                      # macierz 5×5 (liczy tylko widoczne ryzyka)
+    DASHBOARD_READ = "dashboard_read"                # liczniki dla paneli (jw.)
 
     # Akceptacja ryzyka
     ACCEPTANCE_LIST = "acceptance_list"           # kolejki: wnioski do zarządu, przeglądy, wyjątki

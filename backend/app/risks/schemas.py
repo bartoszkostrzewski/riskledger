@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
@@ -331,3 +331,41 @@ class AcceptanceRead(BaseModel):
         default_factory=dict,
         description="Wskazówka dla UI (approve, reject, revoke; approve_governance – tylko z wyjątkiem governance)",
     )
+
+
+# ───────────────────────────── Macierz i podsumowanie ─────────────────────────────
+class MatrixCellRead(BaseModel):
+    likelihood: int
+    impact: int
+    score: int
+    level: RiskLevel
+    above_appetite: bool
+    count: int
+
+
+class MatrixRead(BaseModel):
+    mode: Literal["inherent", "residual"]
+    settings_version: int | None
+    appetite: int
+    cells: list[MatrixCellRead] = Field(description="25 komórek, wiersze od P = 5 do P = 1, w wierszu S od 1 do 5")
+    not_assessed: int = Field(description="Otwarte ryzyka bez oceny w tym trybie (np. bez oceny szczątkowej)")
+
+
+class DashboardSummary(BaseModel):
+    """Liczniki dla paneli – liczone z ryzyk, zadań i akceptacji, które pytający może zobaczyć."""
+    appetite: int
+    settings_version: int | None
+    risks_open: int
+    risks_unassessed: int
+    risks_high_or_critical: int
+    risks_above_appetite: int
+    risks_above_appetite_without_treatment: int
+    risks_without_owner: int
+    risks_accepted: int
+    plans_total: int = Field(description="Zadania bez anulowanych")
+    plans_verified: int
+    plans_submitted: int
+    plans_overdue: int
+    plans_progress: int = Field(description="Procent zweryfikowanych zadań (0–100)")
+    acceptances_pending: int
+    acceptances_to_review: int = Field(description="Do przeglądu albo wygasłe")

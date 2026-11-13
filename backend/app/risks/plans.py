@@ -120,7 +120,7 @@ def list_plans(
     visible = [
         p for p in db.scalars(query).all()
         if permissions.authorize(subject, Action.PLAN_READ, facts_of(p))
-        and (overdue is None or _is_overdue(p, today) is overdue)
+        and (overdue is None or is_overdue(p, today) is overdue)
     ]
     return visible[skip:skip + limit]
 
@@ -272,7 +272,7 @@ def cancel_plan(db: Session, user: User, plan_id: int, payload: PlanCancel) -> M
 
 
 # ───────────────────────────── Odpowiedź ─────────────────────────────
-def _is_overdue(plan: MitigationPlan, today: date) -> bool:
+def is_overdue(plan: MitigationPlan, today: date) -> bool:
     return plan.due_date is not None and plan.due_date < today and plan.status not in FINISHED
 
 
@@ -302,7 +302,7 @@ def present(plan: MitigationPlan, user: User, other_rms: int) -> PlanRead:
         title=plan.title, description=plan.description, annex_a_control=plan.annex_a_control,
         annex_a_title=control.title if control else None, status=plan.status,
         responsible_id=plan.responsible_id, responsible_name=plan.responsible.full_name if plan.responsible else None,
-        due_date=plan.due_date, overdue=_is_overdue(plan, date.today()), completed_at=plan.completed_at,
+        due_date=plan.due_date, overdue=is_overdue(plan, date.today()), completed_at=plan.completed_at,
         created_by_name=plan.created_by.full_name if plan.created_by else None, created_at=plan.created_at,
         verification_exception=verified.exception if verified else None,
         cancelled_at=plan.cancelled_at, cancelled_by_name=plan.cancelled_by.full_name if plan.cancelled_by else None,

@@ -313,6 +313,8 @@ POLICIES: dict[Action, Rule] = {
     Action.RISK_ASSIGN_OWNER: business(RM),
     Action.RISK_CHOOSE_TREATMENT: choose_treatment,
     Action.RISK_CLOSE: close_risk,
+    Action.RISK_MATRIX: business(*BUSINESS),
+    Action.DASHBOARD_READ: business(*BUSINESS),
 
     # ── Akceptacja: właściciel w apetycie, zarząd ponad apetytem; nikt nie akceptuje własnego wniosku. ──
     Action.ACCEPTANCE_LIST: business(*BUSINESS),

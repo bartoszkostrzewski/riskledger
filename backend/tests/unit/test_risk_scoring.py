@@ -74,3 +74,19 @@ def test_residual_within_inherent(rl, ri):
 def test_residual_above_inherent(rl, ri):
     with pytest.raises(ValueError, match="nie może przekraczać"):
         risk.validate_residual(3, 4, rl, ri)
+
+
+def test_risk_matrix():
+    cells = risk.risk_matrix([(4, 5), (4, 5), (1, 1)], risk.DEFAULT_THRESHOLDS, appetite=9)
+    assert len(cells) == 25
+    assert (cells[0].likelihood, cells[0].impact) == (5, 1)          # pierwszy wiersz: P = 5
+    by_pair = {(c.likelihood, c.impact): c for c in cells}
+    assert by_pair[(4, 5)] == risk.MatrixCell(4, 5, 20, "critical", True, 2)
+    assert by_pair[(1, 1)] == risk.MatrixCell(1, 1, 1, "low", False, 1)
+    assert by_pair[(3, 3)].count == 0 and by_pair[(3, 3)].above_appetite is False   # 9 = apetyt
+    assert sum(c.count for c in cells) == 3
+
+
+def test_risk_matrix_rejects_out_of_scale():
+    with pytest.raises(ValueError):
+        risk.risk_matrix([(6, 1)], risk.DEFAULT_THRESHOLDS, appetite=9)

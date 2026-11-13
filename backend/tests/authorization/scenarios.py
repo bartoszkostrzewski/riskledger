@@ -91,6 +91,8 @@ RULES: list[Rule] = [
 
     # ── Ryzyka: RM ocenia i wyznacza właściciela, właściciel ryzyka wybiera strategię; pracownik widzi tylko swoje ──
     r(Action.RISK_LIST, *BUSINESS),
+    r(Action.RISK_MATRIX, *BUSINESS),                         # liczby tylko z widocznych ryzyk
+    r(Action.DASHBOARD_READ, *BUSINESS),
     r(Action.RISK_READ, RM, B, AUD, hidden_from=(EMP,)),
     r(Action.RISK_READ, *BUSINESS, basis="asset_owner"),
     r(Action.RISK_READ, *BUSINESS, basis="risk_owner"),

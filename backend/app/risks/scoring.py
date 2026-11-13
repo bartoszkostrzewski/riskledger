@@ -1,4 +1,5 @@
 """Czysta logika szacowania ryzyka (bez zależności od ORM/FastAPI), żeby dało się ją testować jednostkowo."""
+from collections.abc import Iterable
 from typing import Literal, NamedTuple
 
 CIA_MIN, CIA_MAX = 1, 3
@@ -81,3 +82,28 @@ def validate_residual(likelihood: int, impact: int, residual_likelihood: int, re
             f"Ocena szczątkowa ({residual_likelihood}×{residual_impact}) nie może przekraczać nieodłącznej "
             f"({likelihood}×{impact}) w żadnej składowej"
         )
+
+
+class MatrixCell(NamedTuple):
+    likelihood: int
+    impact: int
+    score: int
+    level: RiskLevel
+    above_appetite: bool
+    count: int
+
+
+def risk_matrix(
+    pairs: Iterable[tuple[int, int]], thresholds: Thresholds, appetite: int,
+) -> list[MatrixCell]:
+    """Macierz 5×5: każda komórka (P, S) z poziomem wg progów i liczbą ryzyk. Pary spoza skali to błąd danych."""
+    counts: dict[tuple[int, int], int] = {}
+    for likelihood, impact in pairs:
+        _check_range("likelihood", likelihood, RISK_MIN, RISK_MAX)
+        _check_range("impact", impact, RISK_MIN, RISK_MAX)
+        counts[(likelihood, impact)] = counts.get((likelihood, impact), 0) + 1
+    return [
+        MatrixCell(l, i, l * i, risk_level(l * i, thresholds), is_above_appetite(l * i, appetite), counts.get((l, i), 0))
+        for l in range(RISK_MAX, RISK_MIN - 1, -1)       # wiersze od najwyższego prawdopodobieństwa, jak na wykresie
+        for i in range(RISK_MIN, RISK_MAX + 1)
+    ]

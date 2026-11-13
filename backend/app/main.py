@@ -39,6 +39,7 @@ app.include_router(risks.router)
 app.include_router(risks.plans_router)
 app.include_router(risks.settings_router)
 app.include_router(risks.acceptances_router)
+app.include_router(risks.dashboard_router)
 app.include_router(audit_log.router)
 
 
