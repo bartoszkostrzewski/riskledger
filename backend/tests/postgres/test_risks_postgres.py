@@ -11,7 +11,7 @@ from app.assets.models import Asset, AssetType
 from app.core.errors import Conflict
 from app.identity.models import Role, User
 from app.risks import service
-from app.risks.models import CloseReason, Risk, RiskAssessment, RiskStatus
+from app.risks.models import CloseReason, Risk, RiskAssessment, RiskStatus, TreatmentStrategy
 from app.risks.schemas import AssessmentCreate, RiskCreate
 from app.threats.models import Threat, ThreatSource
 
@@ -141,3 +141,35 @@ def test_closure_check_constraint(setup, values):
         s.add(Risk(asset_id=asset_id, threat_id=threat_id, likelihood=2, impact=2, **values))
         with pytest.raises(IntegrityError):
             s.commit()
+
+
+RESIDUAL_REVISION = "e25587c4a274"
+
+
+def test_residual_above_inherent_is_rejected(setup):
+    Session, (rm_id, _), asset_id, threat_id = setup
+    with Session() as s:
+        s.add(Risk(asset_id=asset_id, threat_id=threat_id, likelihood=2, impact=2, residual_likelihood=3,
+                   residual_impact=1, treatment=TreatmentStrategy.MITIGATE))
+        with pytest.raises(IntegrityError):
+            s.commit()
+
+
+def test_migration_clears_invalid_current_residual_and_keeps_history(migrate, pg_engine, alembic_cfg):
+    from alembic import command
+
+    migrate(f"{RESIDUAL_REVISION}-1")
+    with pg_engine.begin() as conn:
+        conn.execute(text("INSERT INTO users (email, full_name, role, hashed_password, is_active, must_change_password,"
+                          " failed_login_attempts) VALUES ('rm@x.pl', 'RM', 'RISK_MANAGER', 'x', true, false, 0)"))
+        conn.execute(text("INSERT INTO assets (name, asset_type, classification, confidentiality, integrity, availability)"
+                          " VALUES ('A', 'HARDWARE', 'INTERNAL', 1, 1, 1)"))
+        conn.execute(text("INSERT INTO threats (name, source) VALUES ('T', 'TECHNICAL')"))
+        conn.execute(text("INSERT INTO risks (asset_id, threat_id, likelihood, impact, residual_likelihood, residual_impact,"
+                          " status) SELECT a.id, t.id, 1, 3, 3, 4, 'TREATING' FROM assets a, threats t"))
+        conn.execute(text("INSERT INTO risk_assessments (risk_id, likelihood, impact, residual_likelihood, residual_impact,"
+                          " assessed_by_id) SELECT r.id, 1, 3, 3, 4, u.id FROM risks r, users u"))
+    command.upgrade(alembic_cfg, RESIDUAL_REVISION)
+    with pg_engine.connect() as conn:
+        assert conn.execute(text("SELECT residual_likelihood, residual_impact FROM risks")).one() == (None, None)
+        assert conn.execute(text("SELECT residual_likelihood, residual_impact FROM risk_assessments")).one() == (3, 4)

@@ -36,10 +36,12 @@ const IMPACT_HINT: Record<number, string> = {
 };
 
 /** Pola oceny P×S (nieodłącznej i szczątkowej). Wynik i poziom to podgląd; właściwe liczy backend. */
-export function AssessmentFields({ value, onChange, suggestedImpact }: {
+export function AssessmentFields({ value, onChange, suggestedImpact, allowResidual = true }: {
   value: AssessmentForm;
   onChange: (next: AssessmentForm) => void;
   suggestedImpact?: number;
+  /** Ocena szczątkowa dopiero po wyborze strategii (backend odrzuca ją wcześniej – 409). */
+  allowResidual?: boolean;
 }) {
   const set = <K extends keyof AssessmentForm>(key: K, v: AssessmentForm[K]) => onChange({ ...value, [key]: v });
   // Poziom w podglądzie według obowiązujących progów; właściwy poziom i tak liczy backend.
@@ -49,6 +51,7 @@ export function AssessmentFields({ value, onChange, suggestedImpact }: {
   const residualSet = value.residual_likelihood !== "" && value.residual_impact !== "";
   const residualScore = residualSet ? Number(value.residual_likelihood) * Number(value.residual_impact) : null;
   const partialResidual = (value.residual_likelihood === "") !== (value.residual_impact === "");
+  const residualTooHigh = residualSet && !residualWithinInherent(value);
 
   const select = (key: "likelihood" | "impact", hints: Record<number, string>) => (
     <select className={`mt-1 ${inputClass}`} value={value[key]} onChange={(e) => set(key, Number(e.target.value))}>
@@ -88,6 +91,9 @@ export function AssessmentFields({ value, onChange, suggestedImpact }: {
         </div>
       </div>
 
+      {!allowResidual ? (
+        <p className="text-xs text-slate-500">Ocenę szczątkową (po zabezpieczeniach) podasz po wyborze strategii przez właściciela ryzyka.</p>
+      ) : (<>
       <div className="grid gap-4 md:grid-cols-3">
         <label className="block text-sm">
           <span className="text-slate-600">Szczątkowe P (opcjonalnie)</span>
@@ -105,6 +111,10 @@ export function AssessmentFields({ value, onChange, suggestedImpact }: {
         </div>
       </div>
       {partialResidual && <p className="text-xs text-amber-700">Ocenę szczątkową podaj w całości (P i S) albo zostaw pustą.</p>}
+      {residualTooHigh && (
+        <p className="text-xs text-amber-700">Szczątkowe P i S nie mogą być wyższe od nieodłącznych – zabezpieczenia obniżają ryzyko.</p>
+      )}
+      </>)}
 
       <label className="block text-sm">
         <span className="text-slate-600">Uzasadnienie oceny</span>
@@ -115,5 +125,10 @@ export function AssessmentFields({ value, onChange, suggestedImpact }: {
   );
 }
 
+/** Szczątkowe nie wyższe od nieodłącznych w żadnej składowej (tę samą regułę sprawdza API – 422). */
+const residualWithinInherent = (form: AssessmentForm) =>
+  form.residual_likelihood === "" || form.residual_impact === ""
+  || (Number(form.residual_likelihood) <= form.likelihood && Number(form.residual_impact) <= form.impact);
+
 export const isAssessmentComplete = (form: AssessmentForm) =>
-  (form.residual_likelihood === "") === (form.residual_impact === "");
+  (form.residual_likelihood === "") === (form.residual_impact === "") && residualWithinInherent(form);

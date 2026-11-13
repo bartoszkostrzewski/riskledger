@@ -130,6 +130,9 @@ def test_assessment_appends_history_and_sets_current(client, h, people, asset, t
     risk_id = _report(client, h["asset_owner"], asset, threats[0]).json()["id"]
     first = client.post(f"{RISKS}/{risk_id}/assessments", json={"likelihood": 2, "impact": 3}, headers=h["rm"])
     assert first.status_code == 201 and first.json()["status"] == "assessed"
+    # Ocena szczątkowa dopiero po wyborze strategii przez właściciela ryzyka.
+    client.patch(f"{RISKS}/{risk_id}", json={"risk_owner_id": people["risk_owner"].id}, headers=h["rm"])
+    client.post(f"{RISKS}/{risk_id}/treatment", json={"treatment": "mitigate"}, headers=h["risk_owner"])
     second = client.post(f"{RISKS}/{risk_id}/assessments", json={
         "likelihood": 4, "impact": 4, "residual_likelihood": 2, "residual_impact": 3, "rationale": "Brak kopii offline",
     }, headers=h["rm"])
@@ -360,3 +363,30 @@ def test_response_after_owner_change_shows_new_owner(client, h, people, asset, t
     risk_id = _assessed(client, h, asset, threats[0], risk_owner_id=people["risk_owner"].id)["id"]
     r = client.patch(f"{RISKS}/{risk_id}", json={"risk_owner_id": people["board"].id}, headers=h["rm"])
     assert r.json()["risk_owner_name"] == people["board"].full_name
+
+
+# ───────────────────────────── Ocena szczątkowa ─────────────────────────────
+def test_residual_needs_a_chosen_treatment(client, h, people, asset, threats):
+    risk_id = _assessed(client, h, asset, threats[0], likelihood=2, impact=3, risk_owner_id=people["risk_owner"].id)["id"]
+    residual = {"likelihood": 2, "impact": 3, "residual_likelihood": 1, "residual_impact": 2}
+    r = client.post(f"{RISKS}/{risk_id}/assessments", json=residual, headers=h["rm"])
+    assert r.status_code == 409 and "po wyborze strategii" in r.json()["detail"]
+    client.post(f"{RISKS}/{risk_id}/treatment", json={"treatment": "mitigate"}, headers=h["risk_owner"])
+    assert client.post(f"{RISKS}/{risk_id}/assessments", json=residual, headers=h["rm"]).status_code == 201
+
+
+def test_residual_on_registration_is_rejected(client, h, asset, threats):
+    """Przy rejestracji strategii jeszcze nie ma, więc i oceny szczątkowej."""
+    r = client.post(RISKS, json={"asset_id": asset.id, "threat_id": threats[0].id, "assessment": {
+        "likelihood": 3, "impact": 3, "residual_likelihood": 1, "residual_impact": 1}}, headers=h["rm"])
+    assert r.status_code == 409
+
+
+@pytest.mark.parametrize("residual", [(3, 4), (2, 5), (4, 1)])
+def test_residual_cannot_exceed_inherent(client, h, people, asset, threats, residual):
+    risk_id = _assessed(client, h, asset, threats[0], likelihood=3, impact=3, risk_owner_id=people["risk_owner"].id)["id"]
+    client.post(f"{RISKS}/{risk_id}/treatment", json={"treatment": "mitigate"}, headers=h["risk_owner"])
+    r = client.post(f"{RISKS}/{risk_id}/assessments", json={
+        "likelihood": 3, "impact": 3, "residual_likelihood": residual[0], "residual_impact": residual[1],
+    }, headers=h["rm"])
+    assert r.status_code == 422 and "nie może przekraczać" in r.text

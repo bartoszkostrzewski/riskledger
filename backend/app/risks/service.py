@@ -88,6 +88,9 @@ def _ensure_risk_owner_assignable(db: Session, owner_id: int | None) -> None:
 
 def _apply_assessment(db: Session, user: User, risk: Risk, payload: AssessmentCreate) -> RiskAssessment:
     """Nowy wpis w historii ocen + kopia wartości w ryzyku (bieżąca ocena = ostatni wpis)."""
+    if payload.residual_likelihood is not None and risk.treatment is None:
+        # Ryzyko szczątkowe to ryzyko po postępowaniu – bez wybranej strategii nie ma czego oceniać.
+        raise Conflict("Ocenę szczątkową podaje się po wyborze strategii postępowania przez właściciela ryzyka")
     entry = RiskAssessment(risk_id=risk.id, assessed_by_id=user.id, **payload.model_dump())
     db.add(entry)
     for field in ("likelihood", "impact", "residual_likelihood", "residual_impact"):

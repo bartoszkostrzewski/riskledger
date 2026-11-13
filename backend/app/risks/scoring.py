@@ -69,3 +69,15 @@ def validate_settings(appetite: int, thresholds: Thresholds) -> None:
 def suggested_impact(criticality: int) -> int:
     _check_range("criticality", criticality, CIA_MIN, CIA_MAX)
     return SUGGESTED_IMPACT[criticality]
+
+
+def validate_residual(likelihood: int, impact: int, residual_likelihood: int, residual_impact: int) -> None:
+    """Ryzyko szczątkowe to ryzyko po zabezpieczeniach: żadna składowa nie może być wyższa od nieodłącznej.
+
+    Porównujemy składowe, a nie sam wynik – zabezpieczenie obniża prawdopodobieństwo albo skutek, nie podnosi ich.
+    """
+    if residual_likelihood > likelihood or residual_impact > impact:
+        raise ValueError(
+            f"Ocena szczątkowa ({residual_likelihood}×{residual_impact}) nie może przekraczać nieodłącznej "
+            f"({likelihood}×{impact}) w żadnej składowej"
+        )

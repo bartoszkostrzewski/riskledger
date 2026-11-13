@@ -69,6 +69,12 @@ def _pair_checks(prefix: str, likelihood: str, impact: str, *, required: bool) -
     ),)
 
 
+# Szczątkowe po zabezpieczeniach: żadna składowa nie wyższa od nieodłącznej (jak scoring.validate_residual).
+RESIDUAL_WITHIN_INHERENT = (
+    "residual_likelihood IS NULL OR (residual_likelihood <= likelihood AND residual_impact <= impact)"
+)
+
+
 class Risk(Base):
     """Ryzyko = para (aktywo, zagrożenie) z oceną przed i po zastosowaniu zabezpieczeń.
 
@@ -83,6 +89,7 @@ class Risk(Base):
         *_pair_checks("risk_residual", "residual_likelihood", "residual_impact", required=False),
         # Ocena szczątkowa bez nieodłącznej nie ma sensu.
         CheckConstraint("residual_likelihood IS NULL OR likelihood IS NOT NULL", name="ck_risk_residual_after_inherent"),
+        CheckConstraint(RESIDUAL_WITHIN_INHERENT, name="ck_risk_residual_within_inherent"),
         # Zamknięte – z kompletnym zapisem zamknięcia (kto, kiedy, dlaczego); otwarte – bez żadnego pola zamknięcia.
         CheckConstraint(
             "(status = 'CLOSED' AND closed_at IS NOT NULL AND closed_by_id IS NOT NULL AND close_reason IS NOT NULL "
@@ -158,6 +165,7 @@ class RiskAssessment(Base):
     __table_args__ = (
         *_pair_checks("risk_assessment_inherent", "likelihood", "impact", required=True),
         *_pair_checks("risk_assessment_residual", "residual_likelihood", "residual_impact", required=False),
+        CheckConstraint(RESIDUAL_WITHIN_INHERENT, name="ck_risk_assessment_residual_within_inherent"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

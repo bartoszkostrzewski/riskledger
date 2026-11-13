@@ -25,6 +25,8 @@ class AssessmentCreate(BaseModel):
     def _residual_as_pair(self):
         if (self.residual_likelihood is None) != (self.residual_impact is None):
             raise ValueError("Ocena szczątkowa wymaga obu wartości: residual_likelihood i residual_impact")
+        if self.residual_likelihood is not None and self.residual_impact is not None:
+            scoring.validate_residual(self.likelihood, self.impact, self.residual_likelihood, self.residual_impact)
         return self
 
 

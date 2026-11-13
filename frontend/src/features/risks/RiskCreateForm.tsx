@@ -119,7 +119,8 @@ export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk
             </label>
           </legend>
           {withAssessment && (
-            <AssessmentFields value={assessment} onChange={setAssessment} suggestedImpact={asset?.suggested_impact} />
+            <AssessmentFields value={assessment} onChange={setAssessment} suggestedImpact={asset?.suggested_impact}
+              allowResidual={false} />
           )}
         </fieldset>
       )}

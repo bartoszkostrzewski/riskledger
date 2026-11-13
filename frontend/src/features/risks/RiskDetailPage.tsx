@@ -134,7 +134,8 @@ function AssessForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       <ErrorNote error={error} />
-      <AssessmentFields value={form} onChange={setForm} suggestedImpact={risk.suggested_impact} />
+      <AssessmentFields value={form} onChange={setForm} suggestedImpact={risk.suggested_impact}
+        allowResidual={risk.treatment != null} />
       <button type="submit" disabled={busy || !isAssessmentComplete(form)} className={buttonClass}>
         {busy ? "Zapisywanie…" : "Zapisz ocenę"}
       </button>

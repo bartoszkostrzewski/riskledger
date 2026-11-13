@@ -63,3 +63,14 @@ def test_default_settings_are_valid():
 def test_invalid_settings(appetite, thresholds):
     with pytest.raises(ValueError):
         risk.validate_settings(appetite, thresholds)
+
+
+@pytest.mark.parametrize(("rl", "ri"), [(3, 4), (2, 4), (1, 1), (3, 3)])
+def test_residual_within_inherent(rl, ri):
+    risk.validate_residual(3, 4, rl, ri)
+
+
+@pytest.mark.parametrize(("rl", "ri"), [(4, 1), (1, 5), (3, 4 + 1)])
+def test_residual_above_inherent(rl, ri):
+    with pytest.raises(ValueError, match="nie może przekraczać"):
+        risk.validate_residual(3, 4, rl, ri)
