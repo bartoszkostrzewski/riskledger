@@ -8,8 +8,8 @@ from typing import Any
 
 from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
 from app.permissions.types import (
-    AcceptanceFacts, Action, AssetFacts, Decision, DelegationFacts, PlanFacts, RiskFacts, RoleGrantFacts,
-    RoleRequestFacts, Subject, ThreatFacts, allow, deny,
+    AcceptanceFacts, Action, AssetFacts, Decision, DelegationFacts, FindingFacts, PlanFacts, RiskFacts,
+    RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow, deny,
 )
 
 Rule = Callable[[Subject, Any], Decision]
@@ -238,6 +238,38 @@ def review_plan(subject: Subject, facts: PlanFacts | None) -> Decision:
     return allow("role", exception=NO_INDEPENDENT_REVIEW)
 
 
+# ───────────────────────────── Ustalenia audytowe ─────────────────────────────
+def read_finding(subject: Subject, facts: FindingFacts | None) -> Decision:
+    """Audytor, RM i zarząd widzą wszystkie ustalenia; pracownik – te, w których odpowiada za działanie."""
+    if subject.role == A:
+        return deny(NO_BUSINESS_DATA)
+    if subject.role in (RM, B, AUD) or facts is None:
+        return allow("role")
+    return holds(subject, ASSIGNEE, facts.action_owner_id) or deny("Nie znaleziono ustalenia", hide=True)
+
+
+def report_finding(subject: Subject, facts: FindingFacts | None) -> Decision:
+    """Wykonanie działania zgłasza odpowiedzialny (albo jego zastępca) lub Risk Manager."""
+    if subject.role == RM:
+        return allow("role")
+    if subject.role != EMP:
+        return business(RM, EMP)(subject, facts)
+    if facts is None:
+        return allow(ASSIGNEE)
+    return holds(subject, ASSIGNEE, facts.action_owner_id) or deny(
+        "Wykonanie zgłasza osoba odpowiedzialna za działanie korygujące albo Risk Manager"
+    )
+
+
+def review_finding(subject: Subject, facts: FindingFacts | None) -> Decision:
+    """Zamknięcie i odrzucenie wykonania: audytor inny niż zgłaszający – bez wyjątku (także jedyny audytor)."""
+    if subject.role != AUD:
+        return business(AUD)(subject, facts)
+    if facts is not None and facts.reported_by_id == subject.id:
+        return deny("Ustalenie zamyka audytor inny niż zgłaszający – bez wyjątku")
+    return allow("role")
+
+
 # ───────────────────────────── Zastępstwa ─────────────────────────────
 def read_delegation(subject: Subject, facts: DelegationFacts | None) -> Decision:
     """RM, zarząd i audytor widzą wszystkie zastępstwa; pozostali – te, w których są stroną."""
@@ -408,6 +440,15 @@ POLICIES: dict[Action, Rule] = {
     Action.PLAN_REJECT: review_plan,
     # Anulowanie to decyzja o postępowaniu z ryzykiem, a nie ocena własnej pracy – Risk Manager.
     Action.PLAN_CANCEL: business(RM),
+
+    # ── Ustalenia audytowe: zgłasza audytor, działanie wyznacza RM, zamyka inny audytor. ──
+    Action.FINDING_LIST: business(*BUSINESS),
+    Action.FINDING_READ: read_finding,
+    Action.FINDING_CREATE: business(AUD),
+    Action.FINDING_PLAN: business(RM),
+    Action.FINDING_REPORT: report_finding,
+    Action.FINDING_CLOSE: review_finding,
+    Action.FINDING_REJECT: review_finding,
 
     # ── Zastępstwa: przekazują odpowiedzialności na czas nieobecności, nie role. ──
     Action.DELEGATION_LIST: read_delegation,

@@ -961,6 +961,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Findings
+         * @description Audytor, RM i zarząd widzą wszystkie ustalenia; pracownik – te, za których działania odpowiada.
+         */
+        get: operations["list_findings_api_v1_findings_get"];
+        put?: never;
+        /**
+         * Create Finding
+         * @description Nowe ustalenie (audytor), opcjonalnie powiązane z aktywem, ryzykiem i kontrolą Annex A.
+         */
+        post: operations["create_finding_api_v1_findings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/{finding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Finding */
+        get: operations["get_finding_api_v1_findings__finding_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/{finding_id}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan Finding
+         * @description Działanie korygujące, odpowiedzialny i termin (Risk Manager); można je zmienić przed wykonaniem.
+         */
+        post: operations["plan_finding_api_v1_findings__finding_id__action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/{finding_id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Finding
+         * @description Zgłoszenie wykonania działania przez odpowiedzialnego (albo jego zastępcę) lub Risk Managera.
+         */
+        post: operations["report_finding_api_v1_findings__finding_id__done_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/{finding_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Finding
+         * @description Zamknięcie przez audytora innego niż zgłaszający – bez wyjątku.
+         */
+        post: operations["close_finding_api_v1_findings__finding_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/{finding_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Finding
+         * @description Odrzucenie wykonania z uzasadnieniem (audytor inny niż zgłaszający); działanie wraca do odpowiedzialnego.
+         */
+        post: operations["reject_finding_api_v1_findings__finding_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1550,6 +1671,151 @@ export interface components {
             /** New */
             new?: unknown;
         };
+        /**
+         * FindingClassification
+         * @enum {string}
+         */
+        FindingClassification: "major_nonconformity" | "minor_nonconformity" | "observation" | "opportunity" | "good_practice";
+        /** FindingClose */
+        FindingClose: {
+            /** Note */
+            note?: string | null;
+        };
+        /** FindingCreate */
+        FindingCreate: {
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            classification: components["schemas"]["FindingClassification"];
+            /** Asset Id */
+            asset_id?: number | null;
+            /** Risk Id */
+            risk_id?: number | null;
+            /**
+             * Annex A Control
+             * @description Np. A.8.13
+             */
+            annex_a_control?: string | null;
+        };
+        /**
+         * FindingPlan
+         * @description Działanie korygujące (Risk Manager): co, kto odpowiada, do kiedy.
+         */
+        FindingPlan: {
+            /** Corrective Action */
+            corrective_action: string;
+            /** Action Owner Id */
+            action_owner_id: number;
+            /** Action Due Date */
+            action_due_date?: string | null;
+        };
+        /** FindingRead */
+        FindingRead: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            classification: components["schemas"]["FindingClassification"];
+            /**
+             * Requires Action
+             * @description Niezgodność: zamknięcie dopiero po działaniu korygującym
+             */
+            requires_action: boolean;
+            status: components["schemas"]["FindingStatus"];
+            /** Asset Id */
+            asset_id: number | null;
+            /** Asset Name */
+            asset_name: string | null;
+            /** Risk Id */
+            risk_id: number | null;
+            /** Risk Label */
+            risk_label: string | null;
+            /** Annex A Control */
+            annex_a_control: string | null;
+            /** Annex A Title */
+            annex_a_title: string | null;
+            /** Reported By Id */
+            reported_by_id: number;
+            /** Reported By Name */
+            reported_by_name: string;
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+            /** Corrective Action */
+            corrective_action: string | null;
+            /** Action Owner Id */
+            action_owner_id: number | null;
+            /** Action Owner Name */
+            action_owner_name: string | null;
+            /** Action Due Date */
+            action_due_date: string | null;
+            /** Overdue */
+            overdue: boolean;
+            /** Action Planned By Name */
+            action_planned_by_name: string | null;
+            /** Response */
+            response: string | null;
+            /** Response By Name */
+            response_by_name: string | null;
+            /** Response On Behalf Of Name */
+            response_on_behalf_of_name: string | null;
+            /** Response At */
+            response_at: string | null;
+            /**
+             * Review Note
+             * @description Ostatnie odrzucenie wykonania przez audytora
+             */
+            review_note: string | null;
+            /** Closed By Name */
+            closed_by_name: string | null;
+            /** Closed At */
+            closed_at: string | null;
+            /** Close Note */
+            close_note: string | null;
+            /**
+             * Conflict Of Interest
+             * @description Dla audytora: odpowiadał za powiązany obszar (np. był właścicielem aktywa)
+             */
+            conflict_of_interest?: string | null;
+            /**
+             * My Relation
+             * @description reporter, action_owner, delegate
+             */
+            my_relation?: string[];
+            /**
+             * Can
+             * @description Wskazówka dla UI (plan, report, close, reject)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
+        /** FindingReject */
+        FindingReject: {
+            /**
+             * Note
+             * @description Dlaczego wykonanie nie wystarcza
+             */
+            note: string;
+        };
+        /** FindingReport */
+        FindingReport: {
+            /**
+             * Response
+             * @description Co zrobiono i gdzie jest dowód
+             */
+            response: string;
+        };
+        /**
+         * FindingStatus
+         * @enum {string}
+         */
+        FindingStatus: "open" | "action_planned" | "action_done" | "closed";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1639,7 +1905,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings, list_delegations, create_delegation, delegate_for_others
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings, list_delegations, create_delegation, delegate_for_others, list_findings, create_finding
              */
             abilities?: {
                 [key: string]: boolean;
@@ -4334,6 +4600,230 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditVerifyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_findings_api_v1_findings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRead"][];
+                };
+            };
+        };
+    };
+    create_finding_api_v1_findings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_finding_api_v1_findings__finding_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_finding_api_v1_findings__finding_id__action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingPlan"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_finding_api_v1_findings__finding_id__done_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_finding_api_v1_findings__finding_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingClose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_finding_api_v1_findings__finding_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingReject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRead"];
                 };
             };
             /** @description Validation Error */

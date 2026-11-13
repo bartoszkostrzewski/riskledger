@@ -1,7 +1,9 @@
 import enum
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import JSON, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, SmallInteger, String, func
+from sqlalchemy import (
+    JSON, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, SmallInteger, String, Text, func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -52,3 +54,80 @@ class AuditLog(Base):
     hash_version: Mapped[int] = mapped_column(SmallInteger)
 
     actor: Mapped[User | None] = relationship()
+
+
+class FindingClassification(str, enum.Enum):
+    MAJOR_NONCONFORMITY = "major_nonconformity"    # niezgodność krytyczna
+    MINOR_NONCONFORMITY = "minor_nonconformity"    # niezgodność drobna
+    OBSERVATION = "observation"                    # obserwacja
+    OPPORTUNITY = "opportunity"                    # możliwość doskonalenia
+    GOOD_PRACTICE = "good_practice"                # dobra praktyka
+
+
+class FindingStatus(str, enum.Enum):
+    OPEN = "open"
+    ACTION_PLANNED = "action_planned"
+    ACTION_DONE = "action_done"
+    CLOSED = "closed"
+
+
+class AuditFinding(Base):
+    """Ustalenie audytowe (ISO 27001 9.2, 10.2). Zgłasza audytor, działanie korygujące wyznacza Risk Manager,
+    wykonuje odpowiedzialny, a zamyka audytor INNY niż zgłaszający – bez wyjątku."""
+    __tablename__ = "audit_findings"
+    __table_args__ = (
+        CheckConstraint(
+            "(status = 'CLOSED') = (closed_at IS NOT NULL AND closed_by_id IS NOT NULL)",
+            name="ck_audit_finding_closed",
+        ),
+        # Nikt nie zamyka własnego ustalenia – także na poziomie bazy.
+        CheckConstraint("closed_by_id IS NULL OR closed_by_id <> reported_by_id", name="ck_audit_finding_independent"),
+        CheckConstraint(
+            "status NOT IN ('ACTION_PLANNED', 'ACTION_DONE') OR "
+            "(corrective_action IS NOT NULL AND action_owner_id IS NOT NULL)",
+            name="ck_audit_finding_action",
+        ),
+        CheckConstraint("status <> 'ACTION_DONE' OR response IS NOT NULL", name="ck_audit_finding_response"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    # native_enum=False: zwykły VARCHAR, bez osobnych typów w Postgresie.
+    classification: Mapped[FindingClassification] = mapped_column(
+        SAEnum(FindingClassification, name="finding_classification", native_enum=False, length=30)
+    )
+    status: Mapped[FindingStatus] = mapped_column(
+        SAEnum(FindingStatus, name="finding_status", native_enum=False, length=20), default=FindingStatus.OPEN
+    )
+    # Czego dotyczy (opcjonalnie): aktywo, ryzyko, kontrola Annex A (np. "A.5.15").
+    asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id", ondelete="RESTRICT"), index=True)
+    risk_id: Mapped[int | None] = mapped_column(ForeignKey("risks.id", ondelete="RESTRICT"), index=True)
+    annex_a_control: Mapped[str | None] = mapped_column(String(20))
+
+    reported_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # Działanie korygujące (Risk Manager) i jego wykonanie (odpowiedzialny albo jego zastępca).
+    corrective_action: Mapped[str | None] = mapped_column(Text)
+    action_owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    action_due_date: Mapped[date | None] = mapped_column(Date)
+    action_planned_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    response: Mapped[str | None] = mapped_column(Text)
+    response_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    response_on_behalf_of_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Weryfikacja: ostatnie odrzucenie wykonania i zamknięcie.
+    review_note: Mapped[str | None] = mapped_column(Text)
+    closed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    close_note: Mapped[str | None] = mapped_column(Text)
+
+    asset = relationship("Asset")
+    risk = relationship("Risk")
+    reported_by: Mapped[User] = relationship(foreign_keys=[reported_by_id])
+    action_owner: Mapped[User | None] = relationship(foreign_keys=[action_owner_id])
+    response_by: Mapped[User | None] = relationship(foreign_keys=[response_by_id])
+    response_on_behalf_of: Mapped[User | None] = relationship(foreign_keys=[response_on_behalf_of_id])
+    closed_by: Mapped[User | None] = relationship(foreign_keys=[closed_by_id])

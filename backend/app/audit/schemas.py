@@ -1,9 +1,10 @@
-from datetime import datetime
-from typing import Any
+from datetime import date, datetime
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.audit.models import AuditAction
+from app.audit.models import AuditAction, FindingClassification, FindingStatus
+from app.risks.schemas import AnnexAControl
 
 
 class FieldChange(BaseModel):
@@ -40,3 +41,69 @@ class AuditVerifyRead(BaseModel):
     algorithm: str
     hash_version: int
     verified_at: datetime
+
+
+# ───────────────────────────── Ustalenia audytowe ─────────────────────────────
+class FindingCreate(BaseModel):
+    title: Annotated[str, Field(min_length=3, max_length=200)]
+    description: Annotated[str, Field(min_length=10, max_length=4000)]
+    classification: FindingClassification
+    asset_id: int | None = None
+    risk_id: int | None = None
+    annex_a_control: AnnexAControl = None
+
+
+class FindingPlan(BaseModel):
+    """Działanie korygujące (Risk Manager): co, kto odpowiada, do kiedy."""
+    corrective_action: Annotated[str, Field(min_length=10, max_length=4000)]
+    action_owner_id: int
+    action_due_date: date | None = None
+
+
+class FindingReport(BaseModel):
+    response: Annotated[str, Field(min_length=5, max_length=4000, description="Co zrobiono i gdzie jest dowód")]
+
+
+class FindingClose(BaseModel):
+    note: Annotated[str, Field(max_length=4000)] | None = None
+
+
+class FindingReject(BaseModel):
+    note: Annotated[str, Field(min_length=5, max_length=4000, description="Dlaczego wykonanie nie wystarcza")]
+
+
+class FindingRead(BaseModel):
+    id: int
+    title: str
+    description: str
+    classification: FindingClassification
+    requires_action: bool = Field(description="Niezgodność: zamknięcie dopiero po działaniu korygującym")
+    status: FindingStatus
+    asset_id: int | None
+    asset_name: str | None
+    risk_id: int | None
+    risk_label: str | None
+    annex_a_control: str | None
+    annex_a_title: str | None
+    reported_by_id: int
+    reported_by_name: str
+    reported_at: datetime
+    corrective_action: str | None
+    action_owner_id: int | None
+    action_owner_name: str | None
+    action_due_date: date | None
+    overdue: bool
+    action_planned_by_name: str | None
+    response: str | None
+    response_by_name: str | None
+    response_on_behalf_of_name: str | None
+    response_at: datetime | None
+    review_note: str | None = Field(description="Ostatnie odrzucenie wykonania przez audytora")
+    closed_by_name: str | None
+    closed_at: datetime | None
+    close_note: str | None
+    conflict_of_interest: str | None = Field(
+        default=None, description="Dla audytora: odpowiadał za powiązany obszar (np. był właścicielem aktywa)",
+    )
+    my_relation: list[str] = Field(default_factory=list, description="reporter, action_owner, delegate")
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (plan, report, close, reject)")

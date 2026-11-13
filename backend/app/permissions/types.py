@@ -90,6 +90,15 @@ class Action(str, enum.Enum):
     DELEGATION_CREATE = "delegation_create"
     DELEGATION_REVOKE = "delegation_revoke"
 
+    # Ustalenia audytowe
+    FINDING_LIST = "finding_list"
+    FINDING_READ = "finding_read"
+    FINDING_CREATE = "finding_create"        # audytor
+    FINDING_PLAN = "finding_plan"            # Risk Manager: działanie korygujące, odpowiedzialny, termin
+    FINDING_REPORT = "finding_report"        # odpowiedzialny (albo zastępca) lub RM: wykonanie
+    FINDING_CLOSE = "finding_close"          # audytor inny niż zgłaszający
+    FINDING_REJECT = "finding_reject"        # jw. – odrzucenie wykonania
+
     # Audit log
     AUDIT_READ = "audit_read"          # cały dziennik (audytor)
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
@@ -140,6 +149,12 @@ class AcceptanceFacts:
 
 
 @dataclass(frozen=True)
+class FindingFacts:
+    reported_by_id: int
+    action_owner_id: int | None = None
+
+
+@dataclass(frozen=True)
 class DelegationFacts:
     delegator_id: int
     delegate_id: int
@@ -183,8 +198,8 @@ class RoleRequestFacts:
 
 
 Facts = (
-    AssetFacts | ThreatFacts | RiskFacts | AcceptanceFacts | PlanFacts | DelegationFacts | UserFacts | RoleGrantFacts
-    | RoleRequestFacts
+    AssetFacts | ThreatFacts | RiskFacts | AcceptanceFacts | PlanFacts | DelegationFacts | FindingFacts | UserFacts
+    | RoleGrantFacts | RoleRequestFacts
 )
 
 

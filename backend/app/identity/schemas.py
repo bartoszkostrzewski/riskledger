@@ -44,7 +44,7 @@ class MeRead(UserRead):
         description="Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, "
                     "list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, "
                     "assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings, list_delegations, "
-                    "create_delegation, delegate_for_others",
+                    "create_delegation, delegate_for_others, list_findings, create_finding",
     )
 
 

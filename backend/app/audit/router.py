@@ -2,13 +2,15 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.audit import chain, service
-from app.audit.schemas import AuditLogRead, AuditVerifyRead
+from app.audit import chain, findings, service
+from app.audit.schemas import (
+    AuditLogRead, AuditVerifyRead, FindingClose, FindingCreate, FindingPlan, FindingRead, FindingReject, FindingReport,
+)
 from app.core.database import get_db
-from app.identity.dependencies import permit
+from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
 
@@ -58,3 +60,53 @@ def verify_audit_log(
         **asdict(result), algorithm=chain.ALGORITHM, hash_version=chain.HASH_VERSION,
         verified_at=datetime.now(timezone.utc),
     )
+
+
+# ───────────────────────────── Ustalenia audytowe ─────────────────────────────
+# Brak DELETE: ustalenie zostaje w rejestrze; kończy się zamknięciem przez innego audytora.
+findings_router = APIRouter(prefix="/api/v1/findings", tags=["findings"])
+
+
+@findings_router.get("", response_model=list[FindingRead])
+def list_findings(user: Annotated[User, Depends(permit(Action.FINDING_LIST))], db: Db):
+    """Audytor, RM i zarząd widzą wszystkie ustalenia; pracownik – te, za których działania odpowiada."""
+    return [findings.present(db, f, user) for f in findings.list_findings(db, user)]
+
+
+@findings_router.post("", response_model=FindingRead, status_code=status.HTTP_201_CREATED)
+def create_finding(payload: FindingCreate, user: Annotated[User, Depends(permit(Action.FINDING_CREATE))], db: Db):
+    """Nowe ustalenie (audytor), opcjonalnie powiązane z aktywem, ryzykiem i kontrolą Annex A."""
+    return findings.present(db, findings.create(db, user, payload), user)
+
+
+@findings_router.get("/{finding_id}", response_model=FindingRead)
+def get_finding(finding_id: int, user: CurrentUser, db: Db):
+    return findings.present(db, findings.get_finding(db, user, finding_id), user)
+
+
+@findings_router.post("/{finding_id}/action", response_model=FindingRead)
+def plan_finding(finding_id: int, payload: FindingPlan, user: Annotated[User, Depends(permit(Action.FINDING_PLAN))],
+                 db: Db):
+    """Działanie korygujące, odpowiedzialny i termin (Risk Manager); można je zmienić przed wykonaniem."""
+    return findings.present(db, findings.plan(db, user, finding_id, payload), user)
+
+
+@findings_router.post("/{finding_id}/done", response_model=FindingRead)
+def report_finding(finding_id: int, payload: FindingReport,
+                   user: Annotated[User, Depends(permit(Action.FINDING_REPORT))], db: Db):
+    """Zgłoszenie wykonania działania przez odpowiedzialnego (albo jego zastępcę) lub Risk Managera."""
+    return findings.present(db, findings.report(db, user, finding_id, payload), user)
+
+
+@findings_router.post("/{finding_id}/close", response_model=FindingRead)
+def close_finding(finding_id: int, payload: FindingClose, user: Annotated[User, Depends(permit(Action.FINDING_CLOSE))],
+                  db: Db):
+    """Zamknięcie przez audytora innego niż zgłaszający – bez wyjątku."""
+    return findings.present(db, findings.close(db, user, finding_id, payload), user)
+
+
+@findings_router.post("/{finding_id}/reject", response_model=FindingRead)
+def reject_finding(finding_id: int, payload: FindingReject,
+                   user: Annotated[User, Depends(permit(Action.FINDING_REJECT))], db: Db):
+    """Odrzucenie wykonania z uzasadnieniem (audytor inny niż zgłaszający); działanie wraca do odpowiedzialnego."""
+    return findings.present(db, findings.reject(db, user, finding_id, payload), user)

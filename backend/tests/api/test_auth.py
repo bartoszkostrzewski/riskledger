@@ -110,17 +110,17 @@ ABILITIES = {"list_assets", "create_asset", "assign_asset_owner", "view_archived
              "list_threats", "create_threat", "view_archived_threats", "list_risks", "create_risk",
              "assess_risks", "assign_risk_owner", "list_plans",
              "view_risk_settings", "propose_risk_settings", "list_delegations", "create_delegation",
-             "delegate_for_others"}
+             "delegate_for_others", "list_findings", "create_finding"}
 
 
 @pytest.mark.parametrize("role, granted", [
-    (Role.RISK_MANAGER, ABILITIES),
+    (Role.RISK_MANAGER, ABILITIES - {"create_finding"}),   # ustalenia zgłasza tylko audytor
     (Role.EMPLOYEE, {"list_assets", "create_asset", "list_threats", "list_risks", "create_risk", "list_plans",
-                    "view_risk_settings", "list_delegations", "create_delegation"}),
+                    "view_risk_settings", "list_delegations", "create_delegation", "list_findings"}),
     (Role.BOARD, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats", "list_risks",
-                 "list_plans", "view_risk_settings", "list_delegations", "create_delegation"}),
+                 "list_plans", "view_risk_settings", "list_delegations", "create_delegation", "list_findings"}),
     (Role.AUDITOR, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats", "list_risks",
-                   "list_plans", "view_risk_settings", "list_delegations"}),
+                   "list_plans", "view_risk_settings", "list_delegations", "list_findings", "create_finding"}),
     (Role.ADMIN, set()),   # bez dostępu do danych biznesowych
 ])
 def test_me_abilities(client, make_user, role, granted):

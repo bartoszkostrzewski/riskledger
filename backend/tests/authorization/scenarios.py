@@ -10,6 +10,8 @@ basis:
   "assignee"    – użytkownik jest wykonawcą zadania (w świecie testowym jest też drugi Risk Manager)
   "delegator"   – użytkownik jest osobą zastępowaną (zastępstwa)
   "delegate"    – użytkownik ma aktywne zastępstwo osoby odpowiedzialnej (ryzyko i zadanie należą do niej)
+  "reporter"    – użytkownik zgłosił ustalenie audytowe
+  "action_owner" – użytkownik odpowiada za działanie korygujące do ustalenia
   "privileged_role" – nadanie roli uprzywilejowanej (Administrator, Risk Manager, Zarząd, Audytor) bez wniosku
   "own_request"   – wniosek o rolę dotyczy samego rozpatrującego (jedyny członek zarządu, bez wyjątku governance)
 state:
@@ -164,6 +166,19 @@ RULES: list[Rule] = [
     r(Action.RISK_CHOOSE_TREATMENT, EMP, B, basis="delegate"),
     r(Action.PLAN_START, RM, EMP, basis="delegate"),
     r(Action.PLAN_VERIFY, basis="delegate"),          # zadanie zastępowanej osoby jest jak własne
+
+    # ── Ustalenia audytowe: zgłasza audytor, działanie RM, wykonuje odpowiedzialny, zamyka INNY audytor ──
+    r(Action.FINDING_LIST, *BUSINESS),
+    r(Action.FINDING_READ, RM, B, AUD, hidden_from=(EMP,)),
+    r(Action.FINDING_READ, *BUSINESS, basis="action_owner"),
+    r(Action.FINDING_CREATE, AUD),
+    r(Action.FINDING_PLAN, RM),
+    r(Action.FINDING_REPORT, RM, hidden_from=(EMP,)),
+    r(Action.FINDING_REPORT, RM, EMP, basis="action_owner"),
+    r(Action.FINDING_CLOSE, AUD),
+    r(Action.FINDING_CLOSE, basis="reporter"),         # własnego ustalenia nie zamyka nikt – bez wyjątku
+    r(Action.FINDING_REJECT, AUD),
+    r(Action.FINDING_REJECT, basis="reporter"),
 
     # ── Audit log: pełny tylko audytor; pracownik własne działania ──
     r(Action.AUDIT_READ, AUD),

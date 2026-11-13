@@ -9,11 +9,13 @@ from fastapi.routing import APIRoute
 
 from app import permissions
 from app.assets.models import Asset, AssetType
-from app.identity.models import Delegation, RoleRequest, RoleRequestStatus
+from app.audit.models import AuditFinding, FindingClassification, FindingStatus
+from app.identity.models import Delegation, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import Role
 from app.main import app
 from app.permissions import (
-    AcceptanceFacts, Action, AssetFacts, DelegationFacts, PlanFacts, RiskFacts, Subject, ThreatFacts, UserFacts,
+    AcceptanceFacts, Action, AssetFacts, DelegationFacts, FindingFacts, PlanFacts, RiskFacts, Subject, ThreatFacts,
+    UserFacts,
 )
 from app.permissions.types import RoleGrantFacts, RoleRequestFacts
 from app.risks.models import (
@@ -45,6 +47,9 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
         return RiskFacts(asset_owner_id=me if sc.basis == "asset_owner" else other,
                          risk_owner_id=me if sc.basis == "risk_owner" else other if sc.basis == "delegate" else None,
                          close_reason=CLOSE_REASON[sc.basis] if sc.action == Action.RISK_CLOSE else None)
+    if name.startswith("FINDING_") and name not in ("FINDING_LIST", "FINDING_CREATE"):
+        return FindingFacts(reported_by_id=me if sc.basis == "reporter" else other,
+                            action_owner_id=me if sc.basis == "action_owner" else other)
     if name.startswith("DELEGATION_") and name != "DELEGATION_LIST":
         mine = sc.basis == "delegator"
         return DelegationFacts(delegator_id=me if mine else other, delegate_id=3, created_by_id=me if mine else other)
@@ -115,6 +120,7 @@ class World:
     settings_id: int = 0      # oczekujący wniosek o zmianę apetytu
     acceptance_id: int = 0
     delegation_id: int = 0
+    finding_id: int = 0
 
 
 _emails = count(1)
@@ -174,6 +180,19 @@ ENDPOINTS: dict[Action, Any] = {
         "reason": CLOSE_REASON[w.basis], "justification": "System wycofany z użytku w październiku",
     }),
 
+    Action.FINDING_LIST: lambda w: Call("GET", "/api/v1/findings"),
+    Action.FINDING_READ: lambda w: Call("GET", "/api/v1/findings/{finding_id}"),
+    Action.FINDING_CREATE: lambda w: Call("POST", "/api/v1/findings", {
+        "title": "Brak przeglądu uprawnień", "description": "Uprawnienia nie były przeglądane od roku",
+        "classification": "minor_nonconformity", "annex_a_control": "A.5.18",
+    }),
+    Action.FINDING_PLAN: lambda w: Call("POST", "/api/v1/findings/{finding_id}/action", {
+        "corrective_action": "Kwartalny przegląd uprawnień", "action_owner_id": w.colleague_id,
+    }),
+    Action.FINDING_REPORT: lambda w: Call("POST", "/api/v1/findings/{finding_id}/done", {"response": "Przegląd wykonany"}),
+    Action.FINDING_CLOSE: lambda w: Call("POST", "/api/v1/findings/{finding_id}/close", {}),
+    Action.FINDING_REJECT: lambda w: Call("POST", "/api/v1/findings/{finding_id}/reject", {"note": "Brak dowodu"}),
+
     Action.DELEGATION_LIST: lambda w: Call("GET", "/api/v1/delegations"),
     Action.DELEGATION_CREATE: lambda w: Call("POST", "/api/v1/delegations", {
         "delegator_id": w.me.id if w.basis == "delegator" else w.user_id, "delegate_id": w.colleague_id,
@@ -229,6 +248,40 @@ OUTSIDE_MATRIX = {
     ("GET", "/api/v1/plans/annex-a-controls"),   # dane referencyjne
     ("GET", "/health"),
 }
+
+
+FINDING_STATUS_FOR = {
+    Action.FINDING_PLAN: FindingStatus.OPEN,
+    Action.FINDING_REPORT: FindingStatus.ACTION_PLANNED,
+    Action.FINDING_CLOSE: FindingStatus.ACTION_DONE,
+    Action.FINDING_REJECT: FindingStatus.ACTION_DONE,
+}
+
+
+def _finding_for(db, sc: Scenario, me, other) -> int:
+    """Ustalenie zgłoszone przez me (basis „reporter”) albo innego audytora; działanie me albo other."""
+    reporter = me if sc.basis == "reporter" else _other_auditor(db)
+    status = FINDING_STATUS_FOR.get(sc.action, FindingStatus.OPEN)
+    planned = status in (FindingStatus.ACTION_PLANNED, FindingStatus.ACTION_DONE)
+    finding = AuditFinding(
+        title="Brak przeglądu uprawnień", description="Uprawnienia nie były przeglądane",
+        classification=FindingClassification.MINOR_NONCONFORMITY, status=status, reported_by_id=reporter.id,
+        corrective_action="Kwartalny przegląd" if planned else None,
+        action_owner_id=(me.id if sc.basis == "action_owner" else other.id) if planned or sc.basis == "action_owner"
+        else None,
+        response="Wykonane" if status == FindingStatus.ACTION_DONE else None,
+    )
+    db.add(finding)
+    db.flush()
+    return finding.id
+
+
+def _other_auditor(db):
+    auditor = User(email=f"audytor{next(_emails)}@example.com", full_name="Inny Audytor", role=Role.AUDITOR,
+                   hashed_password="x")
+    db.add(auditor)
+    db.flush()
+    return auditor
 
 
 def _delegation_for(db, sc: Scenario, me, other, colleague) -> int:
@@ -330,9 +383,11 @@ def world(db, make_user):
             settings_id = proposal.id
         acceptance_id = _acceptance_for(db, sc, risk, me, other)
         delegation_id = _delegation_for(db, sc, me, other, colleague)
+        finding_id = _finding_for(db, sc, me, other)
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
-                     request.id, plan.id, settings_id, acceptance_id, delegation_id)
+                     request.id, plan.id, settings_id, acceptance_id, delegation_id,
+                     finding_id)
     return build
 
 
@@ -340,7 +395,7 @@ def _url(call: Call, w: World) -> str:
     return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
                             settings_id=w.settings_id, acceptance_id=w.acceptance_id,
-                            delegation_id=w.delegation_id)
+                            delegation_id=w.delegation_id, finding_id=w.finding_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
@@ -392,6 +447,10 @@ CAN_KEYS = {
     Action.RISK_ASSIGN_OWNER: ("assign_owner", "/api/v1/risks/{}"),
     Action.RISK_CHOOSE_TREATMENT: ("choose_treatment", "/api/v1/risks/{}"),
     Action.PLAN_CREATE: ("add_plan", "/api/v1/risks/{}"),   # przycisk przy ryzyku
+    Action.FINDING_PLAN: ("plan", "/api/v1/findings/{}"),
+    Action.FINDING_REPORT: ("report", "/api/v1/findings/{}"),
+    Action.FINDING_CLOSE: ("close", "/api/v1/findings/{}"),
+    Action.FINDING_REJECT: ("reject", "/api/v1/findings/{}"),
     Action.PLAN_UPDATE: ("edit", "/api/v1/plans/{}"),
     Action.PLAN_START: ("start", "/api/v1/plans/{}"),
     Action.PLAN_SUBMIT: ("submit", "/api/v1/plans/{}"),
@@ -412,6 +471,7 @@ def test_can_matches_endpoint(sc: Scenario, client, world):
                  else w.risk_id if sc.action == Action.PLAN_CREATE
                  else w.risk_id if sc.action.name.startswith("RISK_")
                  else w.plan_id if sc.action.name.startswith("PLAN_")
+                 else w.finding_id if sc.action.name.startswith("FINDING_")
                  else w.asset_id)
     read = client.get(read_path.format(object_id), headers=headers_for(w.me))
     if read.status_code != 200:
