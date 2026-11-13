@@ -140,6 +140,14 @@ frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany),
   i wygasa samo; można je odwołać wcześniej.
 - Decyzje zastępcy zapisują, w czyim imieniu je podjął. Rozdział obowiązków obejmuje zastępstwa.
 
+## Ustalenia audytowe
+
+- Audytor zgłasza ustalenie (niezgodność krytyczna lub drobna, obserwacja, możliwość doskonalenia, dobra praktyka),
+  opcjonalnie powiązane z aktywem, ryzykiem i kontrolą Annex A.
+- Risk Manager wyznacza działanie korygujące, odpowiedzialnego i termin; odpowiedzialny zgłasza wykonanie.
+- Zamyka (albo odrzuca wykonanie) audytor **inny niż zgłaszający** – bez wyjątku. Niezgodności nie zamyka się bez działania.
+- Audytor, który był właścicielem powiązanego aktywa lub ryzyka, widzi ostrzeżenie o konflikcie interesów.
+
 ## Plany mitygacji
 
 - Zadanie wskazuje kontrolę **ISO/IEC 27001:2022 Annex A** (np. `A.8.13`, lista 93 kontroli w
