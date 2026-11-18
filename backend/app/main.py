@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.core import errors
+from app.core import errors, listing
 from app.core.config import settings
 from app.core.database import engine
 from app.core.logging import configure_logging, request_logging
@@ -26,6 +26,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[listing.TOTAL_HEADER],   # liczba wyników dla stronicowania w przeglądarce
 )
 
 errors.install(app)

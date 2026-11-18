@@ -17,12 +17,9 @@ from app.risks import settings as risk_settings
 from app.risks.models import AcceptanceStatus, PlanStatus, Risk, RiskStatus
 from app.risks.schemas import DashboardSummary, MatrixCellRead, MatrixRead
 
-ALL = 10**9   # bez stronicowania: agregujemy wszystko, co pytający widzi
-
-
 def _open_risks(db: Session, user: User) -> list[Risk]:
     visible = service.list_risks(db, user, asset_id=None, threat_id=None, status=None, level=None,
-                                 risk_owner_id=None, skip=0, limit=ALL)
+                                 risk_owner_id=None)
     return [r for r in visible if r.status != RiskStatus.CLOSED]
 
 
@@ -50,8 +47,8 @@ def summary(db: Session, user: User) -> DashboardSummary:
     above = [r for r in assessed if scoring.is_above_appetite(r.score, cfg.appetite)]
     severe = [r for r in assessed if scoring.risk_level(r.score, cfg.thresholds) in ("high", "critical")]
 
-    tasks = [p for p in plans.list_plans(db, user, risk_id=None, responsible_id=None, status=None, overdue=None,
-                                         skip=0, limit=ALL) if p.status != PlanStatus.CANCELLED]
+    tasks = [p for p in plans.list_plans(db, user, risk_id=None, responsible_id=None, status=None, overdue=None)
+             if p.status != PlanStatus.CANCELLED]
     verified = sum(p.status == PlanStatus.VERIFIED for p in tasks)
     accepted_items = acceptances.list_all(db, user, status=None, exception_only=False)
     return DashboardSummary(

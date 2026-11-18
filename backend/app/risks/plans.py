@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session, selectinload
 from app import permissions
 from app.audit import service as audit
 from app.audit.models import AuditAction
+from app.core import listing
 from app.core.errors import Conflict, NotFound, Unprocessable, ensure
+from app.core.listing import Page
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
 from app.identity.roles import ROLE_LABEL
@@ -105,7 +107,7 @@ def _pending_submission(plan: MitigationPlan) -> PlanSubmission | None:
 # ───────────────────────────── Odczyt ─────────────────────────────
 def list_plans(
     db: Session, user: User, *, risk_id: int | None, responsible_id: int | None, status: PlanStatus | None,
-    overdue: bool | None, skip: int, limit: int,
+    overdue: bool | None,
 ) -> list[MitigationPlan]:
     subject = subject_of(user)
     ensure(subject, Action.PLAN_LIST)
@@ -117,12 +119,35 @@ def list_plans(
     if status is not None:
         query = query.where(MitigationPlan.status == status)
     today = date.today()
-    visible = [
+    return [
         p for p in db.scalars(query).all()
         if permissions.authorize(subject, Action.PLAN_READ, facts_of(p))
         and (overdue is None or is_overdue(p, today) is overdue)
     ]
-    return visible[skip:skip + limit]
+
+
+STATUS_RANK = {s: i for i, s in enumerate(PlanStatus)}
+SORT_KEYS = {
+    "title": lambda p: p.title.casefold(),
+    "asset": lambda p: (p.asset_name.casefold(), p.threat_name.casefold()),
+    "due_date": lambda p: p.due_date,
+    "status": lambda p: STATUS_RANK[p.status],
+    "responsible": lambda p: p.responsible_name.casefold() if p.responsible_name else None,
+}
+
+
+def browse_plans(
+    db: Session, user: User, *, risk_id: int | None, responsible_id: int | None, status: PlanStatus | None,
+    overdue: bool | None, open_only: bool, q: str | None, mine: bool, sort: str, skip: int, limit: int,
+) -> Page[PlanRead]:
+    """Lista zadań: filtry, sortowanie i strona liczone po filtrze uprawnień. `mine` = jestem wykonawcą."""
+    found = [
+        p for p in list_plans(db, user, risk_id=risk_id, responsible_id=responsible_id, status=status, overdue=overdue)
+        if (not open_only or p.status not in FINISHED)
+        and listing.matches(q, p.title, p.risk.asset.name, p.risk.threat.name, p.annex_a_control)
+    ]
+    presented = [p for p in present_many(db, found, user) if not mine or "assignee" in p.my_relation]
+    return listing.paginate(presented, sort=sort, keys=SORT_KEYS, skip=skip, limit=limit)
 
 
 def get_plan(db: Session, user: User, plan_id: int) -> MitigationPlan:

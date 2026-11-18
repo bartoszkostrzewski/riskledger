@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
@@ -66,3 +66,8 @@ class AssetRead(AssetBase):
     @property
     def suggested_impact(self) -> int:
         return scoring.suggested_impact(self.criticality)
+
+
+AssetSort = Literal[
+    "name", "-name", "asset_type", "-asset_type", "classification", "-classification", "criticality", "-criticality",
+]

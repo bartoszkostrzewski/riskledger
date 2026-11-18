@@ -372,3 +372,12 @@ class DashboardSummary(BaseModel):
     plans_progress: int = Field(description="Procent zweryfikowanych zadań (0–100)")
     acceptances_pending: int
     acceptances_to_review: int = Field(description="Do przeglądu albo wygasłe")
+
+
+RiskSort = Literal[
+    "id", "-id", "asset", "-asset", "score", "-score", "residual_score", "-residual_score", "status", "-status",
+    "risk_owner", "-risk_owner",
+]
+PlanSort = Literal[
+    "title", "-title", "asset", "-asset", "due_date", "-due_date", "status", "-status", "responsible", "-responsible",
+]

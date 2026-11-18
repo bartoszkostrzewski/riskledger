@@ -168,3 +168,20 @@ def test_employee_does_not_see_archived_threats(client, rm, auth_headers):
     assert client.get(URL, params={"include_archived": True}, headers=employee).status_code == 403
     # Zarchiwizowany obiekt jest dla pracownika „niewidoczny”, a nie „zabroniony”.
     assert client.get(f"{URL}/{threat['id']}", headers=employee).status_code == 404
+
+
+def test_list_search_sort_and_total(client, rm):
+    _create(client, rm, code="TH-02", name="Phishing", description="Wyłudzenie haseł e-mailem")
+    _create(client, rm, code="TH-01", name="Pożar")
+    _create(client, rm, code=None, name="Awaria zasilania")
+
+    def get(**params):
+        r = client.get(URL, params=params, headers=rm)
+        assert r.status_code == 200, r.text
+        return [t["name"] for t in r.json()], int(r.headers["x-total-count"])
+
+    assert get() == (["Pożar", "Phishing", "Awaria zasilania"], 3)   # po kodzie, bez kodu na końcu
+    assert get(sort="name") == (["Awaria zasilania", "Phishing", "Pożar"], 3)
+    assert get(q="e-mail") == (["Phishing"], 1)                       # opis też się liczy
+    assert get(q="th-0", limit=1) == (["Pożar"], 2)
+    assert client.get(URL, params={"sort": "created"}, headers=rm).status_code == 422

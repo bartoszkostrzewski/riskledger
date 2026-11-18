@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.audit import service as audit
 from app.audit.models import AuditAction
+from app.core import listing
 from app.core.errors import ensure
+from app.core.listing import Page
 from app.core.errors import Conflict, NotFound
 from app.identity.dependencies import subject_of
 from app.identity.models import User
@@ -40,9 +42,7 @@ def _ensure_unique(db: Session, *, code: str | None, name: str | None, exclude_i
             raise Conflict(f"Zagrożenie o {label} już istnieje")
 
 
-def list_threats(
-    db: Session, user: User, *, source: ThreatSource | None, include_archived: bool, skip: int, limit: int,
-) -> list[Threat]:
+def list_threats(db: Session, user: User, *, source: ThreatSource | None, include_archived: bool) -> list[Threat]:
     if include_archived:
         ensure(subject_of(user), Action.THREAT_LIST_ARCHIVED)
     query = select(Threat).order_by(Threat.code.is_(None), Threat.code, Threat.id)
@@ -50,7 +50,24 @@ def list_threats(
         query = query.where(Threat.source == source)
     if not include_archived:
         query = query.where(Threat.archived_at.is_(None))
-    return db.scalars(query.offset(skip).limit(limit)).all()
+    return list(db.scalars(query).all())
+
+
+SORT_KEYS = {
+    "code": lambda t: t.code.casefold() if t.code else None,
+    "name": lambda t: t.name.casefold(),
+    "source": lambda t: t.source.value,
+}
+
+
+def browse_threats(
+    db: Session, user: User, *, source: ThreatSource | None, include_archived: bool, q: str | None, sort: str,
+    skip: int, limit: int,
+) -> Page[ThreatRead]:
+    threats = list_threats(db, user, source=source, include_archived=include_archived)
+    found = [t for t in threats if listing.matches(q, t.code, t.name, t.description)]
+    page = listing.paginate(found, sort=sort, keys=SORT_KEYS, skip=skip, limit=limit)
+    return Page(items=[present(t, user) for t in page.items], total=page.total)
 
 
 def get_threat(db: Session, user: User, threat_id: int) -> Threat:

@@ -5,12 +5,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import permissions
-from app.assets.models import Asset
+from app.assets.models import Asset, AssetType, Classification
 from app.assets.schemas import AssetCreate, AssetRead, AssetUpdate
 from app.audit import service as audit
 from app.audit.models import AuditAction
+from app.core import listing
 from app.core.errors import ensure
 from app.core.errors import Conflict, NotFound, Unprocessable
+from app.core.listing import Page
 from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.identity.roles import ROLE_LABEL
@@ -46,16 +48,43 @@ def _ensure_owner_assignable(db: Session, owner_id: int | None) -> None:
         )
 
 
-def list_assets(db: Session, user: User, *, include_archived: bool, skip: int, limit: int) -> list[Asset]:
+def list_assets(
+    db: Session, user: User, *, include_archived: bool,
+    asset_type: AssetType | None = None, classification: Classification | None = None,
+) -> list[Asset]:
     subject = subject_of(user)
     if include_archived:
         ensure(subject, Action.ASSET_LIST_ARCHIVED)
     query = select(Asset).order_by(Asset.id)
     if not include_archived:
         query = query.where(Asset.archived_at.is_(None))
-    assets = db.scalars(query.offset(skip).limit(limit)).all()
+    if asset_type is not None:
+        query = query.where(Asset.asset_type == asset_type)
+    if classification is not None:
+        query = query.where(Asset.classification == classification)
     # Filtr rekord po rekordzie: lista nie może pokazać więcej niż GET /{id}.
-    return [a for a in assets if permissions.authorize(subject, Action.ASSET_READ, facts_of(a))]
+    return [a for a in db.scalars(query).all() if permissions.authorize(subject, Action.ASSET_READ, facts_of(a))]
+
+
+CLASSIFICATION_RANK = {c: i for i, c in enumerate(Classification)}
+SORT_KEYS = {
+    "name": lambda a: a.name.casefold(),
+    "asset_type": lambda a: a.asset_type.value,
+    "classification": lambda a: CLASSIFICATION_RANK[a.classification],
+    "criticality": lambda a: a.criticality,
+}
+
+
+def browse_assets(
+    db: Session, user: User, *, include_archived: bool, asset_type: AssetType | None,
+    classification: Classification | None, q: str | None, mine: bool, sort: str, skip: int, limit: int,
+) -> Page[AssetRead]:
+    """Lista do ewidencji: filtry, sortowanie i strona liczone po filtrze uprawnień."""
+    assets = list_assets(db, user, include_archived=include_archived, asset_type=asset_type,
+                         classification=classification)
+    found = [a for a in assets if listing.matches(q, a.name, a.location) and (not mine or a.owner_id == user.id)]
+    page = listing.paginate(found, sort=sort, keys=SORT_KEYS, skip=skip, limit=limit)
+    return Page(items=[present(a, user) for a in page.items], total=page.total)
 
 
 def get_asset(db: Session, user: User, asset_id: int) -> Asset:

@@ -1,15 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.listing import PAGED_RESPONSES, TOTAL_HEADER
 from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
 from app.threats import service
 from app.threats.models import ThreatSource
-from app.threats.schemas import ThreatCreate, ThreatRead, ThreatUpdate
+from app.threats.schemas import ThreatCreate, ThreatRead, ThreatSort, ThreatUpdate
 
 # Brak DELETE: ryzyka odwołują się do zagrożeń (FK RESTRICT), więc zagrożenia archiwizujemy.
 router = APIRouter(prefix="/api/v1/threats", tags=["threats"])
@@ -22,18 +23,23 @@ def create_threat(payload: ThreatCreate, user: Annotated[User, Depends(permit(Ac
     return service.present(service.create_threat(db, user, payload), user)
 
 
-@router.get("", response_model=list[ThreatRead])
+@router.get("", response_model=list[ThreatRead], responses=PAGED_RESPONSES)
 def list_threats(
     user: Annotated[User, Depends(permit(Action.THREAT_LIST))],
     db: Db,
+    response: Response,
     source: ThreatSource | None = None,
     include_archived: bool = False,
+    q: Annotated[str | None, Query(max_length=100, description="Fragment kodu, nazwy lub opisu")] = None,
+    sort: ThreatSort = "code",
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ):
-    """Katalog posortowany po kodzie (zagrożenia bez kodu na końcu)."""
-    threats = service.list_threats(db, user, source=source, include_archived=include_archived, skip=skip, limit=limit)
-    return [service.present(t, user) for t in threats]
+    """Domyślnie po kodzie (zagrożenia bez kodu na końcu). Liczba wszystkich pasujących w `X-Total-Count`."""
+    page = service.browse_threats(db, user, source=source, include_archived=include_archived, q=q, sort=sort,
+                                  skip=skip, limit=limit)
+    response.headers[TOTAL_HEADER] = str(page.total)
+    return page.items
 
 
 @router.get("/{threat_id}", response_model=ThreatRead)

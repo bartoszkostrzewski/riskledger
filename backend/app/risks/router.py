@@ -1,9 +1,10 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.listing import PAGED_RESPONSES, TOTAL_HEADER
 from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
@@ -12,7 +13,8 @@ from app.risks.models import AcceptanceStatus, PlanStatus, RiskStatus
 from app.risks.schemas import (
     AcceptanceApprove, AcceptanceRead, AcceptanceReject, AcceptanceRequest, AcceptanceRevoke,
     DashboardSummary, MatrixRead,
-    AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCancel, PlanCreate, PlanRead, PlanUpdate, ReviewApprove,
+    AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCancel, PlanCreate, PlanRead, PlanSort, PlanUpdate,
+    ReviewApprove, RiskSort,
     ReviewReject, RiskClose, RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead,
     SettingsRejection, SubmissionCreate, SubmissionRead, TreatmentChoice,
 )
@@ -33,22 +35,40 @@ def create_risk(payload: RiskCreate, user: Annotated[User, Depends(permit(Action
     return service.present_one(db, service.create_risk(db, user, payload), user)
 
 
-@router.get("", response_model=list[RiskRead])
+@router.get("", response_model=list[RiskRead], responses=PAGED_RESPONSES)
 def list_risks(
     user: Annotated[User, Depends(permit(Action.RISK_LIST))],
     db: Db,
+    response: Response,
     asset_id: int | None = None,
     threat_id: int | None = None,
     status: RiskStatus | None = None,
     level: RiskLevel | None = None,
     risk_owner_id: int | None = None,
+    assessed: Annotated[bool | None, Query(description="false = tylko nieocenione (czekają na Risk Managera)")] = None,
+    q: Annotated[str | None, Query(max_length=100, description="Fragment nazwy aktywa, zagrożenia lub kodu")] = None,
+    mine: Annotated[bool, Query(description="Tylko ryzyka, w których mam odpowiedzialność")] = False,
+    likelihood: Annotated[int | None, Query(ge=1, le=5, description="Komórka macierzy (razem z `impact`)")] = None,
+    impact: Annotated[int | None, Query(ge=1, le=5)] = None,
+    residual: Annotated[bool, Query(description="Komórka macierzy ocen szczątkowych zamiast nieodłącznych")] = False,
+    sort: RiskSort = "-score",
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ):
-    """Ryzyka widoczne dla pytającego: pracownik dostaje tylko te, za które odpowiada (aktywo albo ryzyko)."""
-    risks = service.list_risks(db, user, asset_id=asset_id, threat_id=threat_id, status=status, level=level,
-                               risk_owner_id=risk_owner_id, skip=skip, limit=limit)
-    return service.present_many(db, risks, user)
+    """Ryzyka widoczne dla pytającego: pracownik dostaje tylko te, za które odpowiada (aktywo albo ryzyko).
+
+    Domyślnie `-score`: najpierw nieocenione, potem od najwyższego wyniku. Komórka macierzy
+    (`likelihood` + `impact`) obejmuje, jak macierz, tylko otwarte ryzyka. Liczba wyników w `X-Total-Count`.
+    """
+    if (likelihood is None) != (impact is None):
+        raise HTTPException(status_code=422, detail="Komórka macierzy wymaga obu pól: likelihood i impact")
+    page = service.browse_risks(
+        db, user, asset_id=asset_id, threat_id=threat_id, status=status, level=level, risk_owner_id=risk_owner_id,
+        assessed=assessed, q=q, mine=mine, cell=(likelihood, impact) if likelihood is not None else None,
+        residual=residual, sort=sort, skip=skip, limit=limit,
+    )
+    response.headers[TOTAL_HEADER] = str(page.total)
+    return page.items
 
 
 @router.get("/matrix", response_model=MatrixRead)
@@ -116,21 +136,30 @@ def annex_a_controls(_user: CurrentUser):
     return [AnnexAControlRead(code=c.code, title=c.title, theme=c.theme) for c in annex_a.CONTROLS]
 
 
-@plans_router.get("", response_model=list[PlanRead])
+@plans_router.get("", response_model=list[PlanRead], responses=PAGED_RESPONSES)
 def list_plans(
     user: Annotated[User, Depends(permit(Action.PLAN_LIST))],
     db: Db,
+    response: Response,
     risk_id: int | None = None,
     responsible_id: int | None = None,
     status: PlanStatus | None = None,
     overdue: bool | None = None,
+    open_only: Annotated[bool, Query(description="Bez zadań zweryfikowanych i anulowanych")] = False,
+    q: Annotated[str | None, Query(max_length=100, description="Fragment tytułu, aktywa, zagrożenia lub kontroli")] = None,
+    mine: Annotated[bool, Query(description="Tylko zadania, których jestem wykonawcą")] = False,
+    sort: PlanSort = "due_date",
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ):
-    """Plany widoczne dla pytającego: pracownik dostaje swoje zadania i plany swoich ryzyk lub aktywów."""
-    found = plans.list_plans(db, user, risk_id=risk_id, responsible_id=responsible_id, status=status,
-                             overdue=overdue, skip=skip, limit=limit)
-    return plans.present_many(db, found, user)
+    """Plany widoczne dla pytającego: pracownik dostaje swoje zadania i plany swoich ryzyk lub aktywów.
+
+    Domyślnie według terminu (bez terminu na końcu). Liczba wyników w `X-Total-Count`.
+    """
+    page = plans.browse_plans(db, user, risk_id=risk_id, responsible_id=responsible_id, status=status,
+                              overdue=overdue, open_only=open_only, q=q, mine=mine, sort=sort, skip=skip, limit=limit)
+    response.headers[TOTAL_HEADER] = str(page.total)
+    return page.items
 
 
 @plans_router.get("/{plan_id}", response_model=PlanRead)

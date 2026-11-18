@@ -13,7 +13,9 @@ from app.assets.models import Asset
 from app.assets.service import facts_of as asset_facts
 from app.audit import service as audit
 from app.audit.models import AuditAction
+from app.core import listing
 from app.core.errors import Conflict, NotFound, Unprocessable, ensure
+from app.core.listing import Page
 from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.identity.roles import ROLE_LABEL
@@ -107,7 +109,7 @@ def _apply_assessment(db: Session, user: User, risk: Risk, payload: AssessmentCr
 def list_risks(
     db: Session, user: User, *,
     asset_id: int | None, threat_id: int | None, status: RiskStatus | None, level: str | None,
-    risk_owner_id: int | None, skip: int, limit: int,
+    risk_owner_id: int | None,
 ) -> list[Risk]:
     subject = subject_of(user)
     ensure(subject, Action.RISK_LIST)
@@ -122,12 +124,45 @@ def list_risks(
         query = query.where(Risk.risk_owner_id == risk_owner_id)
     # Filtr rekord po rekordzie (lista nie pokaże więcej niż GET /{id}); poziom zależy od obowiązujących progów.
     thresholds = risk_settings.current(db).thresholds
-    visible = [
+    return [
         r for r in db.scalars(query).all()
         if permissions.authorize(subject, Action.RISK_READ, facts_of(r))
         and (level is None or (r.score is not None and scoring.risk_level(r.score, thresholds) == level))
     ]
-    return visible[skip:skip + limit]
+
+
+STATUS_RANK = {s: i for i, s in enumerate(RiskStatus)}
+SORT_KEYS = {
+    "id": lambda r: r.id,
+    "asset": lambda r: (r.asset_name.casefold(), r.threat_name.casefold()),
+    "score": lambda r: r.score,
+    "residual_score": lambda r: r.residual_score,
+    "status": lambda r: STATUS_RANK[r.status],
+    "risk_owner": lambda r: r.risk_owner_name.casefold() if r.risk_owner_name else None,
+}
+
+
+def browse_risks(
+    db: Session, user: User, *,
+    asset_id: int | None, threat_id: int | None, status: RiskStatus | None, level: str | None,
+    risk_owner_id: int | None, assessed: bool | None, q: str | None, mine: bool,
+    cell: tuple[int, int] | None, residual: bool, sort: str, skip: int, limit: int,
+) -> Page[RiskRead]:
+    """Rejestr: filtry, sortowanie i strona liczone po filtrze uprawnień.
+
+    `cell` (P, S) odpowiada komórce macierzy, więc – jak macierz – obejmuje tylko otwarte ryzyka.
+    """
+    risks = list_risks(db, user, asset_id=asset_id, threat_id=threat_id, status=status, level=level,
+                       risk_owner_id=risk_owner_id)
+    found = [
+        r for r in risks
+        if (assessed is None or (r.score is not None) is assessed)
+        and listing.matches(q, r.asset.name, r.threat.name, r.threat.code)
+        and (cell is None or (r.status != RiskStatus.CLOSED and cell == (
+            (r.residual_likelihood, r.residual_impact) if residual else (r.likelihood, r.impact))))
+    ]
+    presented = [r for r in present_many(db, found, user) if not mine or r.my_relation]
+    return listing.paginate(presented, sort=sort, keys=SORT_KEYS, skip=skip, limit=limit)
 
 
 def get_risk(db: Session, user: User, risk_id: int) -> Risk:

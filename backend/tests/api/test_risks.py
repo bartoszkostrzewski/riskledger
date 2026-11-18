@@ -244,7 +244,7 @@ def test_filters(client, h, asset, threats):
     assert get(level="high") == [high]
     assert get(status="identified") == [reported]
     assert get(threat_id=threats[1].id) == [high]
-    assert get(asset_id=asset.id) == [low, high, reported]
+    assert get(asset_id=asset.id) == [reported, high, low]   # domyślnie -score: najpierw nieocenione
     assert client.get(RISKS, params={"level": "extreme"}, headers=h["rm"]).status_code == 422
 
 
@@ -390,3 +390,46 @@ def test_residual_cannot_exceed_inherent(client, h, people, asset, threats, resi
         "likelihood": 3, "impact": 3, "residual_likelihood": residual[0], "residual_impact": residual[1],
     }, headers=h["rm"])
     assert r.status_code == 422 and "nie może przekraczać" in r.text
+
+
+# ───────────────────────────── Lista: filtry, sortowanie, strony ─────────────────────────────
+def test_list_filters_sort_and_pages(client, h, people, asset, threats):
+    low = _assessed(client, h, asset, threats[0], likelihood=1, impact=2)["id"]          # TH-1 Ransomware
+    high = _assessed(client, h, asset, threats[1], likelihood=3, impact=5,              # TH-2 Phishing
+                     risk_owner_id=people["risk_owner"].id)["id"]
+    reported = _report(client, h["rm"], asset, threats[2]).json()["id"]                 # TH-3 Wyciek danych
+
+    def get(headers=h["rm"], **params):
+        r = client.get(RISKS, params=params, headers=headers)
+        assert r.status_code == 200, r.text
+        return [x["id"] for x in r.json()], int(r.headers["x-total-count"])
+
+    assert get(assessed=False) == ([reported], 1)
+    assert get(assessed=True, sort="score") == ([low, high], 2)
+    assert get(q="phish") == ([high], 1)
+    assert get(q="th-3") == ([reported], 1)
+    assert get(likelihood=3, impact=5) == ([high], 1)
+    assert get(likelihood=3, impact=5, residual=True) == ([], 0)
+    assert get(sort="-score", skip=1, limit=1) == ([high], 3)
+    assert get(sort="risk_owner")[0][0] == high                        # bez właściciela na końcu
+    assert get(sort="asset")[0] == [high, low, reported]               # to samo aktywo → po nazwie zagrożenia
+    assert get(h["risk_owner"], mine=True) == ([high], 1)
+    assert client.get(RISKS, params={"likelihood": 3}, headers=h["rm"]).status_code == 422
+    assert client.get(RISKS, params={"sort": "level"}, headers=h["rm"]).status_code == 422
+
+
+def test_matrix_cell_skips_closed_risks(client, h, asset, threats):
+    risk = _assessed(client, h, asset, threats[0], likelihood=2, impact=2)
+    r = client.post(f"{RISKS}/{risk['id']}/close", json={
+        "reason": "no_longer_exists", "justification": "Aktywo wycofane z użytku w całej firmie",
+    }, headers=h["rm"])
+    assert r.status_code == 200, r.text
+    assert client.get(RISKS, params={"likelihood": 2, "impact": 2}, headers=h["rm"]).json() == []
+    assert [x["id"] for x in client.get(RISKS, params={"status": "closed"}, headers=h["rm"]).json()] == [risk["id"]]
+
+
+def test_total_counts_only_visible_risks(client, h, asset, threats):
+    """Pracownik bez odpowiedzialności nie widzi ryzyk – liczba wyników ich nie zdradza."""
+    _assessed(client, h, asset, threats[0])
+    r = client.get(RISKS, headers=h["stranger"])
+    assert r.json() == [] and r.headers["x-total-count"] == "0"

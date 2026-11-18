@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -41,3 +41,6 @@ class ThreatRead(ThreatBase):
     archived_at: datetime | None
     my_relation: list[str] = Field(default_factory=list)
     can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, archive, restore)")
+
+
+ThreatSort = Literal["code", "-code", "name", "-name", "source", "-source"]

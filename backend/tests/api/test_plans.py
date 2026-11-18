@@ -274,3 +274,27 @@ def test_cancelled_task_is_not_a_responsibility(client, make_user, h, people, ri
     admin = headers_for(make_user(Role.ADMIN))
     r = client.patch(f"/api/v1/users/{people['doer'].id}", json={"is_active": False}, headers=admin)
     assert r.status_code == 200, r.text
+
+
+# ───────────────────────────── Lista: filtry, sortowanie, strony ─────────────────────────────
+def test_list_filters_sort_and_pages(client, h, people, risk):
+    soon = _plan(client, h, risk, people, title="Kopie offline",
+                 due_date=(date.today() + timedelta(days=5)).isoformat())
+    later = _plan(client, h, risk, people, title="Szkolenie phishing", annex_a_control="A.6.3",
+                  responsible_id=people["risk_owner"].id, due_date=(date.today() + timedelta(days=40)).isoformat())
+    undated = _plan(client, h, risk, people, title="Segmentacja sieci", annex_a_control="A.8.22")
+    r = _do(client, "POST", f"/{undated['id']}/cancel", h["rm"], {"reason": "Zastąpione innym zadaniem"})
+    assert r.status_code == 200, r.text
+
+    def get(headers=h["rm"], **params):
+        r = client.get(PLANS, params=params, headers=headers)
+        assert r.status_code == 200, r.text
+        return [p["id"] for p in r.json()], int(r.headers["x-total-count"])
+
+    assert get() == ([soon["id"], later["id"], undated["id"]], 3)      # po terminie, bez terminu na końcu
+    assert get(open_only=True) == ([soon["id"], later["id"]], 2)
+    assert get(q="a.6.3") == ([later["id"]], 1)
+    assert get(q="ransom") == ([soon["id"], later["id"], undated["id"]], 3)   # nazwa zagrożenia
+    assert get(sort="-title", limit=1) == ([later["id"]], 3)
+    assert get(h["doer"], mine=True) == ([soon["id"], undated["id"]], 2)
+    assert client.get(PLANS, params={"sort": "created_at"}, headers=h["rm"]).status_code == 422

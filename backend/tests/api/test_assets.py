@@ -39,7 +39,8 @@ def test_list_assets(client, rm):
     client.post("/api/v1/assets", json={**ASSET, "name": "CRM"}, headers=rm)
     r = client.get("/api/v1/assets", headers=rm)
     assert r.status_code == 200
-    assert [a["name"] for a in r.json()] == ["Serwer plików", "CRM"]
+    assert [a["name"] for a in r.json()] == ["CRM", "Serwer plików"]   # domyślnie po nazwie
+    assert r.headers["x-total-count"] == "2"
 
 
 def test_cia_outside_scale_is_rejected(client, rm):
@@ -316,3 +317,44 @@ def test_owner_sees_relation_and_edit_rights(client, make_user):
 def test_can_reflects_archived_state(client, rm, asset_id):
     body = client.post(f"/api/v1/assets/{asset_id}/archive", headers=rm).json()
     assert body["can"] == {"edit": False, "change_owner": False, "archive": False, "restore": True, "report_risk": False}
+
+
+# ───────────────────────────── Filtry, sortowanie, strony ─────────────────────────────
+def test_list_filters_sort_and_pages(client, rm, make_user):
+    owner = make_user(Role.EMPLOYEE)
+    for name, kind, cls, c in [("Serwer plików", "hardware", "internal", 1), ("CRM", "software", "confidential", 3),
+                               ("Laptop zarządu", "hardware", "secret", 2), ("Strona WWW", "service", "public", 1)]:
+        r = client.post("/api/v1/assets", json={
+            **ASSET, "name": name, "asset_type": kind, "classification": cls, "confidentiality": c, "integrity": 1,
+            "availability": 1, "location": "Serwerownia" if kind == "hardware" else None,
+            "owner_id": owner.id if name == "CRM" else None,
+        }, headers=rm)
+        assert r.status_code == 201, r.text
+
+    def names(**params):
+        r = client.get("/api/v1/assets", params=params, headers=rm)
+        assert r.status_code == 200, r.text
+        return [a["name"] for a in r.json()], int(r.headers["x-total-count"])
+
+    assert names(asset_type="hardware") == (["Laptop zarządu", "Serwer plików"], 2)
+    assert names(classification="public") == (["Strona WWW"], 1)
+    assert names(q="serwerownia") == (["Laptop zarządu", "Serwer plików"], 2)   # lokalizacja też się liczy
+    assert names(sort="-criticality")[0][0] == "CRM"
+    assert names(sort="classification")[0] == ["Strona WWW", "Serwer plików", "CRM", "Laptop zarządu"]
+    assert names(sort="-name", skip=1, limit=2) == (["Serwer plików", "Laptop zarządu"], 4)
+    mine = client.get("/api/v1/assets", params={"mine": True}, headers=headers_for(owner))
+    assert [a["name"] for a in mine.json()] == ["CRM"]
+
+
+@pytest.mark.parametrize("params", [{"sort": "owner"}, {"limit": 0}, {"limit": 201}, {"skip": -1},
+                                    {"classification": "top"}])
+def test_list_rejects_bad_params(client, rm, params):
+    assert client.get("/api/v1/assets", params=params, headers=rm).status_code == 422
+
+
+def test_archived_assets_are_not_counted_by_default(client, rm):
+    ids = [client.post("/api/v1/assets", json={**ASSET, "name": f"Aktywo {i}"}, headers=rm).json()["id"] for i in range(3)]
+    client.post(f"/api/v1/assets/{ids[0]}/archive", json={}, headers=rm)
+    assert client.get("/api/v1/assets", params={"limit": 1}, headers=rm).headers["x-total-count"] == "2"
+    r = client.get("/api/v1/assets", params={"include_archived": True}, headers=rm)
+    assert r.headers["x-total-count"] == "3"
