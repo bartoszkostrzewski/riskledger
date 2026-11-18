@@ -5,6 +5,7 @@ import { useCurrentUser, useSession } from "../auth/session";
 import { ROLE_LABEL } from "../shared/lib/labels";
 import { DelegationNotice } from "../features/delegations/DelegationNotice";
 import { RiskSettingsProvider } from "../shared/RiskSettingsContext";
+import { SessionExpiryWarning } from "../auth/SessionExpiryWarning";
 
 export function Layout() {
   const user = useCurrentUser();
@@ -53,6 +54,7 @@ export function Layout() {
         <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 focus:outline-none md:px-8">
           {user.abilities?.list_delegations && <DelegationNotice />}
           <RiskSettingsProvider><Outlet /></RiskSettingsProvider>
+          <SessionExpiryWarning />
         </main>
       </div>
     </div>

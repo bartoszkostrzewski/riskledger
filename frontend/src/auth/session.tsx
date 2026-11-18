@@ -17,6 +17,8 @@ interface Session {
   user: Me | null;
   /** Komunikat dla ekranu logowania, np. o wygaśnięciu sesji. */
   notice: string | null;
+  /** Chwila wygaśnięcia tokenu (ms od epoki); null bez sesji. */
+  expiresAt: number | null;
   login: (email: string, password: string) => Promise<void>;
   logout: (reason?: string) => void;
   /** Zmiana własnego hasła; po sukcesie odświeża dane użytkownika (zdjęta flaga must_change_password). */
@@ -28,12 +30,14 @@ const SessionContext = createContext<Session | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const expiryTimer = useRef<number | undefined>(undefined);
 
   const logout = useCallback((reason?: string) => {
     window.clearTimeout(expiryTimer.current);
     setAccessToken(null);
     setUser(null);
+    setExpiresAt(null);
     setNotice(reason ?? null);
   }, []);
 
@@ -49,6 +53,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
+      // Ważność liczymy od wysłania żądania: lepiej wylogować sekundę za wcześnie niż wysłać wygasły token.
+      const requestedAt = Date.now();
       const token = await apiPostForm<TokenResponse>("/api/v1/auth/login", { username: email, password });
       setAccessToken(token.access_token);
       try {
@@ -58,11 +64,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         throw e;
       }
       setNotice(null);
+      const expiry = requestedAt + token.expires_in * 1000;
+      setExpiresAt(expiry);
       // Wylogowanie w chwili wygaśnięcia tokenu, zamiast czekać na pierwszy odrzucony request.
       window.clearTimeout(expiryTimer.current);
       expiryTimer.current = window.setTimeout(
         () => logout("Sesja wygasła. Zaloguj się ponownie."),
-        token.expires_in * 1000,
+        expiry - Date.now(),
       );
     },
     [logout],
@@ -77,8 +85,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<Session>(
-    () => ({ user, notice, login, logout, changePassword }),
-    [user, notice, login, logout, changePassword],
+    () => ({ user, notice, expiresAt, login, logout, changePassword }),
+    [user, notice, expiresAt, login, logout, changePassword],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
