@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { useAssets, usePlans, useRisks } from "../../api/hooks";
 import type { Risk } from "../../api/types";

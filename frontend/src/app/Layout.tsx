@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet } from "react-router";
 
 import { HOME_BY_ROLE } from "../auth/roles";
 import { useCurrentUser, useSession } from "../auth/session";

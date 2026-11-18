@@ -1,5 +1,5 @@
 import { Fragment, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { apiPost } from "../../api/client";
 import { useAnnexAControls, useAssets, useFindings, useRisks, useUserDirectory } from "../../api/hooks";

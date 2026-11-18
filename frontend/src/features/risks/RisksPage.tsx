@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useRisks } from "../../api/hooks";
 import type { RiskLevel, RiskStatus } from "../../api/types";

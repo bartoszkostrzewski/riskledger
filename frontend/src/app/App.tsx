@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router";
 
 import type { Role } from "../api/types";
 import { HOME_BY_ROLE } from "../auth/roles";

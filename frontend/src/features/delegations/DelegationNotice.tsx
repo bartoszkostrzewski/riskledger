@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { useDelegations } from "../../api/hooks";
 import { formatDate } from "../../shared/lib/labels";

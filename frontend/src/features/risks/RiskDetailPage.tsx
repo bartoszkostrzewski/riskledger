@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 
 import { apiPatch, apiPost } from "../../api/client";
 import { usePlans, useRisk, useRiskAcceptances, useRiskAssessments, useUserDirectory } from "../../api/hooks";

@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { useAcceptances, useAssets, useDashboardSummary, usePlans, useRisks } from "../../api/hooks";
 import type { PlanStatus } from "../../api/types";

@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 import { useRiskMatrix } from "../api/hooks";
 import { LEVEL_LABEL } from "./lib/labels";
