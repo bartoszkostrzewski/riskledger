@@ -5,7 +5,9 @@ import { apiPost } from "../../api/client";
 import { usePlanSubmissions } from "../../api/hooks";
 import type { MitigationPlan, PlanSort } from "../../api/types";
 import { formatDate, formatDateTime, PLAN_STATUS_LABEL, PLAN_STATUS_STYLE } from "../../shared/lib/labels";
-import { Badge, buttonClass, type Column, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
+import {
+  Badge, buttonClass, type Column, ExpandButton, inputClass, RelationBadge, smallButtonClass, Table, td,
+} from "../../shared/ui";
 import { PlanForm } from "./PlanForm";
 
 /** Zadanie niezakończone: ani zweryfikowane, ani anulowane. */
@@ -150,15 +152,14 @@ export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zad
     onChanged();
   };
 
-  if (plans.length === 0) return <p className="py-4 text-center text-sm text-slate-400">{empty}</p>;
+  if (plans.length === 0) return <p className="py-4 text-center text-sm text-slate-500">{empty}</p>;
   return (
     <Table head={head} sort={sort} onSort={onSort && ((s) => onSort(s as PlanSort))}>
       {plans.map((p) => (
         <Fragment key={p.id}>
-          <tr className="cursor-pointer hover:bg-slate-50" onClick={() => setOpen(open === p.id ? null : p.id)}>
+          <tr className="hover:bg-slate-50">
             <td className={td}>
-              <span className="mr-1 text-slate-400">{open === p.id ? "▾" : "▸"}</span>
-              {p.title}
+              <ExpandButton expanded={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)}>{p.title}</ExpandButton>
               <RelationBadge relation={p.my_relation?.filter((r) => r === "assignee")} />
             </td>
             {showRisk && (

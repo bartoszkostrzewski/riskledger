@@ -87,7 +87,13 @@ docker compose exec backend alembic revision --autogenerate -m "opis"   # migrac
 docker compose exec backend alembic upgrade head
 docker compose exec backend alembic downgrade -1
 docker compose exec backend alembic check     # czy modele i migracje są zgodne
+docker compose exec frontend npm test         # testy frontendu (Vitest + Testing Library, API podmienione)
+docker compose exec frontend npm run lint     # ESLint: TypeScript, hooki Reacta, dostępność (jsx-a11y)
+docker compose exec frontend npm run typecheck
 ```
+
+Po zmianie `frontend/package.json` przebuduj kontener frontendu z nowymi zależnościami:
+`docker compose up -d --build -V frontend` (`-V` odtwarza wolumen z `node_modules`).
 
 Kod z `backend/` jest montowany w kontenerze (hot reload). `--build` jest potrzebny tylko po zmianie
 `requirements*.txt` lub `Dockerfile`.

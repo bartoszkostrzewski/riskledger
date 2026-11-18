@@ -100,7 +100,7 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
           const asEmployee = !u.is_active && !DIRECTLY_GRANTED_ROLES.includes(u.role);
           return (
             <Fragment key={u.id}>
-            <tr className={u.is_active ? "" : "text-slate-400"}>
+            <tr className={u.is_active ? "" : "text-slate-500"}>
               <td className={td}>
                 {u.full_name}
                 <RelationBadge relation={u.my_relation} />
@@ -124,7 +124,7 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
                 </select>
               </td>
               <td className={td}>
-                {u.is_active ? <Badge>Aktywne</Badge> : <Badge className="bg-slate-50 text-slate-400 ring-slate-300/40">Nieaktywne</Badge>}
+                {u.is_active ? <Badge>Aktywne</Badge> : <Badge className="bg-slate-50 text-slate-500 ring-slate-300/40">Nieaktywne</Badge>}
                 {isLocked(u) && (
                   <Badge className="ml-1 bg-amber-50 text-amber-800 ring-amber-600/20">
                     <span title="Zbyt wiele nieudanych logowań. Blokada mija sama; odblokowuje też reset hasła.">

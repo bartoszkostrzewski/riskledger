@@ -1,5 +1,5 @@
 // Warstwa danych dla stron: każdy hook czyta API, strony nie wołają fetch bezpośrednio.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiGet, apiGetPage, type Paged } from "./client";
 import type {
@@ -19,28 +19,39 @@ export function usePagedApi<T>(path: string) {
   return useLoader<Paged<T>>(path, EMPTY_PAGE, (signal) => apiGetPage<T>(path, signal));
 }
 
-/** Poprzednie dane zostają widoczne podczas ładowania kolejnej strony (bez migania tabeli). */
+/**
+ * Poprzednie dane zostają widoczne podczas ładowania kolejnej strony (bez migania tabeli).
+ *
+ * `loading` nie jest osobnym stanem ustawianym w efekcie: wynika z porównania, dla jakiego żądania
+ * (ścieżka + numer przeładowania) mamy już odpowiedź. Dzięki temu efekt tylko pobiera dane.
+ */
 function useLoader<T>(path: string, initial: T, load: (signal: AbortSignal) => Promise<T>) {
-  const [state, setState] = useState<{ data: T; loading: boolean; error: string | null }>({
+  const [version, setVersion] = useState(0);
+  const request = `${version}:${path}`;
+  const [state, setState] = useState<{ request: string | null; data: T; error: string | null }>({
+    request: null,
     data: initial,
-    loading: true,
     error: null,
   });
-  const [version, setVersion] = useState(0);
+  // Funkcja ładująca zależy tylko od `path`, więc wystarczy jej najnowsza wersja z ostatniego renderu.
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  });
 
   useEffect(() => {
     const ctrl = new AbortController();
-    setState((s) => ({ ...s, loading: true, error: null }));
-    load(ctrl.signal)
-      .then((data) => setState({ data, loading: false, error: null }))
+    loadRef.current(ctrl.signal)
+      .then((data) => setState({ request, data, error: null }))
       .catch((e: Error) => {
-        if (e.name !== "AbortError") setState((s) => ({ ...s, loading: false, error: e.message }));
+        if (e.name !== "AbortError") setState((s) => ({ ...s, request, error: e.message }));
       });
     return () => ctrl.abort();
-  }, [path, version]);
+  }, [request]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  return { ...state, reload };
+  const loading = state.request !== request;
+  return { data: state.data, loading, error: loading ? null : state.error, reload };
 }
 
 const NO_USERS: User[] = [];

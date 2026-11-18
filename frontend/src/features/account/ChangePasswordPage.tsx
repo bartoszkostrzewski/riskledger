@@ -50,7 +50,9 @@ export default function ChangePasswordPage() {
 
           <Field label="Obecne hasło (od administratora)" error={err("current_password")}>
             {(c) => (
-              <input {...c} type="password" autoComplete="current-password" required autoFocus
+              <input {...c} type="password" autoComplete="current-password" required
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- ekran zastępuje aplikację, formularz jest jedynym celem
+                autoFocus
                 value={current} onChange={(e) => { setCurrent(e.target.value); submit.clearField("current_password"); }} />
             )}
           </Field>

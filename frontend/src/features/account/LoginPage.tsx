@@ -58,6 +58,7 @@ export default function LoginPage() {
               type="email"
               autoComplete="username"
               required
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- jedyny formularz na stronie logowania
               autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}

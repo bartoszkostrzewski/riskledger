@@ -138,7 +138,7 @@ export default function RiskManagerDashboard() {
                 <span className="text-slate-500">{ASSET_TYPE_LABEL[a.asset_type]}</span>
               </li>
             ))}
-            {orphanAssets.length === 0 && <li className="text-slate-400">Wszystkie aktywa mają właściciela</li>}
+            {orphanAssets.length === 0 && <li className="text-slate-500">Wszystkie aktywa mają właściciela</li>}
           </ul>
         </Card>
       </div>

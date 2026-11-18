@@ -82,7 +82,7 @@ export function AcceptanceList({ items, onChanged, showRisk = false, empty = "Br
   showRisk?: boolean;
   empty?: string;
 }) {
-  if (items.length === 0) return <p className="py-3 text-center text-sm text-slate-400">{empty}</p>;
+  if (items.length === 0) return <p className="py-3 text-center text-sm text-slate-500">{empty}</p>;
   return (
     <ul className="space-y-3">
       {items.map((a) => (

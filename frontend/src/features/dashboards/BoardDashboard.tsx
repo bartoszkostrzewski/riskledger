@@ -98,7 +98,7 @@ export default function BoardDashboard() {
                 <td className={`${td} tabular-nums`}>{r.likelihood}×{r.impact} = <b>{r.score}</b></td>
                 <td className={td}>{r.level && <LevelBadge level={r.level} />}</td>
                 <td className={`${td} tabular-nums`}>{r.residual_score ?? "—"}</td>
-                <td className={td}>{r.treatment ? TREATMENT_LABEL[r.treatment] : <span className="text-slate-400">nie ustalono</span>}</td>
+                <td className={td}>{r.treatment ? TREATMENT_LABEL[r.treatment] : <span className="text-slate-500">nie ustalono</span>}</td>
               </tr>
             ))}
           </Table>

@@ -20,9 +20,9 @@ export function RiskHeatmap({ mode = "inherent" }: { mode?: "inherent" | "residu
   const { cells, appetite, not_assessed: notAssessed } = matrix.data;
 
   return (
-    <div>
+    <div role="group" aria-label={`Macierz ryzyka ${MODE_LABEL[mode]}go 5×5`}>
       <div className="flex">
-        <div className="flex w-6 items-center justify-center">
+        <div className="flex w-6 items-center justify-center" aria-hidden>
           <span className="-rotate-90 whitespace-nowrap text-xs text-slate-500">Prawdopodobieństwo</span>
         </div>
         <div className="flex-1">
@@ -31,19 +31,24 @@ export function RiskHeatmap({ mode = "inherent" }: { mode?: "inherent" | "residu
             {[...SCALE].reverse().map((l) => (
               <div key={l} className="contents">
                 <div className="flex items-center justify-center text-xs text-slate-500">{l}</div>
-                {cells.filter((c) => c.likelihood === l).map((c) => (
+                {cells.filter((c) => c.likelihood === l).map((c) => {
+                  // Pełny opis jako nazwa przycisku: sama liczba w komórce nic nie mówi czytnikowi ekranu.
+                  const description = `P=${c.likelihood}, S=${c.impact}, wynik ${c.score} (${LEVEL_LABEL[c.level]})`
+                    + `${c.above_appetite ? ", ponad apetytem" : ""}: ${c.count} ryzyk`;
+                  return (
                   <button
                     key={c.impact}
                     type="button"
                     disabled={c.count === 0}
                     onClick={() => navigate(`/risks?likelihood=${c.likelihood}&impact=${c.impact}&mode=${mode}`)}
-                    title={`P=${c.likelihood}, S=${c.impact}, wynik ${c.score} (${LEVEL_LABEL[c.level]})`
-                      + `${c.above_appetite ? ", ponad apetytem" : ""}: ${c.count} ryzyk`}
+                    title={description}
+                    aria-label={description}
                     className={`flex aspect-square items-center justify-center rounded text-sm font-semibold text-slate-900 ${LEVEL_STYLE[c.level].cell} ${c.count ? "hover:ring-2 hover:ring-slate-500" : "opacity-40"} ${c.above_appetite ? "ring-1 ring-inset ring-slate-700/40" : ""}`}
                   >
                     {c.count || ""}
                   </button>
-                ))}
+                  );
+                })}
               </div>
             ))}
             <div />

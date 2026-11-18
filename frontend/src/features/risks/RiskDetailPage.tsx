@@ -244,7 +244,8 @@ function RiskClosure({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
 function RiskAcceptance({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
   const history = useRiskAcceptances(risk.id);
   const { settings } = useRiskSettings();
-  const yearAhead = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  // Data liczona raz przy otwarciu formularza (inicjalizator stanu), a nie przy każdym renderze.
+  const [yearAhead] = useState(() => new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10));
   const [justification, setJustification] = useState("");
   const [controls, setControls] = useState("");
   const [validUntil, setValidUntil] = useState(yearAhead);

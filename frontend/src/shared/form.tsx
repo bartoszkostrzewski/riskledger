@@ -110,9 +110,15 @@ function ConfirmDialog({ title, message, confirmLabel, danger = false, onClose }
   onClose: (ok: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useEffect(() => {
+    // Okno odmontowujemy (a nie zamykamy przez close()), więc fokus na przycisk, który je otworzył, wraca ręcznie.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     ref.current?.showModal();
+    // Fokus po otwarciu (wzorzec dialogu WAI-ARIA): na bezpiecznym wyborze, a nie na „Archiwizuj”.
+    cancelRef.current?.focus();
+    return () => opener?.focus();
   }, []);
 
   return (
@@ -123,7 +129,9 @@ function ConfirmDialog({ title, message, confirmLabel, danger = false, onClose }
         <h2 id={titleId} className="text-base font-semibold text-slate-900">{title}</h2>
         <div className="mt-2 text-sm text-slate-600">{message}</div>
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" autoFocus className={secondaryButtonClass} onClick={() => onClose(false)}>Anuluj</button>
+          <button ref={cancelRef} type="button" className={secondaryButtonClass} onClick={() => onClose(false)}>
+            Anuluj
+          </button>
           <button type="button" onClick={() => onClose(true)}
             className={danger
               ? "rounded-md bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-600"

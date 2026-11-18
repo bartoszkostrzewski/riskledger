@@ -3,3 +3,14 @@
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* Widoczny fokus z klawiatury na każdym elemencie interaktywnym (WCAG 2.4.7). Pola formularzy mają własny ring. */
+:where(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-slate-900);
+  outline-offset: 2px;
+}
+
+/* Na ciemnym menu ciemny obrys byłby niewidoczny. */
+.dark-surface :where(a, button):focus-visible {
+  outline-color: var(--color-white);
+}

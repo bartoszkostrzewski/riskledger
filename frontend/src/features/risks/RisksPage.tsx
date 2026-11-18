@@ -104,14 +104,14 @@ export default function RisksPage() {
                   <span className="block text-xs text-slate-500">{r.threat_code ? `${r.threat_code} · ` : ""}{r.threat_name}</span>
                 </td>
                 <td className={`${td} whitespace-nowrap tabular-nums`}>
-                  {r.score != null ? <>{r.likelihood}×{r.impact} = <b>{r.score}</b></> : <span className="text-slate-400">—</span>}
+                  {r.score != null ? <>{r.likelihood}×{r.impact} = <b>{r.score}</b></> : <span className="text-slate-500">—</span>}
                 </td>
                 <td className={td}>{r.level ? <LevelBadge level={r.level} /> : <Badge className="bg-sky-50 text-sky-800 ring-sky-600/20">do oceny</Badge>}</td>
                 <td className={`${td} tabular-nums`}>{r.residual_score ?? "—"}</td>
                 <td className={td}>
                   {r.treatment ? TREATMENT_LABEL[r.treatment]
                     : r.proposed_treatment ? <span className="text-slate-500">propozycja: {TREATMENT_LABEL[r.proposed_treatment]}</span>
-                    : <span className="text-slate-400">—</span>}
+                    : <span className="text-slate-500">—</span>}
                 </td>
                 <td className={td}>{r.risk_owner_name ?? <span className="text-amber-700">brak</span>}</td>
                 <td className={`${td} text-slate-600`}>{RISK_STATUS_LABEL[r.status]}</td>

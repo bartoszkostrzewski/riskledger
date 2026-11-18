@@ -11,7 +11,7 @@ import {
 } from "../../shared/lib/labels";
 import { Field, FormActions, FormError } from "../../shared/form";
 import { useSubmit } from "../../shared/lib/useSubmit";
-import { Badge, buttonClass, Card, inputClass, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
+import { Badge, buttonClass, Card, ExpandButton, inputClass, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
 
 /** Wspólna obsługa akcji: blokada podwójnego wysłania, błędy (także przy polach) i odświeżenie. */
 function useAction(onDone: () => void) {
@@ -226,14 +226,14 @@ export default function FindingsPage() {
         <Table head={["Ustalenie", "Klasyfikacja", "Odpowiada", "Status"]} empty={visible.length === 0}>
           {visible.map((f) => (
             <Fragment key={f.id}>
-              <tr className="cursor-pointer hover:bg-slate-50" onClick={() => setOpen(open === f.id ? null : f.id)}>
+              <tr className="hover:bg-slate-50">
                 <td className={td}>
-                  <span className="mr-1 text-slate-400">{open === f.id ? "▾" : "▸"}</span>{f.title}
+                  <ExpandButton expanded={open === f.id} onToggle={() => setOpen(open === f.id ? null : f.id)}>{f.title}</ExpandButton>
                   <RelationBadge relation={f.my_relation?.filter((r) => r !== "reporter")} />
                   {f.conflict_of_interest && <Badge className="ml-2 bg-amber-100 text-amber-900 ring-amber-600/30">konflikt interesów</Badge>}
                 </td>
                 <td className={td}><Badge className={FINDING_CLASSIFICATION_STYLE[f.classification]}>{FINDING_CLASSIFICATION_LABEL[f.classification]}</Badge></td>
-                <td className={td}>{f.action_owner_name ?? <span className="text-slate-400">—</span>}</td>
+                <td className={td}>{f.action_owner_name ?? <span className="text-slate-500">—</span>}</td>
                 <td className={`${td} text-sm`}>
                   {FINDING_STATUS_LABEL[f.status]}
                   {f.overdue && <Badge className="ml-1 bg-red-100 text-red-800 ring-red-600/20">po terminie</Badge>}

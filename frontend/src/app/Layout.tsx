@@ -14,12 +14,17 @@ export function Layout() {
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="border-b border-slate-200 bg-slate-900 text-slate-100 md:w-60 md:shrink-0 md:border-b-0">
+      {/* Pierwszy element dla klawiatury: pozwala ominąć menu i przejść od razu do treści strony. */}
+      <a href="#main"
+        className="sr-only z-50 rounded-md bg-white px-3 py-2 text-sm font-medium text-slate-900 shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
+        Przejdź do treści
+      </a>
+      <aside className="dark-surface border-b border-slate-200 bg-slate-900 text-slate-100 md:w-60 md:shrink-0 md:border-b-0">
         <div className="px-5 py-4">
           <p className="text-lg font-semibold">RiskLedger</p>
           <p className="text-xs text-slate-400">ISO/IEC 27001 · 27005</p>
         </div>
-        <nav className="px-3 pb-4">
+        <nav aria-label="Menu główne" className="px-3 pb-4">
           <NavLink to={HOME_BY_ROLE[user.role]} className={linkClass}>Panel: {ROLE_LABEL[user.role]}</NavLink>
           {user.abilities?.list_assets && <NavLink to="/assets" className={linkClass}>Aktywa</NavLink>}
           {user.abilities?.list_risks && <NavLink to="/risks" className={linkClass}>Ryzyka</NavLink>}
@@ -45,7 +50,7 @@ export function Layout() {
             Wyloguj
           </button>
         </header>
-        <main className="mx-auto max-w-7xl px-4 py-6 md:px-8">
+        <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 focus:outline-none md:px-8">
           {user.abilities?.list_delegations && <DelegationNotice />}
           <RiskSettingsProvider><Outlet /></RiskSettingsProvider>
         </main>

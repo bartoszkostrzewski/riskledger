@@ -6,7 +6,7 @@ import { MAX_RECOMMENDED_ADMINS } from "../../auth/roles";
 import { IntegrityCheck } from "../audit/IntegrityCheck";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import type { AuditAction, AuditLogEntry } from "../../api/types";
-import { Badge, Card, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { Badge, Card, ExpandButton, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
 
 const ACTION_LABEL: Record<AuditAction, string> = {
@@ -133,13 +133,15 @@ export default function AuditorDashboard() {
             <Table head={["Kiedy", "Kto", "Akcja", "Obiekt", "Zmienione pola"]} empty={!log.loading && log.data.length === 0}>
               {log.data.map((e) => (
                 <Fragment key={e.id}>
-                  <tr className="cursor-pointer hover:bg-slate-50" onClick={() => setExpanded(expanded === e.id ? null : e.id)}>
+                  <tr className="hover:bg-slate-50">
                     <td className={`${td} whitespace-nowrap text-slate-500`}>{formatDateTime(e.occurred_at)}</td>
                     <td className={td}>{e.actor_email}</td>
                     <td className={td}><Badge>{ACTION_LABEL[e.action] ?? e.action}</Badge></td>
                     <td className={`${td} font-mono text-xs text-slate-500`}>{e.entity_type}#{e.entity_id}</td>
                     <td className={`${td} text-xs text-slate-600`}>
-                      {Object.keys(e.changes).join(", ") || "—"} <span className="text-slate-400">{expanded === e.id ? "▲" : "▼"}</span>
+                      <ExpandButton expanded={expanded === e.id} onToggle={() => setExpanded(expanded === e.id ? null : e.id)}>
+                        {Object.keys(e.changes).join(", ") || "szczegóły"}
+                      </ExpandButton>
                     </td>
                   </tr>
                   {expanded === e.id && (
@@ -154,11 +156,11 @@ export default function AuditorDashboard() {
         <Card title="Konta i role" className="lg:col-span-2">
           <Table head={["Imię i nazwisko", "E-mail", "Rola", "Status"]} empty={users.data.length === 0}>
             {users.data.map((u) => (
-              <tr key={u.id} className={u.is_active ? "" : "text-slate-400"}>
+              <tr key={u.id} className={u.is_active ? "" : "text-slate-500"}>
                 <td className={td}>{u.full_name}</td>
                 <td className={`${td} text-slate-500`}>{u.email}</td>
                 <td className={td}>{ROLE_LABEL[u.role]}</td>
-                <td className={td}>{u.is_active ? <Badge>Aktywne</Badge> : <Badge className="bg-slate-50 text-slate-400 ring-slate-300/40">Nieaktywne</Badge>}</td>
+                <td className={td}>{u.is_active ? <Badge>Aktywne</Badge> : <Badge className="bg-slate-50 text-slate-500 ring-slate-300/40">Nieaktywne</Badge>}</td>
               </tr>
             ))}
           </Table>
@@ -180,7 +182,7 @@ export default function AuditorDashboard() {
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-xs text-slate-400">Brak wyjątków. Kolejne rodzaje dojdą z planami mitygacji i akceptacją ryzyka.</p>
+            <p className="mt-2 text-xs text-slate-500">Brak wyjątków. Kolejne rodzaje dojdą z planami mitygacji i akceptacją ryzyka.</p>
           )}
         </Card>
       </div>

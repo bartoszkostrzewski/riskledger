@@ -105,7 +105,7 @@ export function RoleRequestTable({ requests, decide, onChanged }: {
                 {r.decision_note && <span className="block text-xs text-slate-600">„{r.decision_note}”</span>}
               </span>
             ) : (
-              <span className="text-slate-400">—</span>
+              <span className="text-slate-500">—</span>
             )}
           </td>
         </tr>

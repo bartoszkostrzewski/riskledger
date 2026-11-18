@@ -91,7 +91,7 @@ export function Table({ head, children, empty, sort, onSort }: {
                     onClick={() => onSort(direction === "ascending" ? `-${key}` : key)}
                     title={direction === "ascending" ? "Sortuj malejąco" : "Sortuj rosnąco"}>
                     {label}
-                    <span aria-hidden className={direction === "none" ? "text-slate-300" : "text-slate-700"}>
+                    <span aria-hidden className={direction === "none" ? "text-slate-400" : "text-slate-700"}>
                       {direction === "descending" ? "▼" : direction === "ascending" ? "▲" : "↕"}
                     </span>
                   </button>
@@ -103,7 +103,7 @@ export function Table({ head, children, empty, sort, onSort }: {
         <tbody className="divide-y divide-slate-100">
           {empty ? (
             <tr>
-              <td colSpan={head.length} className="px-5 py-6 text-center text-slate-400">Brak pozycji</td>
+              <td colSpan={head.length} className="px-5 py-6 text-center text-slate-500">Brak pozycji</td>
             </tr>
           ) : children}
         </tbody>
@@ -163,9 +163,17 @@ export function SearchInput({ value, onChange, placeholder, label = "Szukaj" }: 
   label?: string;
 }) {
   const [text, setText] = useState(value);
+  // Wartość z zewnątrz (np. „wstecz” w przeglądarce) nadpisuje pole – korekta stanu w trakcie renderu,
+  // wzorzec z dokumentacji Reacta zamiast efektu, który wywołałby dodatkowy render.
+  const [synced, setSynced] = useState(value);
+  if (value !== synced) {
+    setSynced(value);
+    setText(value);
+  }
   const changed = useRef(onChange);
-  changed.current = onChange;
-  useEffect(() => setText(value), [value]);
+  useEffect(() => {
+    changed.current = onChange;
+  });
   useEffect(() => {
     if (text === value) return;
     const timer = setTimeout(() => changed.current(text), 300);
@@ -206,6 +214,25 @@ export function ActionButton({
     // {...rest} najpierw: title i disabled ustalone tutaj nie mogą zostać przypadkiem nadpisane.
     <button type="button" {...rest} className={className} disabled={!allowed || busy}
       title={allowed ? rest.title : deniedReason}>
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Rozwijanie szczegółów wiersza tabeli. Przycisk, a nie kliknięcie w `<tr>`: do wiersza nie da się
+ * przejść klawiaturą, a `aria-expanded` mówi czytnikowi ekranu, czy szczegóły są widoczne.
+ */
+export function ExpandButton({ expanded, onToggle, children, className = "" }: {
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <button type="button" aria-expanded={expanded} onClick={onToggle}
+      className={`inline-flex items-baseline gap-1 rounded text-left hover:underline ${className}`}>
+      <span aria-hidden className="text-slate-500">{expanded ? "▾" : "▸"}</span>
       {children}
     </button>
   );
