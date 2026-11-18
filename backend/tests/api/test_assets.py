@@ -253,6 +253,7 @@ def test_admin_and_auditor_cannot_own_assets(client, rm, make_user, role):
     person = make_user(role)
     r = client.post("/api/v1/assets", json={**ASSET, "owner_id": person.id}, headers=rm)
     assert r.status_code == 422
+    assert r.json()["field"] == "owner_id"   # formularz pokazuje błąd przy polu właściciela
     assert "Właścicielem aktywa może być" in r.json()["detail"]
 
 

@@ -95,11 +95,12 @@ def plan(db: Session, user: User, finding_id: int, payload: FindingPlan) -> Audi
     if owner is None:
         raise NotFound("Odpowiedzialny (user) nie istnieje")
     if not owner.is_active:
-        raise Unprocessable("Odpowiedzialny: konto jest nieaktywne")
+        raise Unprocessable("Odpowiedzialny: konto jest nieaktywne", field="action_owner_id")
     if not can_hold(owner.role, Responsibility.ASSIGNEE):
         raise Unprocessable(
             f"Rola „{ROLE_LABEL[owner.role]}” nie może być odpowiedzialna za działanie "
-            f"({RESPONSIBILITY_LABEL[Responsibility.ASSIGNEE]})"
+            f"({RESPONSIBILITY_LABEL[Responsibility.ASSIGNEE]})",
+            field="action_owner_id",
         )
 
     before = audit.snapshot(finding)

@@ -114,7 +114,7 @@ def create_user(db: Session, actor: User, payload: UserCreate) -> User:
     ensure(subject_of(actor), Action.USER_CREATE)
     ensure(subject_of(actor), Action.USER_GRANT_ROLE, RoleGrantFacts(target_id=None, role=payload.role))
     if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
-        raise Conflict("Użytkownik o tym adresie e-mail już istnieje")
+        raise Conflict("Użytkownik o tym adresie e-mail już istnieje", field="email")
     user = User(
         email=payload.email,
         full_name=payload.full_name,
@@ -246,9 +246,9 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
 def change_own_password(db: Session, user: User, payload: PasswordChange) -> None:
     """Zmiana własnego hasła przez właściciela konta; zdejmuje wymóg zmiany po resecie."""
     if not security.verify_password(payload.current_password, user.hashed_password):
-        raise BadRequest("Obecne hasło jest nieprawidłowe")
+        raise BadRequest("Obecne hasło jest nieprawidłowe", field="current_password")
     if payload.new_password == payload.current_password:
-        raise Unprocessable("Nowe hasło musi różnić się od obecnego")
+        raise Unprocessable("Nowe hasło musi różnić się od obecnego", field="new_password")
 
     before = audit.snapshot(user)
     user.hashed_password = security.hash_password(payload.new_password)

@@ -106,7 +106,7 @@ def request(db: Session, user: User, risk_id: int, payload: AcceptanceRequest) -
     if risk.treatment != TreatmentStrategy.ACCEPT:
         raise Conflict("Akceptację składa się po wyborze strategii „akceptacja”")
     if payload.valid_until <= date.today():
-        raise Unprocessable("Termin ważności akceptacji musi być w przyszłości")
+        raise Unprocessable("Termin ważności akceptacji musi być w przyszłości", field="valid_until")
     _persist_expiry(db, user, risk)
     current = service.acceptance_status(service.current_acceptance(risk))
     if current in (AcceptanceStatus.PENDING, AcceptanceStatus.VALID):

@@ -40,6 +40,7 @@ class Conflict(DomainError):
 
 
 class Unprocessable(DomainError):
+    """Dane poprawne składniowo, ale niezgodne z regułą domenową; `field` wskazuje pole formularza."""
     status_code = 422
 
 

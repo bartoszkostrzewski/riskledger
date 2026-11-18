@@ -40,11 +40,12 @@ def _ensure_owner_assignable(db: Session, owner_id: int | None) -> None:
     if owner is None:
         raise NotFound("Właściciel (user) nie istnieje")
     if not owner.is_active:
-        raise Unprocessable("Właścicielem aktywa nie może być nieaktywne konto")
+        raise Unprocessable("Właścicielem aktywa nie może być nieaktywne konto", field="owner_id")
     if not can_hold(owner.role, Responsibility.ASSET_OWNER):
         raise Unprocessable(
             f"Właścicielem aktywa może być: {eligible_label(Responsibility.ASSET_OWNER)}. "
-            f"Rola „{ROLE_LABEL[owner.role]}” nie może mieć odpowiedzialności za aktywa"
+            f"Rola „{ROLE_LABEL[owner.role]}” nie może mieć odpowiedzialności za aktywa",
+            field="owner_id",
         )
 
 

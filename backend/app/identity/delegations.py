@@ -51,12 +51,12 @@ def _get(db: Session, delegation_id: int, *, lock: bool = False) -> Delegation:
     return found
 
 
-def _active_user(db: Session, user_id: int, who: str) -> User:
+def _active_user(db: Session, user_id: int, who: str, field: str) -> User:
     person = db.get(User, user_id)
     if person is None:
         raise NotFound(f"{who} (user) nie istnieje")
     if not person.is_active:
-        raise Unprocessable(f"{who}: konto jest nieaktywne")
+        raise Unprocessable(f"{who}: konto jest nieaktywne", field=field)
     return person
 
 
@@ -72,11 +72,11 @@ def create(db: Session, user: User, payload: DelegationCreate) -> Delegation:
     ensure(subject_of(user), Action.DELEGATION_CREATE,
            DelegationFacts(delegator_id=delegator_id, delegate_id=payload.delegate_id, created_by_id=user.id))
     if payload.delegate_id == delegator_id:
-        raise Unprocessable("Nie możesz zastępować samego siebie")
+        raise Unprocessable("Nie możesz zastępować samego siebie", field="delegate_id")
     if payload.starts_on < date.today():
-        raise Unprocessable("Zastępstwo nie może zaczynać się w przeszłości")
-    _active_user(db, delegator_id, "Osoba zastępowana")
-    delegate = _active_user(db, payload.delegate_id, "Zastępca")
+        raise Unprocessable("Zastępstwo nie może zaczynać się w przeszłości", field="starts_on")
+    _active_user(db, delegator_id, "Osoba zastępowana", "delegator_id")
+    delegate = _active_user(db, payload.delegate_id, "Zastępca", "delegate_id")
 
     delegation = Delegation(
         delegator_id=delegator_id, delegate_id=delegate.id, covers_assets=payload.covers_assets,
@@ -89,7 +89,8 @@ def create(db: Session, user: User, payload: DelegationCreate) -> Delegation:
         if not can_hold(delegate.role, responsibility):
             raise Unprocessable(
                 f"Rola „{ROLE_LABEL[delegate.role]}” nie może przejąć odpowiedzialności: "
-                f"{RESPONSIBILITY_LABEL[responsibility]}"
+                f"{RESPONSIBILITY_LABEL[responsibility]}",
+                field="delegate_id",
             )
     db.add(delegation)
     audit.record(db, actor=user, action=AuditAction.CREATE, entity=delegation)

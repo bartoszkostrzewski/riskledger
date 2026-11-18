@@ -81,11 +81,12 @@ def _ensure_risk_owner_assignable(db: Session, owner_id: int | None) -> None:
     if owner is None:
         raise NotFound("Właściciel ryzyka (user) nie istnieje")
     if not owner.is_active:
-        raise Unprocessable("Właścicielem ryzyka nie może być nieaktywne konto")
+        raise Unprocessable("Właścicielem ryzyka nie może być nieaktywne konto", field="risk_owner_id")
     if not can_hold(owner.role, Responsibility.RISK_OWNER):
         raise Unprocessable(
             f"Właścicielem ryzyka może być: {eligible_label(Responsibility.RISK_OWNER)}. "
-            f"Rola „{ROLE_LABEL[owner.role]}” nie może być właścicielem ryzyka"
+            f"Rola „{ROLE_LABEL[owner.role]}” nie może być właścicielem ryzyka",
+            field="risk_owner_id",
         )
 
 

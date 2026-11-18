@@ -39,7 +39,7 @@ def _ensure_unique(db: Session, *, code: str | None, name: str | None, exclude_i
         if exclude_id is not None:
             query = query.where(Threat.id != exclude_id)
         if db.scalar(query) is not None:
-            raise Conflict(f"Zagrożenie o {label} już istnieje")
+            raise Conflict(f"Zagrożenie o {label} już istnieje", field=column.key)
 
 
 def list_threats(db: Session, user: User, *, source: ThreatSource | None, include_archived: bool) -> list[Threat]:

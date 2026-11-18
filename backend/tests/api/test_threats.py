@@ -46,7 +46,8 @@ def test_invalid_source_is_rejected(client, rm):
 def test_duplicate_code_or_name_returns_409(client, rm, field):
     _create(client, rm)
     other = {"code": "TH-98", "name": "Inna nazwa", field: THREAT[field]}
-    assert client.post(URL, json={**THREAT, **other}, headers=rm).status_code == 409
+    r = client.post(URL, json={**THREAT, **other}, headers=rm)
+    assert r.status_code == 409 and r.json()["field"] == field   # formularz pokazuje błąd przy tym polu
 
 
 def test_list_sorted_by_code_and_filtered_by_source(client, rm):

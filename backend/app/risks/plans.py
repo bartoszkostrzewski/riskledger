@@ -92,11 +92,12 @@ def _ensure_assignable(db: Session, user_id: int | None) -> None:
     if person is None:
         raise NotFound("Wykonawca (user) nie istnieje")
     if not person.is_active:
-        raise Unprocessable("Wykonawcą nie może być nieaktywne konto")
+        raise Unprocessable("Wykonawcą nie może być nieaktywne konto", field="responsible_id")
     if not can_hold(person.role, Responsibility.ASSIGNEE):
         raise Unprocessable(
             f"Wykonawcą zadania może być: {eligible_label(Responsibility.ASSIGNEE)}. "
-            f"Rola „{ROLE_LABEL[person.role]}” nie może realizować zadań"
+            f"Rola „{ROLE_LABEL[person.role]}” nie może realizować zadań",
+            field="responsible_id",
         )
 
 
