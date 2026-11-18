@@ -5,6 +5,7 @@ import { useThreatPage } from "../../api/hooks";
 import type { Threat, ThreatSort } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { formatDate, THREAT_SOURCE_LABEL } from "../../shared/lib/labels";
+import { useConfirm } from "../../shared/form";
 import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
 import {
   ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, SearchInput, Table, td,
@@ -25,9 +26,15 @@ export default function ThreatsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   const setArchived = async (threat: Threat, archived: boolean) => {
-    if (archived && !window.confirm(`Zarchiwizować „${threat.name}”? Zniknie z katalogu, ale istniejące ryzyka nadal będą je wskazywać.`)) {
+    if (archived && !await confirm({
+      title: `Zarchiwizować „${threat.name}”?`,
+      message: "Zagrożenie zniknie z katalogu i nie będzie można wybrać go dla nowych ryzyk. Istniejące ryzyka nadal będą je wskazywać.",
+      confirmLabel: "Archiwizuj",
+      danger: true,
+    })) {
       return;
     }
     setBusyId(threat.id);
@@ -49,6 +56,7 @@ export default function ThreatsPage() {
 
   return (
     <>
+      {dialog}
       <PageHeader title="Zagrożenia" subtitle="Katalog zagrożeń, z którego tworzy się ryzyka dla aktywów" />
 
       {editing && (

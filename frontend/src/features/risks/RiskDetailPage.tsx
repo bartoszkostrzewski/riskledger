@@ -12,6 +12,7 @@ import {
   ACCEPTANCE_STATUS_LABEL, ACCEPTANCE_STATUS_STYLE, CLOSE_REASON_LABEL, formatDate, formatDateTime, personLabel,
   RISK_STATUS_LABEL, TREATMENT_LABEL,
 } from "../../shared/lib/labels";
+import { useSubmit } from "../../shared/lib/useSubmit";
 import { useRiskSettings } from "../../shared/RiskSettingsContext";
 import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
@@ -36,23 +37,14 @@ function ErrorNote({ error }: { error: string | null }) {
   return error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null;
 }
 
-/** Wspólna obsługa zapisu: busy, błąd i odświeżenie po sukcesie. */
+/** Wspólna obsługa zapisu: blokada podwójnego wysłania, błąd i odświeżenie po sukcesie. */
 function useSave(onSaved: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      onSaved();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, run };
+  const submit = useSubmit();
+  const run = (fn: () => Promise<unknown>) => submit.run(async () => {
+    await fn();
+    onSaved();
+  });
+  return { ...submit, run };
 }
 
 /** Edycja opisu, podatności i propozycji strategii (Risk Manager). */

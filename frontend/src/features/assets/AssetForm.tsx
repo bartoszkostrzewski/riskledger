@@ -4,7 +4,8 @@ import { apiPatch, apiPost } from "../../api/client";
 import type { Asset, AssetCreate, AssetType, AssetUpdate, Classification, DirectoryEntry } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { ASSET_TYPE_LABEL, CIA_LABEL, CLASSIFICATION_LABEL, personLabel } from "../../shared/lib/labels";
-import { buttonClass, inputClass } from "../../shared/ui";
+import { Field, FormActions, FormError } from "../../shared/form";
+import { useSubmit } from "../../shared/lib/useSubmit";
 
 type FormState = Required<Omit<AssetCreate, "description" | "location" | "owner_id">> & {
   description: string;
@@ -60,10 +61,12 @@ export function AssetForm({ asset, directory, onSaved, onCancel }: {
   const user = useCurrentUser();
   const canPickOwner = asset ? !!asset.can?.change_owner : !!user.abilities?.assign_asset_owner;
   const [form, setForm] = useState<FormState>(() => initial(asset, canPickOwner ? null : user.id));
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const submit = useSubmit();
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    submit.clearField(key);
+  };
 
   // Kandydaci według `eligible_for` z API; obecny właściciel zostaje na liście, nawet jeśli konto jest nieaktywne.
   const owners = directory.filter(
@@ -72,90 +75,83 @@ export function AssetForm({ asset, directory, onSaved, onCancel }: {
   const ownerName = (id: number | null) =>
     id == null ? "brak" : id === user.id ? `${user.full_name} (Ty)` : directory.find((p) => p.id === id)?.full_name ?? `#${id}`;
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
     const payload = toPayload(form, asset);
     if (asset && Object.keys(payload).length === 0) {
       onCancel();
       return;
     }
-    setSaving(true);
-    try {
+    void submit.run(async () => {
       onSaved(asset
         ? await apiPatch<Asset>(`/api/v1/assets/${asset.id}`, payload)
         : await apiPost<Asset>("/api/v1/assets", payload));
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setSaving(false);
-    }
+    });
   };
+  const err = submit.fieldError;
 
   // Podgląd; właściwą krytyczność liczy backend (max z C, I, A).
   const criticality = Math.max(form.confidentiality, form.integrity, form.availability);
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <FormError error={submit.error} fieldMessages={submit.fieldMessages} />
 
       <div className="grid gap-4 md:grid-cols-2">
-        <label className="block text-sm md:col-span-2">
-          <span className="font-medium text-slate-700">Nazwa</span>
-          <input className={`mt-1 ${inputClass}`} required minLength={2} maxLength={200}
-            value={form.name} onChange={(e) => set("name", e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Typ</span>
-          <select className={`mt-1 ${inputClass}`} value={form.asset_type}
-            onChange={(e) => set("asset_type", e.target.value as AssetType)}>
-            {Object.entries(ASSET_TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Klasyfikacja</span>
-          <select className={`mt-1 ${inputClass}`} value={form.classification}
-            onChange={(e) => set("classification", e.target.value as Classification)}>
-            {Object.entries(CLASSIFICATION_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Lokalizacja</span>
-          <input className={`mt-1 ${inputClass}`} maxLength={200} placeholder="np. Serwerownia A"
-            value={form.location} onChange={(e) => set("location", e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Właściciel</span>
-          {canPickOwner ? (
-            <select className={`mt-1 ${inputClass}`} value={form.owner_id ?? ""}
-              onChange={(e) => set("owner_id", e.target.value ? Number(e.target.value) : null)}>
-              <option value="">— brak właściciela —</option>
-              {owners.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}{p.is_active ? "" : " (nieaktywne)"}</option>)}
+        <Field label="Nazwa" error={err("name")} className="md:col-span-2">
+          {(c) => <input {...c} required minLength={2} maxLength={200} value={form.name} onChange={(e) => set("name", e.target.value)} />}
+        </Field>
+        <Field label="Typ" error={err("asset_type")}>
+          {(c) => (
+            <select {...c} value={form.asset_type} onChange={(e) => set("asset_type", e.target.value as AssetType)}>
+              {Object.entries(ASSET_TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
-          ) : (
+          )}
+        </Field>
+        <Field label="Klasyfikacja" error={err("classification")}>
+          {(c) => (
+            <select {...c} value={form.classification} onChange={(e) => set("classification", e.target.value as Classification)}>
+              {Object.entries(CLASSIFICATION_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Lokalizacja" error={err("location")}>
+          {(c) => <input {...c} maxLength={200} placeholder="np. Serwerownia A" value={form.location} onChange={(e) => set("location", e.target.value)} />}
+        </Field>
+        {canPickOwner ? (
+          <Field label="Właściciel" error={err("owner_id")}>
+            {(c) => (
+              <select {...c} value={form.owner_id ?? ""} onChange={(e) => set("owner_id", e.target.value ? Number(e.target.value) : null)}>
+                <option value="">— brak właściciela —</option>
+                {owners.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}{p.is_active ? "" : " (nieaktywne)"}</option>)}
+              </select>
+            )}
+          </Field>
+        ) : (
+          <div className="text-sm">
+            <span className="font-medium text-slate-700">Właściciel</span>
             <span className="mt-1 block rounded-md bg-slate-50 px-3 py-2 text-slate-700">
               {ownerName(form.owner_id)}
               <span className="block text-xs text-slate-500">Właściciela zmienia Risk Manager.</span>
             </span>
-          )}
-        </label>
-        <label className="block text-sm md:col-span-2">
-          <span className="font-medium text-slate-700">Opis</span>
-          <textarea className={`mt-1 ${inputClass}`} rows={2}
-            value={form.description} onChange={(e) => set("description", e.target.value)} />
-        </label>
+          </div>
+        )}
+        <Field label="Opis" error={err("description")} className="md:col-span-2">
+          {(c) => <textarea {...c} rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} />}
+        </Field>
       </div>
 
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Ocena CIA (skala 1–3)</legend>
         <div className="mt-1 grid gap-4 md:grid-cols-4">
           {CIA_FIELDS.map(([key, label]) => (
-            <label key={key} className="block text-sm">
-              <span className="text-slate-600">{label}</span>
-              <select className={`mt-1 ${inputClass}`} value={form[key]} onChange={(e) => set(key, Number(e.target.value))}>
-                {[1, 2, 3].map((v) => <option key={v} value={v}>{v} – {CIA_LABEL[v]}</option>)}
-              </select>
-            </label>
+            <Field key={key} label={label} error={err(key)}>
+              {(c) => (
+                <select {...c} value={form[key]} onChange={(e) => set(key, Number(e.target.value))}>
+                  {[1, 2, 3].map((v) => <option key={v} value={v}>{v} – {CIA_LABEL[v]}</option>)}
+                </select>
+              )}
+            </Field>
           ))}
           <div className="text-sm">
             <span className="text-slate-600">Krytyczność</span>
@@ -164,15 +160,7 @@ export function AssetForm({ asset, directory, onSaved, onCancel }: {
         </div>
       </fieldset>
 
-      <div className="flex gap-2">
-        <button type="submit" disabled={saving} className={buttonClass}>
-          {saving ? "Zapisywanie…" : asset ? "Zapisz zmiany" : "Dodaj aktywo"}
-        </button>
-        <button type="button" onClick={onCancel}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
-          Anuluj
-        </button>
-      </div>
+      <FormActions busy={submit.busy} label={asset ? "Zapisz zmiany" : "Dodaj aktywo"} onCancel={onCancel} />
     </form>
   );
 }

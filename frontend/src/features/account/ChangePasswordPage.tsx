@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 
-import { ApiError } from "../../api/client";
 import { useSession } from "../../auth/session";
+import { Field, FormActions, FormError } from "../../shared/form";
+import { useSubmit } from "../../shared/lib/useSubmit";
 
 const PASSWORD_MIN = 12; // zgodnie z backendem (identity/schemas.PASSWORD_MIN_LENGTH)
-const inputClass =
-  "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200";
+const MISMATCH = "Nowe hasła nie są identyczne";
 
 /**
  * Wymuszona zmiana hasła nadanego przez administratora (nowe konto albo reset).
@@ -16,25 +16,23 @@ export default function ChangePasswordPage() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [mismatch, setMismatch] = useState(false);
+  const submit = useSubmit();
+  const err = submit.fieldError;
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
-    if (next !== repeat) {
-      setError("Nowe hasła nie są identyczne");
-      return;
-    }
-    setSaving(true);
-    try {
-      await changePassword(current, next);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Brak połączenia z serwerem. Spróbuj ponownie.");
-      setCurrent("");
-    } finally {
-      setSaving(false);
-    }
+    // Sprawdzenie po stronie przeglądarki: powtórzenia hasła API nie dostaje.
+    setMismatch(next !== repeat);
+    if (next !== repeat) return;
+    void submit.run(async () => {
+      try {
+        await changePassword(current, next);
+      } catch (error) {
+        setCurrent("");
+        throw error;
+      }
+    });
   };
 
   return (
@@ -48,33 +46,31 @@ export default function ChangePasswordPage() {
         </div>
 
         <form onSubmit={onSubmit} className="space-y-4 rounded-xl bg-white p-6 shadow-lg">
-          {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+          <FormError error={submit.error} fieldMessages={submit.fieldMessages} />
 
-          <label className="block">
-            <span className="text-sm font-medium text-slate-700">Obecne hasło (od administratora)</span>
-            <input type="password" autoComplete="current-password" required autoFocus
-              value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
-          </label>
+          <Field label="Obecne hasło (od administratora)" error={err("current_password")}>
+            {(c) => (
+              <input {...c} type="password" autoComplete="current-password" required autoFocus
+                value={current} onChange={(e) => { setCurrent(e.target.value); submit.clearField("current_password"); }} />
+            )}
+          </Field>
 
-          <label className="block">
-            <span className="text-sm font-medium text-slate-700">Nowe hasło</span>
-            <input type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128}
-              value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
-            <span className="mt-1 block text-xs text-slate-500">
-              Co najmniej {PASSWORD_MIN} znaków. Najlepiej kilka słów, które łatwo zapamiętać.
-            </span>
-          </label>
+          <Field label="Nowe hasło" error={err("new_password")}
+            hint={`Co najmniej ${PASSWORD_MIN} znaków. Najlepiej kilka słów, które łatwo zapamiętać.`}>
+            {(c) => (
+              <input {...c} type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128}
+                value={next} onChange={(e) => { setNext(e.target.value); submit.clearField("new_password"); }} />
+            )}
+          </Field>
 
-          <label className="block">
-            <span className="text-sm font-medium text-slate-700">Powtórz nowe hasło</span>
-            <input type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128}
-              value={repeat} onChange={(e) => setRepeat(e.target.value)} className={inputClass} />
-          </label>
+          <Field label="Powtórz nowe hasło" error={mismatch ? MISMATCH : undefined}>
+            {(c) => (
+              <input {...c} type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128}
+                value={repeat} onChange={(e) => { setRepeat(e.target.value); setMismatch(false); }} />
+            )}
+          </Field>
 
-          <button type="submit" disabled={saving}
-            className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60">
-            {saving ? "Zapisywanie…" : "Zmień hasło"}
-          </button>
+          <FormActions busy={submit.busy} label="Zmień hasło" className="[&>button]:w-full" />
           <button type="button" onClick={() => logout()}
             className="w-full rounded-md px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
             Wyloguj

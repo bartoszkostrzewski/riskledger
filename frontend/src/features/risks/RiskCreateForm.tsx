@@ -5,7 +5,8 @@ import { useAssets, useThreats, useUserDirectory } from "../../api/hooks";
 import type { Risk, RiskCreate } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { personLabel } from "../../shared/lib/labels";
-import { buttonClass, inputClass } from "../../shared/ui";
+import { Field, FormActions, FormError } from "../../shared/form";
+import { useSubmit } from "../../shared/lib/useSubmit";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
 
 /**
@@ -27,23 +28,22 @@ export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk
   const [ownerId, setOwnerId] = useState<number | "">("");
   const [withAssessment, setWithAssessment] = useState(canAssess);
   const [assessment, setAssessment] = useState<AssessmentForm>(emptyAssessment());
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const submit = useSubmit();
+  const err = submit.fieldError;
 
   const asset = assets.find((a) => a.id === assetId);
 
   const pickAsset = (id: number | "") => {
     setAssetId(id);
+    submit.clearField("asset_id");
     const picked = assets.find((a) => a.id === id);
     // Podpowiedź skutku z krytyczności, dopóki RM nie zmienił oceny sam.
     if (picked) setAssessment((a) => ({ ...a, impact: picked.suggested_impact }));
   };
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (assetId === "" || threatId === "") return;
-    setError(null);
-    setSaving(true);
     const payload: RiskCreate = {
       asset_id: assetId,
       threat_id: threatId,
@@ -52,18 +52,14 @@ export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk
       risk_owner_id: canAssignOwner && ownerId !== "" ? ownerId : null,
       assessment: canAssess && withAssessment ? toAssessmentPayload(assessment) : null,
     };
-    try {
+    void submit.run(async () => {
       onCreated(await apiPost<Risk>("/api/v1/risks", payload));
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <FormError error={submit.error} fieldMessages={submit.fieldMessages} />
       {!canAssess && (
         <p className="text-sm text-slate-600">
           Zgłoszenie trafi do Risk Managera, który oceni prawdopodobieństwo i skutek oraz wyznaczy właściciela ryzyka.
@@ -71,42 +67,43 @@ export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Aktywo</span>
-          <select className={`mt-1 ${inputClass}`} required value={assetId}
-            onChange={(e) => pickAsset(e.target.value ? Number(e.target.value) : "")}>
-            <option value="">— wybierz —</option>
-            {assets.map((a) => <option key={a.id} value={a.id}>{a.name} (krytyczność {a.criticality})</option>)}
-          </select>
-          {assets.length === 0 && <span className="mt-1 block text-xs text-slate-500">Brak aktywów, dla których możesz zgłosić ryzyko.</span>}
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Zagrożenie</span>
-          <select className={`mt-1 ${inputClass}`} required value={threatId}
-            onChange={(e) => setThreatId(e.target.value ? Number(e.target.value) : "")}>
-            <option value="">— wybierz —</option>
-            {threats.map((t) => <option key={t.id} value={t.id}>{t.code ? `${t.code} – ` : ""}{t.name}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm md:col-span-2">
-          <span className="font-medium text-slate-700">Co może się stać</span>
-          <textarea className={`mt-1 ${inputClass}`} rows={2} maxLength={4000}
-            value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <label className="block text-sm md:col-span-2">
-          <span className="font-medium text-slate-700">Podatność (opcjonalnie)</span>
-          <input className={`mt-1 ${inputClass}`} maxLength={4000} placeholder="np. brak kopii offline"
-            value={vulnerability} onChange={(e) => setVulnerability(e.target.value)} />
-        </label>
-        {canAssignOwner && (
-          <label className="block text-sm">
-            <span className="font-medium text-slate-700">Właściciel ryzyka</span>
-            <select className={`mt-1 ${inputClass}`} value={ownerId}
-              onChange={(e) => setOwnerId(e.target.value ? Number(e.target.value) : "")}>
-              <option value="">— wyznaczę później —</option>
-              {owners.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}</option>)}
+        <Field label="Aktywo" error={err("asset_id")}
+          hint={assets.length === 0 ? "Brak aktywów, dla których możesz zgłosić ryzyko." : undefined}>
+          {(c) => (
+            <select {...c} required value={assetId} onChange={(e) => pickAsset(e.target.value ? Number(e.target.value) : "")}>
+              <option value="">— wybierz —</option>
+              {assets.map((a) => <option key={a.id} value={a.id}>{a.name} (krytyczność {a.criticality})</option>)}
             </select>
-          </label>
+          )}
+        </Field>
+        <Field label="Zagrożenie" error={err("threat_id")}>
+          {(c) => (
+            <select {...c} required value={threatId}
+              onChange={(e) => { setThreatId(e.target.value ? Number(e.target.value) : ""); submit.clearField("threat_id"); }}>
+              <option value="">— wybierz —</option>
+              {threats.map((t) => <option key={t.id} value={t.id}>{t.code ? `${t.code} – ` : ""}{t.name}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Co może się stać" error={err("description")} className="md:col-span-2">
+          {(c) => <textarea {...c} rows={2} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />}
+        </Field>
+        <Field label="Podatność (opcjonalnie)" error={err("vulnerability")} className="md:col-span-2">
+          {(c) => (
+            <input {...c} maxLength={4000} placeholder="np. brak kopii offline"
+              value={vulnerability} onChange={(e) => setVulnerability(e.target.value)} />
+          )}
+        </Field>
+        {canAssignOwner && (
+          <Field label="Właściciel ryzyka" error={err("risk_owner_id")}>
+            {(c) => (
+              <select {...c} value={ownerId}
+                onChange={(e) => { setOwnerId(e.target.value ? Number(e.target.value) : ""); submit.clearField("risk_owner_id"); }}>
+                <option value="">— wyznaczę później —</option>
+                {owners.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}</option>)}
+              </select>
+            )}
+          </Field>
         )}
       </div>
 
@@ -125,16 +122,8 @@ export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk
         </fieldset>
       )}
 
-      <div className="flex gap-2">
-        <button type="submit" disabled={saving || (withAssessment && canAssess && !isAssessmentComplete(assessment))}
-          className={buttonClass}>
-          {saving ? "Zapisywanie…" : canAssess ? "Dodaj ryzyko" : "Zgłoś ryzyko"}
-        </button>
-        <button type="button" onClick={onCancel}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
-          Anuluj
-        </button>
-      </div>
+      <FormActions busy={submit.busy} label={canAssess ? "Dodaj ryzyko" : "Zgłoś ryzyko"} onCancel={onCancel}
+        disabled={withAssessment && canAssess && !isAssessmentComplete(assessment)} />
     </form>
   );
 }

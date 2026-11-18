@@ -5,6 +5,7 @@ import { useAssetPage, useUserDirectory } from "../../api/hooks";
 import type { Asset, AssetSort } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, formatDate } from "../../shared/lib/labels";
+import { useConfirm } from "../../shared/form";
 import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
 import { byId } from "../../shared/lib/lookup";
 import {
@@ -32,9 +33,16 @@ export default function AssetsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   const setArchived = async (asset: Asset, archived: boolean) => {
-    if (archived && !window.confirm(`Zarchiwizować „${asset.name}”? Aktywo zniknie z ewidencji, ale zostanie w historii i można je przywrócić.`)) {
+    if (archived && !await confirm({
+      title: `Zarchiwizować „${asset.name}”?`,
+      message: "Aktywo zniknie z ewidencji, ale zostanie w historii i Risk Manager może je przywrócić. "
+        + "Do zarchiwizowanego aktywa nie zgłosi się nowych ryzyk.",
+      confirmLabel: "Archiwizuj",
+      danger: true,
+    })) {
       return;
     }
     setBusyId(asset.id);
@@ -59,6 +67,7 @@ export default function AssetsPage() {
 
   return (
     <>
+      {dialog}
       <PageHeader title="Aktywa" subtitle="Ewidencja aktywów informacyjnych z oceną poufności, integralności i dostępności" />
 
       {editing && (

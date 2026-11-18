@@ -9,25 +9,18 @@ import {
   FINDING_CLASSIFICATION_LABEL, FINDING_CLASSIFICATION_STYLE, FINDING_STATUS_LABEL, formatDate, formatDateTime,
   personLabel,
 } from "../../shared/lib/labels";
+import { Field, FormActions, FormError } from "../../shared/form";
+import { useSubmit } from "../../shared/lib/useSubmit";
 import { Badge, buttonClass, Card, inputClass, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
 
-/** Wspólna obsługa akcji: busy, błąd, odświeżenie. */
+/** Wspólna obsługa akcji: blokada podwójnego wysłania, błędy (także przy polach) i odświeżenie. */
 function useAction(onDone: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (path: string, body: unknown) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await apiPost(path, body);
-      onDone();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, run };
+  const submit = useSubmit();
+  const run = (path: string, body: unknown) => submit.run(async () => {
+    await apiPost(path, body);
+    onDone();
+  });
+  return { ...submit, run };
 }
 
 function ErrorNote({ error }: { error: string | null }) {
@@ -41,8 +34,12 @@ function FindingForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () 
   const controls = useAnnexAControls().data;
   const [form, setForm] = useState({ title: "", description: "", classification: "minor_nonconformity" as FindingClassification,
     asset_id: "", risk_id: "", annex_a_control: "" });
-  const { busy, error, run } = useAction(onSaved);
-  const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const action = useAction(onSaved);
+  const err = action.fieldError;
+  const set = (key: keyof typeof form, value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    action.clearField(key);
+  };
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -51,54 +48,55 @@ function FindingForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () 
       asset_id: form.asset_id ? Number(form.asset_id) : null, risk_id: form.risk_id ? Number(form.risk_id) : null,
       annex_a_control: form.annex_a_control || null,
     };
-    run("/api/v1/findings", payload);
+    void action.run("/api/v1/findings", payload);
   };
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <ErrorNote error={error} />
+      <FormError error={action.error} fieldMessages={action.fieldMessages} />
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="block text-sm md:col-span-2">
-          <span className="font-medium text-slate-700">Tytuł</span>
-          <input className={`mt-1 ${inputClass}`} required minLength={3} maxLength={200} value={form.title} onChange={(e) => set("title", e.target.value)} />
-        </label>
-        <label className="block text-sm md:col-span-2">
-          <span className="font-medium text-slate-700">Opis (stan stwierdzony, wymaganie, dowód)</span>
-          <textarea className={`mt-1 ${inputClass}`} rows={3} required minLength={10} maxLength={4000} value={form.description}
-            onChange={(e) => set("description", e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Klasyfikacja</span>
-          <select className={`mt-1 ${inputClass}`} value={form.classification} onChange={(e) => set("classification", e.target.value)}>
-            {Object.entries(FINDING_CLASSIFICATION_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Kontrola Annex A (opcjonalnie)</span>
-          <select className={`mt-1 ${inputClass}`} value={form.annex_a_control} onChange={(e) => set("annex_a_control", e.target.value)}>
-            <option value="">—</option>
-            {controls.map((c) => <option key={c.code} value={c.code}>{c.code} – {c.title}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Aktywo (opcjonalnie)</span>
-          <select className={`mt-1 ${inputClass}`} value={form.asset_id} onChange={(e) => set("asset_id", e.target.value)}>
-            <option value="">—</option>
-            {assets.map((a) => <option key={a.id} value={a.id}>{a.name}{a.archived_at ? " (archiwum)" : ""}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Ryzyko (opcjonalnie)</span>
-          <select className={`mt-1 ${inputClass}`} value={form.risk_id} onChange={(e) => set("risk_id", e.target.value)}>
-            <option value="">—</option>
-            {risks.map((r) => <option key={r.id} value={r.id}>{r.asset_name} – {r.threat_name}</option>)}
-          </select>
-        </label>
+        <Field label="Tytuł" error={err("title")} className="md:col-span-2">
+          {(c) => <input {...c} required minLength={3} maxLength={200} value={form.title} onChange={(e) => set("title", e.target.value)} />}
+        </Field>
+        <Field label="Opis (stan stwierdzony, wymaganie, dowód)" error={err("description")} className="md:col-span-2">
+          {(c) => (
+            <textarea {...c} rows={3} required minLength={10} maxLength={4000} value={form.description}
+              onChange={(e) => set("description", e.target.value)} />
+          )}
+        </Field>
+        <Field label="Klasyfikacja" error={err("classification")}>
+          {(c) => (
+            <select {...c} value={form.classification} onChange={(e) => set("classification", e.target.value)}>
+              {Object.entries(FINDING_CLASSIFICATION_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Kontrola Annex A (opcjonalnie)" error={err("annex_a_control")}>
+          {(c) => (
+            <select {...c} value={form.annex_a_control} onChange={(e) => set("annex_a_control", e.target.value)}>
+              <option value="">—</option>
+              {controls.map((ctl) => <option key={ctl.code} value={ctl.code}>{ctl.code} – {ctl.title}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Aktywo (opcjonalnie)" error={err("asset_id")}>
+          {(c) => (
+            <select {...c} value={form.asset_id} onChange={(e) => set("asset_id", e.target.value)}>
+              <option value="">—</option>
+              {assets.map((a) => <option key={a.id} value={a.id}>{a.name}{a.archived_at ? " (archiwum)" : ""}</option>)}
+            </select>
+          )}
+        </Field>
+        <Field label="Ryzyko (opcjonalnie)" error={err("risk_id")}>
+          {(c) => (
+            <select {...c} value={form.risk_id} onChange={(e) => set("risk_id", e.target.value)}>
+              <option value="">—</option>
+              {risks.map((r) => <option key={r.id} value={r.id}>{r.asset_name} – {r.threat_name}</option>)}
+            </select>
+          )}
+        </Field>
       </div>
-      <div className="flex gap-2">
-        <button type="submit" disabled={busy} className={buttonClass}>{busy ? "Zapisywanie…" : "Zgłoś ustalenie"}</button>
-        <button type="button" onClick={onCancel} className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Anuluj</button>
-      </div>
+      <FormActions busy={action.busy} label="Zgłoś ustalenie" onCancel={onCancel} />
     </form>
   );
 }

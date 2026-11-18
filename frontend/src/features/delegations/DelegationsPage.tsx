@@ -5,7 +5,9 @@ import { useDelegations, useUserDirectory } from "../../api/hooks";
 import type { Delegation, DelegationCreate, Responsibility } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { formatDate, formatDateTime, personLabel } from "../../shared/lib/labels";
-import { Badge, buttonClass, Card, inputClass, PageHeader, smallButtonClass, Table, td } from "../../shared/ui";
+import { Field, FormActions, FormError, useConfirm } from "../../shared/form";
+import { useSubmit } from "../../shared/lib/useSubmit";
+import { Badge, buttonClass, Card, PageHeader, smallButtonClass, Table, td } from "../../shared/ui";
 
 const STATUS = {
   planned: { label: "Zaplanowane", style: "bg-sky-50 text-sky-800 ring-sky-600/20" },
@@ -35,55 +37,51 @@ function DelegationForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: 
   const [startsOn, setStartsOn] = useState(inDays(0));
   const [endsOn, setEndsOn] = useState(inDays(14));
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const submit = useSubmit();
+  const err = submit.fieldError;
 
   // Zastępca musi móc pełnić każdą przejmowaną odpowiedzialność (`eligible_for` z API).
   const needed = SCOPES.filter((s) => scopes[s.key]).map((s) => s.responsibility);
   const candidates = directory.filter((p) => p.id !== delegatorId && needed.every((r) => p.eligible_for.includes(r)));
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (delegateId === "") return;
-    setBusy(true);
-    setError(null);
     const payload: DelegationCreate = {
       delegator_id: delegatorId === user.id ? null : delegatorId, delegate_id: delegateId, ...scopes,
       starts_on: startsOn, ends_on: endsOn, reason,
     };
-    try {
+    void submit.run(async () => {
       await apiPost("/api/v1/delegations", payload);
       onSaved();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <FormError error={submit.error} fieldMessages={submit.fieldMessages} />
       <div className="grid gap-3 md:grid-cols-2">
         {forOthers && (
-          <label className="block text-sm">
-            <span className="font-medium text-slate-700">Kogo zastępujemy</span>
-            <select className={`mt-1 ${inputClass}`} value={delegatorId} onChange={(e) => { setDelegatorId(Number(e.target.value)); setDelegateId(""); }}>
-              <option value={user.id}>Mnie ({user.full_name})</option>
-              {directory.filter((p) => p.id !== user.id && p.eligible_for.length > 0).map((p) => (
-                <option key={p.id} value={p.id}>{personLabel(p)}</option>
-              ))}
-            </select>
-          </label>
+          <Field label="Kogo zastępujemy" error={err("delegator_id")}>
+            {(c) => (
+              <select {...c} value={delegatorId} onChange={(e) => { setDelegatorId(Number(e.target.value)); setDelegateId(""); submit.clearField("delegator_id"); }}>
+                <option value={user.id}>Mnie ({user.full_name})</option>
+                {directory.filter((p) => p.id !== user.id && p.eligible_for.length > 0).map((p) => (
+                  <option key={p.id} value={p.id}>{personLabel(p)}</option>
+                ))}
+              </select>
+            )}
+          </Field>
         )}
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Zastępca</span>
-          <select className={`mt-1 ${inputClass}`} required value={delegateId} onChange={(e) => setDelegateId(e.target.value ? Number(e.target.value) : "")}>
-            <option value="">— wybierz —</option>
-            {candidates.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}</option>)}
-          </select>
-          <span className="mt-1 block text-xs text-slate-500">Lista obejmuje osoby, które mogą przejąć wybrane odpowiedzialności.</span>
-        </label>
+        <Field label="Zastępca" error={err("delegate_id")} hint="Lista obejmuje osoby, które mogą przejąć wybrane odpowiedzialności.">
+          {(c) => (
+            <select {...c} required value={delegateId}
+              onChange={(e) => { setDelegateId(e.target.value ? Number(e.target.value) : ""); submit.clearField("delegate_id"); }}>
+              <option value="">— wybierz —</option>
+              {candidates.map((p) => <option key={p.id} value={p.id}>{personLabel(p)}</option>)}
+            </select>
+          )}
+        </Field>
       </div>
       <fieldset className="flex flex-wrap gap-4 text-sm">
         <legend className="mb-1 font-medium text-slate-700">Zakres</legend>
@@ -95,30 +93,31 @@ function DelegationForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: 
         ))}
       </fieldset>
       <div className="flex flex-wrap gap-3">
-        <label className="block text-sm">
-          <span className="text-slate-600">Od</span>
-          <input type="date" className={`mt-1 ${inputClass} w-44`} min={inDays(0)} value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-        </label>
-        <label className="block text-sm">
-          <span className="text-slate-600">Do (włącznie)</span>
-          <input type="date" className={`mt-1 ${inputClass} w-44`} min={startsOn} value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
-        </label>
+        <Field label="Od" error={err("starts_on")}>
+          {(c) => (
+            <input {...c} type="date" className={`${c.className} w-44`} min={inDays(0)} value={startsOn}
+              onChange={(e) => { setStartsOn(e.target.value); submit.clearField("starts_on"); }} />
+          )}
+        </Field>
+        <Field label="Do (włącznie)" error={err("ends_on")}>
+          {(c) => (
+            <input {...c} type="date" className={`${c.className} w-44`} min={startsOn} value={endsOn}
+              onChange={(e) => { setEndsOn(e.target.value); submit.clearField("ends_on"); }} />
+          )}
+        </Field>
       </div>
-      <label className="block text-sm">
-        <span className="text-slate-600">Powód</span>
-        <input className={`mt-1 ${inputClass}`} required minLength={5} maxLength={2000} placeholder="np. urlop, zwolnienie lekarskie"
-          value={reason} onChange={(e) => setReason(e.target.value)} />
-      </label>
+      <Field label="Powód" error={err("reason")}>
+        {(c) => (
+          <input {...c} required minLength={5} maxLength={2000} placeholder="np. urlop, zwolnienie lekarskie"
+            value={reason} onChange={(e) => { setReason(e.target.value); submit.clearField("reason"); }} />
+        )}
+      </Field>
       <p className="text-xs text-slate-500">
         Zastępca działa w Twoim imieniu w wybranym zakresie; decyzje zapisują, kto i za kogo je podjął.
         Zastępstwo nie zmienia właścicieli i wygasa samo po ostatnim dniu.
       </p>
-      <div className="flex gap-2">
-        <button type="submit" disabled={busy || delegateId === "" || needed.length === 0 || reason.trim().length < 5} className={buttonClass}>
-          {busy ? "Zapisywanie…" : "Ustaw zastępstwo"}
-        </button>
-        <button type="button" onClick={onCancel} className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Anuluj</button>
-      </div>
+      <FormActions busy={submit.busy} label="Ustaw zastępstwo" onCancel={onCancel}
+        disabled={delegateId === "" || needed.length === 0 || reason.trim().length < 5} />
     </form>
   );
 }
@@ -129,9 +128,16 @@ export default function DelegationsPage() {
   const delegations = useDelegations();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   const revoke = async (d: Delegation) => {
-    if (!window.confirm(`Odwołać zastępstwo: ${d.delegate_name} za ${d.delegator_name}?`)) return;
+    const ok = await confirm({
+      title: "Odwołać zastępstwo?",
+      message: <>{d.delegate_name} przestanie działać w imieniu: {d.delegator_name}. Odwołanie zostaje w historii.</>,
+      confirmLabel: "Odwołaj zastępstwo",
+      danger: true,
+    });
+    if (!ok) return;
     setError(null);
     try {
       await apiPost(`/api/v1/delegations/${d.id}/revoke`, {});
@@ -143,6 +149,7 @@ export default function DelegationsPage() {
 
   return (
     <>
+      {dialog}
       <PageHeader title="Zastępstwa" subtitle="Przekazanie odpowiedzialności za aktywa, ryzyka i zadania na czas nieobecności" />
       {creating && (
         <div className="mb-6">
