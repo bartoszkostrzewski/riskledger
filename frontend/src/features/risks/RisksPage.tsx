@@ -1,44 +1,36 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 
-import { useRisks } from "../../api/hooks";
-import type { RiskLevel, RiskStatus } from "../../api/types";
+import { useRiskPage } from "../../api/hooks";
+import type { RiskSort } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { LEVEL_LABEL, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
-import { ActionButton, Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
+import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
+import {
+  ActionButton, Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, Pagination, RelationBadge, SearchInput,
+  Table, td,
+} from "../../shared/ui";
 import { RiskCreateForm } from "./RiskCreateForm";
 
 /** Rejestr ryzyk (ISO 27001 6.1.2). Pracownik widzi tylko ryzyka swoich aktywów i te, których jest właścicielem. */
 export default function RisksPage() {
   const user = useCurrentUser();
   const navigate = useNavigate();
-  const risks = useRisks();
   const [creating, setCreating] = useState(false);
 
-  const [query, setQuery] = useState("");
-  const [level, setLevel] = useState<RiskLevel | "unassessed" | "">("");
-  const [status, setStatus] = useState<RiskStatus | "">("");
-  const [onlyMine, setOnlyMine] = useState(false);
-  // Komórka macierzy z heatmapy (?likelihood=4&impact=5&mode=inherent): tylko otwarte ryzyka z tą oceną.
-  const [params, setParams] = useSearchParams();
-  const cell = params.get("likelihood") && params.get("impact")
-    ? { l: Number(params.get("likelihood")), i: Number(params.get("impact")), residual: params.get("mode") === "residual" }
+  // Domyślnie od najwyższego wyniku, a nieocenione (czekają na RM) na początku.
+  const list = useListParams<RiskSort>("-score");
+  const level = list.get("level");
+  // Komórka macierzy z heatmapy (?likelihood=4&impact=5&mode=residual): tylko otwarte ryzyka z tą oceną.
+  const cell = list.get("likelihood") && list.get("impact")
+    ? { l: Number(list.get("likelihood")), i: Number(list.get("impact")), residual: list.get("mode") === "residual" }
     : null;
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return risks.data
-      .filter((r) =>
-        (!q || r.asset_name.toLowerCase().includes(q) || r.threat_name.toLowerCase().includes(q))
-        && (!level || (level === "unassessed" ? r.level == null : r.level === level))
-        && (!status || r.status === status)
-        && (!onlyMine || (r.my_relation?.length ?? 0) > 0)
-        && (!cell || (r.status !== "closed" && (cell.residual
-          ? r.residual_likelihood === cell.l && r.residual_impact === cell.i
-          : r.likelihood === cell.l && r.impact === cell.i))))
-      // Najpierw nieocenione (czekają na RM), potem od najwyższego wyniku.
-      .sort((a, b) => (b.score ?? 100) - (a.score ?? 100) || a.id - b.id);
-  }, [risks.data, query, level, status, onlyMine, cell?.l, cell?.i, cell?.residual]);
+  const risks = useRiskPage(list.apiQuery({
+    q: list.get("q"), status: list.get("status"), mine: list.get("mine") === "true",
+    level: level === "unassessed" ? "" : level, assessed: level === "unassessed" ? "false" : "",
+    likelihood: cell?.l, impact: cell?.i, residual: cell?.residual,
+  }));
+  const visible = risks.data.items;
 
   return (
     <>
@@ -53,7 +45,7 @@ export default function RisksPage() {
       )}
 
       <Card
-        title={`Rejestr (${visible.length})`}
+        title={`Rejestr (${risks.data.total})`}
         action={!creating && (
           <ActionButton allowed={user.abilities?.create_risk} className={buttonClass} onClick={() => setCreating(true)}
             deniedReason="Ryzyko zgłasza właściciel aktywa albo rejestruje Risk Manager">
@@ -64,17 +56,18 @@ export default function RisksPage() {
         {cell && (
           <p className="mb-3 flex flex-wrap items-center gap-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
             Komórka macierzy: P = {cell.l}, S = {cell.i} ({cell.residual ? "szczątkowe" : "nieodłączne"}), tylko otwarte ryzyka.
-            <button type="button" className="underline" onClick={() => setParams({})}>Pokaż wszystkie</button>
+            <button type="button" className="underline"
+              onClick={() => list.set({ likelihood: null, impact: null, mode: null })}>
+              Pokaż wszystkie
+            </button>
           </p>
         )}
         <div className="mb-4 flex flex-wrap items-end gap-3">
-          <label className="min-w-48 flex-1 text-sm">
-            <span className="block text-slate-600">Szukaj</span>
-            <input className={inputClass} placeholder="Aktywo lub zagrożenie" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
+          <SearchInput placeholder="Aktywo, zagrożenie lub kod" value={list.get("q")}
+            onChange={(q) => list.set({ q }, { replace: true })} />
           <label className="text-sm">
             <span className="block text-slate-600">Poziom</span>
-            <select className={inputClass} value={level} onChange={(e) => setLevel(e.target.value as RiskLevel | "unassessed" | "")}>
+            <select className={inputClass} value={level} onChange={(e) => list.set({ level: e.target.value })}>
               <option value="">Wszystkie</option>
               {Object.entries(LEVEL_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               <option value="unassessed">Nieocenione</option>
@@ -82,24 +75,27 @@ export default function RisksPage() {
           </label>
           <label className="text-sm">
             <span className="block text-slate-600">Status</span>
-            <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as RiskStatus | "")}>
+            <select className={inputClass} value={list.get("status")} onChange={(e) => list.set({ status: e.target.value })}>
               <option value="">Wszystkie</option>
               {Object.entries(RISK_STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2 pb-2 text-sm">
-            <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
+            <input type="checkbox" checked={list.get("mine") === "true"} onChange={(e) => list.set({ mine: e.target.checked })} />
             Dotyczące mnie
           </label>
         </div>
 
         {risks.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać ryzyk: {risks.error}</p>}
 
-        {risks.loading && risks.data.length === 0 ? (
+        {risks.loading && visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>
         ) : (
-          <Table head={["Aktywo / zagrożenie", "P × S", "Poziom", "Szczątkowe", "Strategia", "Właściciel ryzyka", "Status"]}
-            empty={visible.length === 0}>
+          <Table
+            head={[{ label: "Aktywo / zagrożenie", sort: "asset" }, { label: "P × S", sort: "score" }, "Poziom",
+              { label: "Szczątkowe", sort: "residual_score" }, "Strategia", { label: "Właściciel ryzyka", sort: "risk_owner" },
+              { label: "Status", sort: "status" }]}
+            empty={visible.length === 0} sort={list.sort} onSort={(s) => list.setSort(s as RiskSort)}>
             {visible.map((r) => (
               <tr key={r.id} className="hover:bg-slate-50">
                 <td className={td}>
@@ -123,6 +119,8 @@ export default function RisksPage() {
             ))}
           </Table>
         )}
+        <Pagination page={list.page} size={list.size} total={risks.data.total} sizes={PAGE_SIZES}
+          onPage={list.setPage} onSize={list.setSize} />
       </Card>
     </>
   );

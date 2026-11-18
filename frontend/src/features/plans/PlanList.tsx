@@ -3,9 +3,9 @@ import { Link } from "react-router";
 
 import { apiPost } from "../../api/client";
 import { usePlanSubmissions } from "../../api/hooks";
-import type { MitigationPlan } from "../../api/types";
+import type { MitigationPlan, PlanSort } from "../../api/types";
 import { formatDate, formatDateTime, PLAN_STATUS_LABEL, PLAN_STATUS_STYLE } from "../../shared/lib/labels";
-import { Badge, buttonClass, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
+import { Badge, buttonClass, type Column, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 import { PlanForm } from "./PlanForm";
 
 /** Zadanie niezakończone: ani zweryfikowane, ani anulowane. */
@@ -131,15 +131,20 @@ function PlanActions({ plan, onChanged }: { plan: MitigationPlan; onChanged: () 
  * Tabela zadań z rozwijanymi szczegółami: akcje, edycja (RM) i historia zgłoszeń.
  * `showRisk` dodaje kolumnę ryzyka (lista wszystkich planów); w szczegółach ryzyka jest zbędna.
  */
-export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zadań" }: {
+export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zadań", sort, onSort }: {
   plans: MitigationPlan[];
   onChanged: () => void;
   showRisk?: boolean;
   empty?: string;
+  /** Sortowanie w API (lista wszystkich planów); bez `onSort` nagłówki są zwykłym tekstem. */
+  sort?: PlanSort;
+  onSort?: (sort: PlanSort) => void;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
-  const head = ["Zadanie", ...(showRisk ? ["Ryzyko"] : []), "Kontrola", "Wykonawca", "Termin", "Status"];
+  const head: Column[] = [{ label: "Zadanie", sort: "title" }, ...(showRisk ? [{ label: "Ryzyko", sort: "asset" }] : []),
+    "Kontrola", { label: "Wykonawca", sort: "responsible" }, { label: "Termin", sort: "due_date" },
+    { label: "Status", sort: "status" }];
   const changed = () => {
     setEditing(null);
     onChanged();
@@ -147,7 +152,7 @@ export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zad
 
   if (plans.length === 0) return <p className="py-4 text-center text-sm text-slate-400">{empty}</p>;
   return (
-    <Table head={head}>
+    <Table head={head} sort={sort} onSort={onSort && ((s) => onSort(s as PlanSort))}>
       {plans.map((p) => (
         <Fragment key={p.id}>
           <tr className="cursor-pointer hover:bg-slate-50" onClick={() => setOpen(open === p.id ? null : p.id)}>

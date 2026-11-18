@@ -1,7 +1,7 @@
 // Warstwa danych dla stron: każdy hook czyta API, strony nie wołają fetch bezpośrednio.
 import { useCallback, useEffect, useState } from "react";
 
-import { apiGet } from "./client";
+import { apiGet, apiGetPage, type Paged } from "./client";
 import type {
   Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry, Finding,
   MitigationPlan, Risk, RiskMatrix, RiskSettings, RoleRequest, Submission, Threat, User,
@@ -9,6 +9,18 @@ import type {
 
 /** GET z API ze stanem ładowania/błędu i możliwością przeładowania (np. po zapisie). */
 export function useApi<T>(path: string, initial: T) {
+  return useLoader(path, initial, (signal) => apiGet<T>(path, signal));
+}
+
+const EMPTY_PAGE: Paged<never> = { items: [], total: 0 };
+
+/** Strona listy z API (`skip`/`limit` w `path`) z liczbą wszystkich pasujących rekordów. */
+export function usePagedApi<T>(path: string) {
+  return useLoader<Paged<T>>(path, EMPTY_PAGE, (signal) => apiGetPage<T>(path, signal));
+}
+
+/** Poprzednie dane zostają widoczne podczas ładowania kolejnej strony (bez migania tabeli). */
+function useLoader<T>(path: string, initial: T, load: (signal: AbortSignal) => Promise<T>) {
   const [state, setState] = useState<{ data: T; loading: boolean; error: string | null }>({
     data: initial,
     loading: true,
@@ -19,7 +31,7 @@ export function useApi<T>(path: string, initial: T) {
   useEffect(() => {
     const ctrl = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
-    apiGet<T>(path, ctrl.signal)
+    load(ctrl.signal)
       .then((data) => setState({ data, loading: false, error: null }))
       .catch((e: Error) => {
         if (e.name !== "AbortError") setState((s) => ({ ...s, loading: false, error: e.message }));
@@ -80,6 +92,12 @@ export const useRiskAssessments = (id: number) => useApi<Assessment[]>(`/api/v1/
 /** Plany mitygacji widoczne dla zalogowanej osoby. `query` np. "risk_id=3" albo "overdue=true". */
 export const usePlans = (query = "") =>
   useApi<MitigationPlan[]>(`/api/v1/plans?limit=200${query ? `&${query}` : ""}`, NO_PLANS);
+
+// ── Rejestry ze stronicowaniem: filtry, sortowanie i strona liczone w API (`query` z useListParams) ──
+export const useAssetPage = (query: string) => usePagedApi<Asset>(`/api/v1/assets?${query}`);
+export const useThreatPage = (query: string) => usePagedApi<Threat>(`/api/v1/threats?${query}`);
+export const useRiskPage = (query: string) => usePagedApi<Risk>(`/api/v1/risks?${query}`);
+export const usePlanPage = (query: string) => usePagedApi<MitigationPlan>(`/api/v1/plans?${query}`);
 
 /** Zgłoszenia wykonania zadania z decyzjami, najnowsze pierwsze. */
 export const usePlanSubmissions = (id: number) => useApi<Submission[]>(`/api/v1/plans/${id}/submissions`, NO_SUBMISSIONS);

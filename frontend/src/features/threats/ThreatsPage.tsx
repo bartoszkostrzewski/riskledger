@@ -1,11 +1,14 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { apiPost } from "../../api/client";
-import { useThreats } from "../../api/hooks";
-import type { Threat, ThreatSource } from "../../api/types";
+import { useThreatPage } from "../../api/hooks";
+import type { Threat, ThreatSort } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { formatDate, THREAT_SOURCE_LABEL } from "../../shared/lib/labels";
-import { ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Table, td } from "../../shared/ui";
+import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
+import {
+  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, SearchInput, Table, td,
+} from "../../shared/ui";
 import { ThreatForm } from "./ThreatForm";
 
 /** null = formularz zamknięty, "new" = nowe zagrożenie, Threat = edycja. */
@@ -15,23 +18,13 @@ type Editing = null | "new" | Threat;
 export default function ThreatsPage() {
   const user = useCurrentUser();
   const abilities = user.abilities ?? {};
-  const [showArchived, setShowArchived] = useState(false);
-  const threats = useThreats(showArchived);
-
-  const [query, setQuery] = useState("");
-  const [source, setSource] = useState<ThreatSource | "">("");
+  const list = useListParams<ThreatSort>("code");
+  const showArchived = list.get("archived") === "true" && !!abilities.view_archived_threats;
+  const threats = useThreatPage(list.apiQuery({ q: list.get("q"), source: list.get("source"), include_archived: showArchived }));
+  const visible = threats.data.items;
   const [editing, setEditing] = useState<Editing>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return threats.data.filter((t) =>
-      (!q || t.name.toLowerCase().includes(q) || (t.code ?? "").toLowerCase().includes(q)
-        || (t.description ?? "").toLowerCase().includes(q))
-      && (!source || t.source === source),
-    );
-  }, [threats.data, query, source]);
 
   const setArchived = async (threat: Threat, archived: boolean) => {
     if (archived && !window.confirm(`Zarchiwizować „${threat.name}”? Zniknie z katalogu, ale istniejące ryzyka nadal będą je wskazywać.`)) {
@@ -68,7 +61,7 @@ export default function ThreatsPage() {
       )}
 
       <Card
-        title={`Katalog (${visible.length})`}
+        title={`Katalog (${threats.data.total})`}
         action={!editing && (
           <ActionButton allowed={abilities.create_threat} className={buttonClass} onClick={() => setEditing("new")}
             deniedReason="Katalog zagrożeń prowadzi Risk Manager">
@@ -77,20 +70,18 @@ export default function ThreatsPage() {
         )}
       >
         <div className="mb-4 flex flex-wrap items-end gap-3">
-          <label className="min-w-48 flex-1 text-sm">
-            <span className="block text-slate-600">Szukaj</span>
-            <input className={inputClass} placeholder="Kod, nazwa lub opis" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
+          <SearchInput placeholder="Kod, nazwa lub opis" value={list.get("q")}
+            onChange={(q) => list.set({ q }, { replace: true })} />
           <label className="text-sm">
             <span className="block text-slate-600">Źródło</span>
-            <select className={inputClass} value={source} onChange={(e) => setSource(e.target.value as ThreatSource | "")}>
+            <select className={inputClass} value={list.get("source")} onChange={(e) => list.set({ source: e.target.value })}>
               <option value="">Wszystkie</option>
               {Object.entries(THREAT_SOURCE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           {abilities.view_archived_threats && (
             <label className="flex items-center gap-2 pb-2 text-sm">
-              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              <input type="checkbox" checked={showArchived} onChange={(e) => list.set({ archived: e.target.checked })} />
               Pokaż zarchiwizowane
             </label>
           )}
@@ -99,10 +90,11 @@ export default function ThreatsPage() {
         {threats.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać zagrożeń: {threats.error}</p>}
         {actionError && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
 
-        {threats.loading && threats.data.length === 0 ? (
+        {threats.loading && visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>
         ) : (
-          <Table head={["Kod", "Nazwa", "Źródło", "Akcje"]} empty={visible.length === 0}>
+          <Table head={[{ label: "Kod", sort: "code" }, { label: "Nazwa", sort: "name" }, { label: "Źródło", sort: "source" }, "Akcje"]}
+            empty={visible.length === 0} sort={list.sort} onSort={(s) => list.setSort(s as ThreatSort)}>
             {visible.map((t) => (
               <tr key={t.id} className={t.archived_at ? "bg-slate-50 text-slate-500" : undefined}>
                 <td className={`${td} whitespace-nowrap font-mono text-xs`}>{t.code ?? "—"}</td>
@@ -137,6 +129,8 @@ export default function ThreatsPage() {
             ))}
           </Table>
         )}
+        <Pagination page={list.page} size={list.size} total={threats.data.total} sizes={PAGE_SIZES}
+          onPage={list.setPage} onSize={list.setSize} />
       </Card>
     </>
   );

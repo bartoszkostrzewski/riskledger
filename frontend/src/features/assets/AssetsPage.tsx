@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { apiPost } from "../../api/client";
-import { useAssets, useUserDirectory } from "../../api/hooks";
-import type { Asset, AssetType, Classification } from "../../api/types";
+import { useAssetPage, useUserDirectory } from "../../api/hooks";
+import type { Asset, AssetSort } from "../../api/types";
 import { useCurrentUser } from "../../auth/session";
 import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, formatDate } from "../../shared/lib/labels";
+import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
 import { byId } from "../../shared/lib/lookup";
 import {
-  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, RelationBadge, Table, td,
+  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, RelationBadge, SearchInput, Table, td,
 } from "../../shared/ui";
 import { AssetForm } from "./AssetForm";
 
@@ -18,28 +19,19 @@ type Editing = null | "new" | Asset;
 export default function AssetsPage() {
   const user = useCurrentUser();
   const abilities = user.abilities ?? {};
-  const [showArchived, setShowArchived] = useState(false);
-  const assets = useAssets(showArchived);
+  const list = useListParams<AssetSort>("name");
+  const showArchived = list.get("archived") === "true" && !!abilities.view_archived_assets;
+  const assets = useAssetPage(list.apiQuery({
+    q: list.get("q"), asset_type: list.get("type"), classification: list.get("classification"),
+    mine: list.get("mine") === "true", include_archived: showArchived,
+  }));
+  const visible = assets.data.items;
   const directory = useUserDirectory();
   const people = byId(directory.data);
 
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState<AssetType | "">("");
-  const [classification, setClassification] = useState<Classification | "">("");
-  const [onlyMine, setOnlyMine] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return assets.data.filter((a) =>
-      (!q || a.name.toLowerCase().includes(q) || (a.location ?? "").toLowerCase().includes(q))
-      && (!type || a.asset_type === type)
-      && (!classification || a.classification === classification)
-      && (!onlyMine || a.my_relation?.includes("asset_owner")),
-    );
-  }, [assets.data, query, type, classification, onlyMine]);
 
   const setArchived = async (asset: Asset, archived: boolean) => {
     if (archived && !window.confirm(`Zarchiwizować „${asset.name}”? Aktywo zniknie z ewidencji, ale zostanie w historii i można je przywrócić.`)) {
@@ -79,7 +71,7 @@ export default function AssetsPage() {
       )}
 
       <Card
-        title={`Ewidencja (${visible.length})`}
+        title={`Ewidencja (${assets.data.total})`}
         action={!editing && (
           <ActionButton allowed={abilities.create_asset} className={buttonClass} onClick={() => setEditing("new")}
             deniedReason="Aktywa rejestruje Risk Manager albo Pracownik (na siebie)">
@@ -88,32 +80,30 @@ export default function AssetsPage() {
         )}
       >
         <div className="mb-4 flex flex-wrap items-end gap-3">
-          <label className="min-w-48 flex-1 text-sm">
-            <span className="block text-slate-600">Szukaj</span>
-            <input className={inputClass} placeholder="Nazwa lub lokalizacja" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
+          <SearchInput placeholder="Nazwa lub lokalizacja" value={list.get("q")}
+            onChange={(q) => list.set({ q }, { replace: true })} />
           <label className="text-sm">
             <span className="block text-slate-600">Typ</span>
-            <select className={inputClass} value={type} onChange={(e) => setType(e.target.value as AssetType | "")}>
+            <select className={inputClass} value={list.get("type")} onChange={(e) => list.set({ type: e.target.value })}>
               <option value="">Wszystkie</option>
               {Object.entries(ASSET_TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="text-sm">
             <span className="block text-slate-600">Klasyfikacja</span>
-            <select className={inputClass} value={classification}
-              onChange={(e) => setClassification(e.target.value as Classification | "")}>
+            <select className={inputClass} value={list.get("classification")}
+              onChange={(e) => list.set({ classification: e.target.value })}>
               <option value="">Wszystkie</option>
               {Object.entries(CLASSIFICATION_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2 pb-2 text-sm">
-            <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
+            <input type="checkbox" checked={list.get("mine") === "true"} onChange={(e) => list.set({ mine: e.target.checked })} />
             Tylko moje
           </label>
           {abilities.view_archived_assets && (
             <label className="flex items-center gap-2 pb-2 text-sm">
-              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              <input type="checkbox" checked={showArchived} onChange={(e) => list.set({ archived: e.target.checked })} />
               Pokaż zarchiwizowane
             </label>
           )}
@@ -122,10 +112,12 @@ export default function AssetsPage() {
         {assets.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać aktywów: {assets.error}</p>}
         {actionError && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
 
-        {assets.loading && assets.data.length === 0 ? (
+        {assets.loading && visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>
         ) : (
-          <Table head={["Nazwa", "Typ", "Klasyfikacja", "C", "I", "A", "Krytyczność", "Właściciel", "Akcje"]} empty={visible.length === 0}>
+          <Table head={[{ label: "Nazwa", sort: "name" }, { label: "Typ", sort: "asset_type" },
+            { label: "Klasyfikacja", sort: "classification" }, "C", "I", "A", { label: "Krytyczność", sort: "criticality" },
+            "Właściciel", "Akcje"]} empty={visible.length === 0} sort={list.sort} onSort={(s) => list.setSort(s as AssetSort)}>
             {visible.map((a) => (
               <tr key={a.id} className={a.archived_at ? "bg-slate-50 text-slate-500" : undefined}>
                 <td className={td}>
@@ -166,6 +158,8 @@ export default function AssetsPage() {
             ))}
           </Table>
         )}
+        <Pagination page={list.page} size={list.size} total={assets.data.total} sizes={PAGE_SIZES}
+          onPage={list.setPage} onSize={list.setSize} />
       </Card>
     </>
   );

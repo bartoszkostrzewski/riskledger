@@ -1,9 +1,17 @@
 // Typy API. Wszystko, co ma endpoint, pochodzi z OpenAPI backendu (schema.d.ts, `npm run gen:api`),
 // więc zmiana w API od razu pokazuje się jako błąd typów zamiast cichej rozbieżności.
 // Wartości enumów są takie jak w API ("hardware"), a nie nazwy z bazy ("HARDWARE").
-import type { components } from "./schema";
+import type { components, operations } from "./schema";
 
 type Schemas = components["schemas"];
+/** Dozwolone wartości `sort` endpointu listy (z `-` malejąco). */
+type SortOf<Op extends keyof operations> = operations[Op]["parameters"]["query"] extends infer Q
+  ? Q extends { sort?: infer S } ? NonNullable<S> : never : never;
+
+export type AssetSort = SortOf<"list_assets_api_v1_assets_get">;
+export type ThreatSort = SortOf<"list_threats_api_v1_threats_get">;
+export type RiskSort = SortOf<"list_risks_api_v1_risks_get">;
+export type PlanSort = SortOf<"list_plans_api_v1_plans_get">;
 
 // ───────────────────────────── Z OpenAPI ─────────────────────────────
 export type Role = Schemas["Role"];

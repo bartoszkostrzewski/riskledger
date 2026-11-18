@@ -43,7 +43,7 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-async function request<T>(method: string, path: string, { json, form, signal }: RequestOptions = {}): Promise<T> {
+async function send(method: string, path: string, { json, form, signal }: RequestOptions = {}): Promise<Response> {
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
@@ -63,7 +63,25 @@ async function request<T>(method: string, path: string, { json, form, signal }: 
     if (res.status === 403 && code === PASSWORD_CHANGE_REQUIRED) onPasswordChangeRequired?.();
     throw new ApiError(res.status, errorMessage(data, `${res.status} ${res.statusText}`), typeof code === "string" ? code : undefined);
   }
+  return res;
+}
+
+async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await send(method, path, options);
   return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** Strona listy: rekordy i liczba wszystkich pasujących (nagłówek `X-Total-Count`). */
+export interface Paged<T> {
+  items: T[];
+  total: number;
+}
+
+export async function apiGetPage<T>(path: string, signal?: AbortSignal): Promise<Paged<T>> {
+  const res = await send("GET", path, { signal });
+  const items = (await res.json()) as T[];
+  const total = Number(res.headers.get("X-Total-Count"));
+  return { items, total: Number.isFinite(total) && res.headers.has("X-Total-Count") ? total : items.length };
 }
 
 export const apiGet = <T,>(path: string, signal?: AbortSignal) => request<T>("GET", path, { signal });

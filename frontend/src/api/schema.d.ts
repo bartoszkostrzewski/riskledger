@@ -251,6 +251,8 @@ export interface paths {
         /**
          * List Assets
          * @description Domyślnie tylko aktywa w ewidencji; `include_archived=true` dołącza zarchiwizowane.
+         *
+         *     `sort` z `-` sortuje malejąco. Liczba wszystkich pasujących aktywów jest w nagłówku `X-Total-Count`.
          */
         get: operations["list_assets_api_v1_assets_get"];
         put?: never;
@@ -323,7 +325,7 @@ export interface paths {
         };
         /**
          * List Threats
-         * @description Katalog posortowany po kodzie (zagrożenia bez kodu na końcu).
+         * @description Domyślnie po kodzie (zagrożenia bez kodu na końcu). Liczba wszystkich pasujących w `X-Total-Count`.
          */
         get: operations["list_threats_api_v1_threats_get"];
         put?: never;
@@ -400,6 +402,9 @@ export interface paths {
         /**
          * List Risks
          * @description Ryzyka widoczne dla pytającego: pracownik dostaje tylko te, za które odpowiada (aktywo albo ryzyko).
+         *
+         *     Domyślnie `-score`: najpierw nieocenione, potem od najwyższego wyniku. Komórka macierzy
+         *     (`likelihood` + `impact`) obejmuje, jak macierz, tylko otwarte ryzyka. Liczba wyników w `X-Total-Count`.
          */
         get: operations["list_risks_api_v1_risks_get"];
         put?: never;
@@ -596,6 +601,8 @@ export interface paths {
         /**
          * List Plans
          * @description Plany widoczne dla pytającego: pracownik dostaje swoje zadania i plany swoich ryzyk lub aktywów.
+         *
+         *     Domyślnie według terminu (bez terminu na końcu). Liczba wyników w `X-Total-Count`.
          */
         get: operations["list_plans_api_v1_plans_get"];
         put?: never;
@@ -3133,6 +3140,13 @@ export interface operations {
         parameters: {
             query?: {
                 include_archived?: boolean;
+                asset_type?: components["schemas"]["AssetType"] | null;
+                classification?: components["schemas"]["Classification"] | null;
+                /** @description Fragment nazwy lub lokalizacji */
+                q?: string | null;
+                /** @description Tylko aktywa, których jestem właścicielem */
+                mine?: boolean;
+                sort?: "name" | "-name" | "asset_type" | "-asset_type" | "classification" | "-classification" | "criticality" | "-criticality";
                 skip?: number;
                 limit?: number;
             };
@@ -3145,6 +3159,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Liczba wszystkich pasujących rekordów (przed `skip` / `limit`) */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3328,6 +3344,9 @@ export interface operations {
             query?: {
                 source?: components["schemas"]["ThreatSource"] | null;
                 include_archived?: boolean;
+                /** @description Fragment kodu, nazwy lub opisu */
+                q?: string | null;
+                sort?: "code" | "-code" | "name" | "-name" | "source" | "-source";
                 skip?: number;
                 limit?: number;
             };
@@ -3340,6 +3359,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Liczba wszystkich pasujących rekordów (przed `skip` / `limit`) */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3526,6 +3547,18 @@ export interface operations {
                 status?: components["schemas"]["RiskStatus"] | null;
                 level?: ("low" | "medium" | "high" | "critical") | null;
                 risk_owner_id?: number | null;
+                /** @description false = tylko nieocenione (czekają na Risk Managera) */
+                assessed?: boolean | null;
+                /** @description Fragment nazwy aktywa, zagrożenia lub kodu */
+                q?: string | null;
+                /** @description Tylko ryzyka, w których mam odpowiedzialność */
+                mine?: boolean;
+                /** @description Komórka macierzy (razem z `impact`) */
+                likelihood?: number | null;
+                impact?: number | null;
+                /** @description Komórka macierzy ocen szczątkowych zamiast nieodłącznych */
+                residual?: boolean;
+                sort?: "id" | "-id" | "asset" | "-asset" | "score" | "-score" | "residual_score" | "-residual_score" | "status" | "-status" | "risk_owner" | "-risk_owner";
                 skip?: number;
                 limit?: number;
             };
@@ -3538,6 +3571,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Liczba wszystkich pasujących rekordów (przed `skip` / `limit`) */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3949,6 +3984,13 @@ export interface operations {
                 responsible_id?: number | null;
                 status?: components["schemas"]["PlanStatus"] | null;
                 overdue?: boolean | null;
+                /** @description Bez zadań zweryfikowanych i anulowanych */
+                open_only?: boolean;
+                /** @description Fragment tytułu, aktywa, zagrożenia lub kontroli */
+                q?: string | null;
+                /** @description Tylko zadania, których jestem wykonawcą */
+                mine?: boolean;
+                sort?: "title" | "-title" | "asset" | "-asset" | "due_date" | "-due_date" | "status" | "-status" | "responsible" | "-responsible";
                 skip?: number;
                 limit?: number;
             };
@@ -3961,6 +4003,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description Liczba wszystkich pasujących rekordów (przed `skip` / `limit`) */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
