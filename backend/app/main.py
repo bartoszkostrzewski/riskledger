@@ -11,6 +11,7 @@ from app.assets import router as assets
 from app.audit import router as audit_log
 from app.identity import router as identity
 from app.reports import router as reports
+from app.soa import router as soa
 from app.risks import router as risks
 from app.threats import router as threats
 
@@ -46,6 +47,7 @@ app.include_router(risks.dashboard_router)
 app.include_router(audit_log.router)
 app.include_router(audit_log.findings_router)
 app.include_router(reports.router)
+app.include_router(soa.router)
 
 
 @app.get("/health", tags=["system"])

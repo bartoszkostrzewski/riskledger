@@ -303,6 +303,9 @@ def present_me(user: User) -> MeRead:
         "list_findings": ok(Action.FINDING_LIST),
         "create_finding": ok(Action.FINDING_CREATE),
         "download_risk_register": ok(Action.REPORT_RISK_REGISTER),
+        "view_soa": ok(Action.SOA_LIST),
+        "edit_soa": ok(Action.SOA_CREATE_DRAFT),
+        "download_soa": ok(Action.REPORT_SOA),
         "list_delegations": ok(Action.DELEGATION_LIST),
         "create_delegation": ok(Action.DELEGATION_CREATE),
         # Zastępstwo za inną osobę (delegator_id różny od pytającego) – Risk Manager.

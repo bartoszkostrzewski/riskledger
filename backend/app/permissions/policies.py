@@ -9,7 +9,7 @@ from typing import Any
 from app.identity.roles import BUSINESS_ROLES, PRIVILEGED_ROLES, ROLE_LABEL, Role
 from app.permissions.types import (
     AcceptanceFacts, Action, AssetFacts, Decision, DelegationFacts, FindingFacts, PlanFacts, RiskFacts,
-    RoleGrantFacts, RoleRequestFacts, Subject, ThreatFacts, allow, deny,
+    RoleGrantFacts, RoleRequestFacts, SoaFacts, Subject, ThreatFacts, allow, deny,
 )
 
 Rule = Callable[[Subject, Any], Decision]
@@ -270,6 +270,16 @@ def review_finding(subject: Subject, facts: FindingFacts | None) -> Decision:
     return allow("role")
 
 
+# ───────────────────────────── Deklaracja stosowania ─────────────────────────────
+def decide_soa(subject: Subject, facts: SoaFacts | None) -> Decision:
+    """Zatwierdza zarząd; nikt nie zatwierdza wersji, którą sam przygotował albo wysłał (np. po zmianie roli)."""
+    if subject.role != B:
+        return business(B)(subject, facts)
+    if facts is not None and subject.id in (facts.created_by_id, facts.submitted_by_id):
+        return deny("Nikt nie zatwierdza deklaracji, którą sam przygotował – decyduje inny członek zarządu")
+    return allow("role")
+
+
 # ───────────────────────────── Zastępstwa ─────────────────────────────
 def read_delegation(subject: Subject, facts: DelegationFacts | None) -> Decision:
     """RM, zarząd i audytor widzą wszystkie zastępstwa; pozostali – te, w których są stroną."""
@@ -461,6 +471,16 @@ POLICIES: dict[Action, Rule] = {
     # Weryfikacja integralności to część niezależnej kontroli – tylko audytor.
     Action.AUDIT_VERIFY: roles(AUD),
 
+    # ── Deklaracja stosowania (ISO 27001 6.1.3 d): prowadzi RM, zatwierdza zarząd, audytor czyta. ──
+    Action.SOA_LIST: business(RM, B, AUD),
+    Action.SOA_READ: business(RM, B, AUD),
+    Action.SOA_CREATE_DRAFT: business(RM),
+    Action.SOA_UPDATE_ENTRY: business(RM),
+    Action.SOA_SUBMIT: business(RM),
+    Action.SOA_APPROVE: decide_soa,
+    Action.SOA_REJECT: decide_soa,
+
     # ── Raporty: dla tych, którzy odpowiadają za cały obraz ryzyka albo go oceniają (RM, zarząd, audytor). ──
     Action.REPORT_RISK_REGISTER: business(RM, B, AUD),
+    Action.REPORT_SOA: business(RM, B, AUD),
 }

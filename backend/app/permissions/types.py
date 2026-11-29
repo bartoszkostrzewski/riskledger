@@ -104,8 +104,18 @@ class Action(str, enum.Enum):
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
     AUDIT_VERIFY = "audit_verify"       # sprawdzenie łańcucha hashy (audytor)
 
+    # Deklaracja stosowania (SoA): prowadzi Risk Manager, zatwierdza zarząd
+    SOA_LIST = "soa_list"                  # wersje deklaracji
+    SOA_READ = "soa_read"                  # wersja z pozycjami i powiązanymi ryzykami
+    SOA_CREATE_DRAFT = "soa_create_draft"  # nowa wersja robocza (kopia ostatniej)
+    SOA_UPDATE_ENTRY = "soa_update_entry"  # zmiana pozycji w wersji roboczej
+    SOA_SUBMIT = "soa_submit"              # wysłanie wersji do zatwierdzenia
+    SOA_APPROVE = "soa_approve"
+    SOA_REJECT = "soa_reject"
+
     # Raporty PDF (zawartość jak w API: tylko to, co pytający może zobaczyć)
     REPORT_RISK_REGISTER = "report_risk_register"
+    REPORT_SOA = "report_soa"
 
 
 # ───────────────────────────── Fakty ─────────────────────────────
@@ -200,9 +210,16 @@ class RoleRequestFacts:
     governance_confirmed: bool = False
 
 
+@dataclass(frozen=True)
+class SoaFacts:
+    """Kto przygotował i kto wysłał wersję deklaracji (nie może jej zatwierdzić)."""
+    created_by_id: int
+    submitted_by_id: int | None = None
+
+
 Facts = (
     AssetFacts | ThreatFacts | RiskFacts | AcceptanceFacts | PlanFacts | DelegationFacts | FindingFacts | UserFacts
-    | RoleGrantFacts | RoleRequestFacts
+    | RoleGrantFacts | RoleRequestFacts | SoaFacts
 )
 
 

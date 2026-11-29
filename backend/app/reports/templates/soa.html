@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="cover">
+  <h1>Deklaracja stosowania</h1>
+  <p class="subtitle">Statement of Applicability – kontrole ISO/IEC 27001:2022, załącznik A (ISO/IEC 27001 6.1.3 d)</p>
+  {% if not approved %}
+  <p class="draft-mark">PROJEKT – wersja niezatwierdzona przez zarząd ({{ label(labels.SOA_STATUS, soa.status) }}). Nie jest obowiązującą deklaracją.</p>
+  {% endif %}
+  <dl>
+    <dt>Wersja</dt><dd>{{ soa.version if soa.version else "bez numeru (" ~ label(labels.SOA_STATUS, soa.status) ~ ")" }}</dd>
+    {% if approved %}<dt>Zatwierdzone przez</dt><dd>{{ soa.decided_by_name }}, {{ soa.decided_at | datetime }}</dd>{% endif %}
+    <dt>Przygotowane przez</dt><dd>{{ soa.created_by_name }}{% if soa.submitted_at %}, wysłano {{ soa.submitted_at | datetime }}{% endif %}</dd>
+    {% if soa.change_summary %}<dt>Zmiany</dt><dd>{{ soa.change_summary }}</dd>{% endif %}
+    {% if soa.decision_note %}<dt>Uwagi zarządu</dt><dd>{{ soa.decision_note }}</dd>{% endif %}
+    <dt>Wygenerowano</dt><dd>{{ generated_at | datetime }}, {{ author }}</dd>
+    <dt>Klasyfikacja</dt><dd>{{ classification }}</dd>
+  </dl>
+</section>
+
+<h2 class="page-break">Podsumowanie</h2>
+<table class="kpi">
+  <tbody>
+    <tr><td>Kontrole mające zastosowanie</td><td class="num">{{ soa.counts.applicable }}</td>
+        <td>Wyłączone</td><td class="num">{{ soa.counts.excluded }}</td></tr>
+    <tr><td>Wdrożone</td><td class="num">{{ soa.counts.implemented }}</td>
+        <td>Wdrożone częściowo</td><td class="num">{{ soa.counts.partially_implemented }}</td></tr>
+    <tr><td>Planowane</td><td class="num">{{ soa.counts.planned }}</td>
+        <td>Niewdrożone</td><td class="num">{{ soa.counts.not_implemented }}</td></tr>
+    {% if soa.counts.incomplete %}<tr><td>Pozycje niekompletne</td><td class="num">{{ soa.counts.incomplete }}</td><td></td><td></td></tr>{% endif %}
+  </tbody>
+</table>
+<p class="muted small">Powiązane ryzyka to ryzyka, których plany postępowania wskazują daną kontrolę (stan na dzień wygenerowania raportu,
+  bez anulowanych zadań).</p>
+
+{% for theme, entries in themes %}
+<h2>{{ theme }}</h2>
+<table class="soa">
+  <thead><tr><th>Kontrola</th><th>Stosowana</th><th>Wdrożenie</th><th>Uzasadnienie</th><th>Powiązane ryzyka</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    <tr{% if not e.applicable %} class="closed"{% endif %}>
+      <td class="control"><strong>{{ e.control_code }}</strong><br><span class="small">{{ e.title }}</span></td>
+      <td>{{ "Tak" if e.applicable else "Nie" }}</td>
+      <td>{{ label(labels.IMPLEMENTATION, e.implementation) if e.applicable else "—" }}</td>
+      <td>{{ e.justification or "brak uzasadnienia" }}</td>
+      <td class="small">{% for r in e.linked_risks %}R-{{ r.risk_id }} {{ r.asset_name }} ({{ r.threat_name }}){% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% endblock %}

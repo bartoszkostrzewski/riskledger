@@ -12,6 +12,7 @@ basis:
   "delegate"    – użytkownik ma aktywne zastępstwo osoby odpowiedzialnej (ryzyko i zadanie należą do niej)
   "reporter"    – użytkownik zgłosił ustalenie audytowe
   "action_owner" – użytkownik odpowiada za działanie korygujące do ustalenia
+  "soa_author"   – użytkownik przygotował i wysłał wersję deklaracji stosowania (np. przed zmianą roli)
   "privileged_role" – nadanie roli uprzywilejowanej (Administrator, Risk Manager, Zarząd, Audytor) bez wniosku
   "own_request"   – wniosek o rolę dotyczy samego rozpatrującego (jedyny członek zarządu, bez wyjątku governance)
 state:
@@ -185,8 +186,20 @@ RULES: list[Rule] = [
     r(Action.AUDIT_READ_OWN, EMP, AUD),
     r(Action.AUDIT_VERIFY, AUD),
 
+    # ── Deklaracja stosowania: prowadzi RM, zatwierdza zarząd (nie autor wersji), audytor czyta ──
+    r(Action.SOA_LIST, RM, B, AUD),
+    r(Action.SOA_READ, RM, B, AUD),
+    r(Action.SOA_CREATE_DRAFT, RM),
+    r(Action.SOA_UPDATE_ENTRY, RM),
+    r(Action.SOA_SUBMIT, RM),
+    r(Action.SOA_APPROVE, B),
+    r(Action.SOA_REJECT, B),
+    r(Action.SOA_APPROVE, basis="soa_author"),
+    r(Action.SOA_REJECT, basis="soa_author"),
+
     # ── Raporty PDF ──
     r(Action.REPORT_RISK_REGISTER, RM, B, AUD),
+    r(Action.REPORT_SOA, RM, B, AUD),
 ]
 
 

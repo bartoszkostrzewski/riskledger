@@ -4,6 +4,7 @@ Relacje:
   User 1─* Asset (właściciel aktywa)
   Asset 1─* Risk *─1 Threat
   Risk 1─* MitigationPlan
+  SoaVersion 1─* SoaEntry (93 kontrole Annex A w każdej wersji)
   User 1─* AuditLog (autor zmiany)
 """
 from app.assets.models import Asset, AssetType, Classification
@@ -13,6 +14,7 @@ from app.risks.models import (
     AcceptanceStatus, CloseReason, MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskAcceptance, RiskAssessment,
     RiskSettings, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy,
 )
+from app.soa.models import Implementation, SoaEntry, SoaStatus, SoaVersion
 from app.threats.models import Threat, ThreatSource
 
 __all__ = [
@@ -22,5 +24,6 @@ __all__ = [
     "AcceptanceStatus", "CloseReason", "MitigationPlan", "PlanStatus", "PlanSubmission", "Risk", "RiskAcceptance",
     "RiskAssessment", "RiskSettings",
     "RiskStatus", "SettingsStatus", "SubmissionDecision", "TreatmentStrategy",
+    "Implementation", "SoaEntry", "SoaStatus", "SoaVersion",
     "Threat", "ThreatSource",
 ]

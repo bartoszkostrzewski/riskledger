@@ -14,14 +14,16 @@ from app.identity.models import Delegation, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import Role
 from app.main import app
 from app.permissions import (
-    AcceptanceFacts, Action, AssetFacts, DelegationFacts, FindingFacts, PlanFacts, RiskFacts, Subject, ThreatFacts,
-    UserFacts,
+    AcceptanceFacts, Action, AssetFacts, DelegationFacts, FindingFacts, PlanFacts, RiskFacts, SoaFacts, Subject,
+    ThreatFacts, UserFacts,
 )
 from app.permissions.types import RoleGrantFacts, RoleRequestFacts
 from app.risks.models import (
     AcceptanceStatus, MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskAcceptance, RiskSettings, RiskStatus,
     SettingsStatus, TreatmentStrategy,
 )
+from app.soa.models import Implementation, SoaEntry, SoaStatus, SoaVersion
+from app.risks import annex_a
 from app.threats.models import Threat, ThreatSource
 from tests.authorization.scenarios import OWNER_ROLE, RULES, SCENARIOS, Scenario
 from tests.conftest import headers_for
@@ -50,6 +52,9 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
     if name.startswith("FINDING_") and name not in ("FINDING_LIST", "FINDING_CREATE"):
         return FindingFacts(reported_by_id=me if sc.basis == "reporter" else other,
                             action_owner_id=me if sc.basis == "action_owner" else other)
+    if sc.action in (Action.SOA_APPROVE, Action.SOA_REJECT):
+        mine = sc.basis == "soa_author"
+        return SoaFacts(created_by_id=me if mine else other, submitted_by_id=me if mine else other)
     if name.startswith("DELEGATION_") and name != "DELEGATION_LIST":
         mine = sc.basis == "delegator"
         return DelegationFacts(delegator_id=me if mine else other, delegate_id=3, created_by_id=me if mine else other)
@@ -121,6 +126,7 @@ class World:
     acceptance_id: int = 0
     delegation_id: int = 0
     finding_id: int = 0
+    soa_id: int = 0           # wersja deklaracji w stanie potrzebnym dla operacji
 
 
 _emails = count(1)
@@ -240,6 +246,18 @@ ENDPOINTS: dict[Action, Any] = {
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
     Action.AUDIT_VERIFY: lambda w: Call("GET", "/api/v1/audit-log/verify"),
     Action.REPORT_RISK_REGISTER: lambda w: Call("GET", "/api/v1/reports/risk-register.pdf"),
+    Action.REPORT_SOA: lambda w: Call("GET", "/api/v1/reports/soa.pdf", params={"version_id": w.soa_id}),
+    Action.SOA_LIST: lambda w: Call("GET", "/api/v1/soa/versions"),
+    Action.SOA_READ: lambda w: Call("GET", "/api/v1/soa/versions/{soa_id}"),
+    Action.SOA_CREATE_DRAFT: lambda w: Call("POST", "/api/v1/soa/versions"),
+    Action.SOA_UPDATE_ENTRY: lambda w: Call("PATCH", "/api/v1/soa/versions/{soa_id}/entries/A.5.1", {
+        "justification": "Polityka wymagana przez zarząd",
+    }),
+    Action.SOA_SUBMIT: lambda w: Call("POST", "/api/v1/soa/versions/{soa_id}/submit", {
+        "change_summary": "Pierwsza wersja deklaracji",
+    }),
+    Action.SOA_APPROVE: lambda w: Call("POST", "/api/v1/soa/versions/{soa_id}/approve", {}),
+    Action.SOA_REJECT: lambda w: Call("POST", "/api/v1/soa/versions/{soa_id}/reject", {"note": "Brak uzasadnień"}),
 }
 
 # Endpointy dostępne dla każdego zalogowanego albo bez logowania – poza macierzą akcji.
@@ -275,6 +293,27 @@ def _finding_for(db, sc: Scenario, me, other) -> int:
     db.add(finding)
     db.flush()
     return finding.id
+
+
+def _soa_for(db, sc: Scenario, me, other) -> int:
+    """Kompletna wersja deklaracji: oczekująca (decyzja zarządu) albo robocza (pozostałe operacje)."""
+    if sc.action == Action.SOA_CREATE_DRAFT or not (sc.action.name.startswith("SOA_") or sc.action == Action.REPORT_SOA):
+        return 0
+    author = me if sc.basis == "soa_author" else other
+    pending = sc.action in (Action.SOA_APPROVE, Action.SOA_REJECT)
+    version = SoaVersion(
+        status=SoaStatus.PENDING if pending else SoaStatus.DRAFT, created_by_id=author.id,
+        submitted_by_id=author.id if pending else None,
+        submitted_at=datetime.now(timezone.utc) if pending else None,
+        change_summary="Pierwsza wersja" if pending else None,
+    )
+    db.add(version)
+    db.flush()
+    db.add_all(SoaEntry(version_id=version.id, control_code=c.code, applicable=True,
+                        implementation=Implementation.IMPLEMENTED, justification="Wymaganie organizacji")
+               for c in annex_a.CONTROLS)
+    db.flush()
+    return version.id
 
 
 def _other_auditor(db):
@@ -385,10 +424,11 @@ def world(db, make_user):
         acceptance_id = _acceptance_for(db, sc, risk, me, other)
         delegation_id = _delegation_for(db, sc, me, other, colleague)
         finding_id = _finding_for(db, sc, me, other)
+        soa_id = _soa_for(db, sc, me, other)
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
                      request.id, plan.id, settings_id, acceptance_id, delegation_id,
-                     finding_id)
+                     finding_id, soa_id)
     return build
 
 
@@ -396,7 +436,7 @@ def _url(call: Call, w: World) -> str:
     return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
                             settings_id=w.settings_id, acceptance_id=w.acceptance_id,
-                            delegation_id=w.delegation_id, finding_id=w.finding_id)
+                            delegation_id=w.delegation_id, finding_id=w.finding_id, soa_id=w.soa_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
@@ -459,6 +499,10 @@ CAN_KEYS = {
     Action.PLAN_REJECT: ("reject", "/api/v1/plans/{}"),
     Action.PLAN_CANCEL: ("cancel", "/api/v1/plans/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
+    Action.SOA_UPDATE_ENTRY: ("edit", "/api/v1/soa/versions/{}"),
+    Action.SOA_SUBMIT: ("submit", "/api/v1/soa/versions/{}"),
+    Action.SOA_APPROVE: ("approve", "/api/v1/soa/versions/{}"),
+    Action.SOA_REJECT: ("reject", "/api/v1/soa/versions/{}"),
 }
 
 
@@ -473,6 +517,7 @@ def test_can_matches_endpoint(sc: Scenario, client, world):
                  else w.risk_id if sc.action.name.startswith("RISK_")
                  else w.plan_id if sc.action.name.startswith("PLAN_")
                  else w.finding_id if sc.action.name.startswith("FINDING_")
+                 else w.soa_id if sc.action.name.startswith("SOA_")
                  else w.asset_id)
     read = client.get(read_path.format(object_id), headers=headers_for(w.me))
     if read.status_code != 200:

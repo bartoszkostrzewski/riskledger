@@ -11,6 +11,7 @@ from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.permissions import Action
 from app.reports import risk_register as risk_register_report
+from app.reports import soa as soa_report
 from app.reports.pdf import format_date
 
 
@@ -37,3 +38,11 @@ def risk_register(db: Session, user: User) -> GeneratedReport:
     ensure(subject_of(user), Action.REPORT_RISK_REGISTER)
     content, details = risk_register_report.build(db, user)
     return _finish(db, user, "risk_register", f"rejestr-ryzyk-{_stamp()}.pdf", content, details)
+
+
+def soa(db: Session, user: User, version_id: int | None) -> GeneratedReport:
+    ensure(subject_of(user), Action.REPORT_SOA)
+    content, details = soa_report.build(db, user, version_id)
+    number = details["soa_version"]
+    name = f"deklaracja-stosowania-v{number}" if number else f"deklaracja-stosowania-projekt-{details['soa_version_id']}"
+    return _finish(db, user, "soa", f"{name}-{_stamp()}.pdf", content, details)

@@ -85,3 +85,7 @@ tr.closed td { color: #64748b; }
 .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 7.5pt; word-break: break-all; }
 .draft-mark { color: #9a3412; font-weight: bold; }
 .nowrap { white-space: nowrap; }
+
+/* Deklaracja stosowania */
+table.soa td { font-size: 8pt; }
+table.soa td.control { width: 42mm; }

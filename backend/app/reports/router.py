@@ -1,7 +1,7 @@
 """Raporty PDF do pobrania. Router tylko spina HTTP: dane i uprawnienia są w modułach raportów."""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -34,3 +34,16 @@ def risk_register(user: Annotated[User, Depends(permit(Action.REPORT_RISK_REGIST
     (ten sam hash jest w nagłówku `X-Content-SHA256`).
     """
     return _pdf(service.risk_register(db, user))
+
+
+@router.get("/soa.pdf", response_class=Response, responses=PDF)
+def soa(
+    user: Annotated[User, Depends(permit(Action.REPORT_SOA))],
+    db: Db,
+    version_id: Annotated[int | None, Query(description="Wersja deklaracji; domyślnie obowiązująca")] = None,
+):
+    """Deklaracja stosowania: 93 kontrole Annex A, uzasadnienia, stan wdrożenia i powiązane ryzyka.
+
+    Wersja niezatwierdzona jest oznaczona jako projekt. Generowanie zostaje w audit logu z hashem pliku.
+    """
+    return _pdf(service.soa(db, user, version_id))
