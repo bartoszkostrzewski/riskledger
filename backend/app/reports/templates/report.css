@@ -1,0 +1,75 @@
+/* Wspólny wygląd raportów PDF (WeasyPrint): A4, nagłówek i stopka na każdej stronie. */
+
+@page {
+  size: A4;
+  margin: 22mm 16mm 20mm 16mm;
+
+  @top-left {
+    content: string(title);
+    font-size: 8pt;
+    color: #475569;
+  }
+  @top-right {
+    content: "RiskLedger";
+    font-size: 8pt;
+    color: #475569;
+  }
+  @bottom-left {
+    content: string(meta);
+    font-size: 7.5pt;
+    color: #475569;
+  }
+  @bottom-right {
+    content: "Strona " counter(page) " z " counter(pages);
+    font-size: 7.5pt;
+    color: #475569;
+  }
+}
+
+/* Strona tytułowa bez nagłówka (raport ma własny tytuł na środku). */
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+/* Teksty dla nagłówka i stopki: muszą zostać ułożone (display: none wyłącza string-set), ale bez miejsca na stronie. */
+.running-title, .running-meta { height: 0; overflow: hidden; margin: 0; }
+.running-title { string-set: title content(); }
+.running-meta { string-set: meta content(); }
+
+html {
+  font-family: "DejaVu Sans", sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+h1 { font-size: 20pt; margin: 0 0 4mm; }
+h2 { font-size: 13pt; margin: 8mm 0 3mm; border-bottom: 0.5pt solid #cbd5e1; padding-bottom: 1mm; }
+h3 { font-size: 10.5pt; margin: 5mm 0 2mm; }
+h2, h3 { break-after: avoid; }
+p { margin: 0 0 2mm; }
+
+.muted { color: #475569; }
+.small { font-size: 8pt; }
+
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; }
+thead { display: table-header-group; } /* nagłówek tabeli powtarza się na każdej stronie */
+tr { break-inside: avoid; }
+th, td { padding: 1.5mm 2mm; text-align: left; vertical-align: top; border-bottom: 0.4pt solid #e2e8f0; }
+th { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; border-bottom-color: #94a3b8; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.badge { display: inline-block; padding: 0.3mm 1.6mm; border-radius: 1mm; font-size: 8pt; background: #f1f5f9; }
+.level-low { background: #dcfce7; color: #14532d; }
+.level-medium { background: #fef9c3; color: #713f12; }
+.level-high { background: #ffedd5; color: #7c2d12; }
+.level-critical { background: #fee2e2; color: #7f1d1d; }
+
+.cover { padding-top: 60mm; }
+.cover .subtitle { font-size: 12pt; color: #334155; margin-bottom: 12mm; }
+.cover dl { display: grid; grid-template-columns: 45mm auto; row-gap: 1.5mm; }
+.cover dt { color: #475569; }
+.cover dd { margin: 0; }
+
+.page-break { break-before: page; }

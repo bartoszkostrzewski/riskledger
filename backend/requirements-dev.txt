@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest>=8.2
 httpx>=0.27   # wymagany przez fastapi.testclient.TestClient
+pypdf==7.1.0  # odczyt tekstu z PDF w testach raportów (przypięte: nowsze wydania mają < 2 tygodnie)

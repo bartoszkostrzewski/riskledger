@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     login_max_failed_attempts: int = Field(default=10, ge=1)
     login_lockout_minutes: int = Field(default=15, ge=1)
 
+    # Raporty PDF: daty i godziny w strefie organizacji (w bazie i API wszystko jest w UTC).
+    report_timezone: str = "Europe/Warsaw"
+
     @model_validator(mode="after")
     def _refuse_dev_secret_in_production(self) -> "Settings":
         # Z jawnym sekretem każdy mógłby podpisać sobie token dowolnego użytkownika, także admina.

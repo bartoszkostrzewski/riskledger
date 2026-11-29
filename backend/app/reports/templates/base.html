@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <meta name="author" content="{{ author }}">
+  <meta name="generator" content="RiskLedger">
+  <meta name="dcterms.created" content="{{ generated_at.isoformat() }}">
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  {# Treść nagłówka i stopki strony: CSS (@page) pobiera ją z tych elementów przez string-set. #}
+  <div class="running-title">{{ title }}</div>
+  <div class="running-meta">{{ classification }} · wygenerowano {{ generated_at | datetime }} · {{ author }}</div>
+
+  {% block content %}{% endblock %}
+</body>
+</html>
