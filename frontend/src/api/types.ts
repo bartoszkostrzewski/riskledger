@@ -91,3 +91,10 @@ export type Finding = Schemas["FindingRead"];
 export type FindingCreate = Schemas["FindingCreate"];
 export type FindingClassification = Schemas["FindingClassification"];
 export type FindingStatus = Schemas["FindingStatus"];
+/** Wersja deklaracji stosowania (SoA): status, liczniki, `can`; szczegóły zawierają 93 pozycje Annex A. */
+export type SoaVersion = Schemas["SoaVersionRead"];
+export type SoaVersionDetail = Schemas["SoaVersionDetail"];
+export type SoaEntry = Schemas["EntryRead"];
+export type SoaEntryUpdate = Schemas["EntryUpdate"];
+export type SoaStatus = Schemas["SoaStatus"];
+export type Implementation = Schemas["Implementation"];

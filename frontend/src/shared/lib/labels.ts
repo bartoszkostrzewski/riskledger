@@ -1,6 +1,6 @@
 import type {
   AcceptanceStatus, AssetType, Classification, CloseReason, FindingClassification, FindingStatus, PlanStatus, RiskLevel,
-  RiskStatus, Role, RoleRequestStatus, ThreatSource, TreatmentStrategy,
+  Implementation, RiskStatus, Role, RoleRequestStatus, SoaStatus, ThreatSource, TreatmentStrategy,
 } from "../../api/types";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -146,4 +146,34 @@ export const FINDING_STATUS_LABEL: Record<FindingStatus, string> = {
   action_planned: "Działanie zaplanowane",
   action_done: "Działanie wykonane – do weryfikacji",
   closed: "Zamknięte",
+};
+
+export const SOA_STATUS_LABEL: Record<SoaStatus, string> = {
+  draft: "Wersja robocza",
+  pending: "Czeka na zatwierdzenie",
+  approved: "Zatwierdzona",
+  rejected: "Odrzucona",
+};
+
+export const SOA_STATUS_STYLE: Record<SoaStatus, string> = {
+  draft: "bg-sky-50 text-sky-800 ring-sky-600/20",
+  pending: "bg-violet-50 text-violet-800 ring-violet-600/20",
+  approved: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
+  rejected: "bg-slate-100 text-slate-600 ring-slate-500/20",
+};
+
+/** Stan wdrożenia kontroli, która ma zastosowanie. */
+export const IMPLEMENTATION_LABEL: Record<Implementation, string> = {
+  implemented: "Wdrożona",
+  partially_implemented: "Wdrożona częściowo",
+  planned: "Planowana",
+  not_implemented: "Niewdrożona",
+};
+
+/** Grupy kontroli Annex A (temat normy → nazwa z numerem). */
+export const ANNEX_A_THEME_LABEL: Record<string, string> = {
+  Organizational: "A.5 Organizacyjne",
+  People: "A.6 Ludzie",
+  Physical: "A.7 Fizyczne",
+  Technological: "A.8 Technologiczne",
 };

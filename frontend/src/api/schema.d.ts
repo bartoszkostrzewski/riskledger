@@ -1089,6 +1089,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/risk-register.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Risk Register
+         * @description Rejestr ryzyk: podsumowanie, macierze 5×5, ryzyka ponad apetytem, rejestr i plany.
+         *
+         *     Zawiera to, co pytający widzi w aplikacji. Raport audytora ma też punkt kontrolny audit logu.
+         *     Każde wygenerowanie zostaje w dzienniku jako `report_generated` z hashem SHA-256 pliku
+         *     (ten sam hash jest w nagłówku `X-Content-SHA256`).
+         */
+        get: operations["risk_register_api_v1_reports_risk_register_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/soa.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Soa
+         * @description Deklaracja stosowania: 93 kontrole Annex A, uzasadnienia, stan wdrożenia i powiązane ryzyka.
+         *
+         *     Wersja niezatwierdzona jest oznaczona jako projekt. Generowanie zostaje w audit logu z hashem pliku.
+         */
+        get: operations["soa_api_v1_reports_soa_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soa/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Versions
+         * @description Wersje deklaracji stosowania, najnowsze pierwsze; `current` = obowiązująca (ostatnia zatwierdzona).
+         */
+        get: operations["list_versions_api_v1_soa_versions_get"];
+        put?: never;
+        /**
+         * Create Draft
+         * @description Nowa wersja robocza (Risk Manager): kopia ostatniej wersji albo 93 kontrole Annex A przy pierwszej.
+         *
+         *     409, gdy jest już wersja robocza albo wniosek czekający na decyzję.
+         */
+        post: operations["create_draft_api_v1_soa_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soa/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Version
+         * @description Wersja z 93 pozycjami i ryzykami, których plany wskazują daną kontrolę (stan bieżący).
+         */
+        get: operations["get_version_api_v1_soa_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soa/versions/{version_id}/entries/{control_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Entry
+         * @description Zmiana pozycji w wersji roboczej (np. `A.8.13`). Wyłączenie kontroli zeruje stan wdrożenia.
+         */
+        patch: operations["update_entry_api_v1_soa_versions__version_id__entries__control_code__patch"];
+        trace?: never;
+    };
+    "/api/v1/soa/versions/{version_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit
+         * @description Wysłanie do zatwierdzenia. 409 z listą `incomplete`, gdy pozycjom brakuje uzasadnienia lub stanu wdrożenia.
+         */
+        post: operations["submit_api_v1_soa_versions__version_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soa/versions/{version_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve
+         * @description Zatwierdzenie przez członka zarządu (innego niż autor wersji). Wersja dostaje numer i zaczyna obowiązywać.
+         */
+        post: operations["approve_api_v1_soa_versions__version_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/soa/versions/{version_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject
+         * @description Odrzucenie z uzasadnieniem. Risk Manager zakłada nową wersję roboczą – kopię odrzuconej.
+         */
+        post: operations["reject_api_v1_soa_versions__version_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1421,7 +1593,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "create" | "update" | "archive" | "restore" | "approve" | "reject" | "login" | "login_failed" | "account_locked" | "integrity_verified";
+        AuditAction: "create" | "update" | "archive" | "restore" | "approve" | "reject" | "login" | "login_failed" | "account_locked" | "integrity_verified" | "report_generated";
         /** AuditLogRead */
         AuditLogRead: {
             /** Id */
@@ -1671,6 +1843,42 @@ export interface components {
                 [key: string]: boolean;
             };
         };
+        /** EntryRead */
+        EntryRead: {
+            /** Control Code */
+            control_code: string;
+            /** Title */
+            title: string;
+            /** Theme */
+            theme: string;
+            /** Applicable */
+            applicable: boolean;
+            implementation: components["schemas"]["Implementation"] | null;
+            /** Justification */
+            justification: string | null;
+            /**
+             * Complete
+             * @description Ma uzasadnienie i (jeśli ma zastosowanie) stan wdrożenia
+             */
+            complete: boolean;
+            /** Linked Risks */
+            linked_risks?: components["schemas"]["LinkedRisk"][];
+        };
+        /**
+         * EntryUpdate
+         * @description Zmiana pozycji w wersji roboczej; pola pominięte zostają bez zmian.
+         */
+        EntryUpdate: {
+            /** Applicable */
+            applicable?: boolean | null;
+            /** @description Stan wdrożenia (tylko dla kontroli mających zastosowanie) */
+            implementation?: components["schemas"]["Implementation"] | null;
+            /**
+             * Justification
+             * @description Uzasadnienie włączenia albo wyłączenia kontroli
+             */
+            justification?: string | null;
+        };
         /** FieldChange */
         FieldChange: {
             /** Old */
@@ -1828,6 +2036,30 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Implementation
+         * @description Stan wdrożenia kontroli, którą uznano za mającą zastosowanie.
+         * @enum {string}
+         */
+        Implementation: "implemented" | "partially_implemented" | "planned" | "not_implemented";
+        /**
+         * LinkedRisk
+         * @description Ryzyko postępowane tą kontrolą (plan mitygacji wskazuje kontrolę) – stan bieżący, nie z dnia wersji.
+         */
+        LinkedRisk: {
+            /** Risk Id */
+            risk_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** Threat Name */
+            threat_name: string;
+            /** Plan Id */
+            plan_id: number;
+            /** Plan Title */
+            plan_title: string;
+            /** Plan Status */
+            plan_status: string;
+        };
         /** MatrixCellRead */
         MatrixCellRead: {
             /** Likelihood */
@@ -1912,7 +2144,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings, list_delegations, create_delegation, delegate_for_others, list_findings, create_finding
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings, list_delegations, create_delegation, delegate_for_others, list_findings, create_finding, download_risk_register, view_soa, edit_soa, download_soa
              */
             abilities?: {
                 [key: string]: boolean;
@@ -2438,6 +2670,141 @@ export interface components {
          * @enum {string}
          */
         SettingsStatus: "pending" | "approved" | "rejected";
+        /** SoaCounts */
+        SoaCounts: {
+            /** Applicable */
+            applicable: number;
+            /** Excluded */
+            excluded: number;
+            /** Implemented */
+            implemented: number;
+            /** Partially Implemented */
+            partially_implemented: number;
+            /** Planned */
+            planned: number;
+            /** Not Implemented */
+            not_implemented: number;
+            /**
+             * Incomplete
+             * @description Pozycje bez uzasadnienia albo stanu wdrożenia (blokują wysłanie)
+             */
+            incomplete: number;
+        };
+        /** SoaDecision */
+        SoaDecision: {
+            /** Note */
+            note?: string | null;
+        };
+        /** SoaRejection */
+        SoaRejection: {
+            /**
+             * Note
+             * @description Uzasadnienie odrzucenia (wymagane)
+             */
+            note: string;
+        };
+        /**
+         * SoaStatus
+         * @description draft → pending → approved | rejected. Po odrzuceniu RM zakłada nową wersję roboczą (kopię odrzuconej).
+         * @enum {string}
+         */
+        SoaStatus: "draft" | "pending" | "approved" | "rejected";
+        /** SoaSubmit */
+        SoaSubmit: {
+            /**
+             * Change Summary
+             * @description Co zmieniono względem poprzedniej wersji (dla zarządu)
+             */
+            change_summary: string;
+        };
+        /** SoaVersionDetail */
+        SoaVersionDetail: {
+            /** Id */
+            id: number;
+            /**
+             * Version
+             * @description Numer nadawany przy zatwierdzeniu
+             */
+            version: number | null;
+            status: components["schemas"]["SoaStatus"];
+            /**
+             * Current
+             * @description Obowiązująca wersja (ostatnia zatwierdzona)
+             */
+            current: boolean;
+            /** Change Summary */
+            change_summary: string | null;
+            /** Created By Name */
+            created_by_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Submitted By Name */
+            submitted_by_name: string | null;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            counts: components["schemas"]["SoaCounts"];
+            /**
+             * Can
+             * @description Wskazówka dla UI (edit, submit, approve, reject)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+            /** Entries */
+            entries: components["schemas"]["EntryRead"][];
+        };
+        /** SoaVersionRead */
+        SoaVersionRead: {
+            /** Id */
+            id: number;
+            /**
+             * Version
+             * @description Numer nadawany przy zatwierdzeniu
+             */
+            version: number | null;
+            status: components["schemas"]["SoaStatus"];
+            /**
+             * Current
+             * @description Obowiązująca wersja (ostatnia zatwierdzona)
+             */
+            current: boolean;
+            /** Change Summary */
+            change_summary: string | null;
+            /** Created By Name */
+            created_by_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Submitted By Name */
+            submitted_by_name: string | null;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            counts: components["schemas"]["SoaCounts"];
+            /**
+             * Can
+             * @description Wskazówka dla UI (edit, submit, approve, reject)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
         /** SubmissionCreate */
         SubmissionCreate: {
             /**
@@ -4868,6 +5235,270 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    risk_register_api_v1_reports_risk_register_pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plik PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+        };
+    };
+    soa_api_v1_reports_soa_pdf_get: {
+        parameters: {
+            query?: {
+                /** @description Wersja deklaracji; domyślnie obowiązująca */
+                version_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plik PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_versions_api_v1_soa_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoaVersionRead"][];
+                };
+            };
+        };
+    };
+    create_draft_api_v1_soa_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoaVersionDetail"];
+                };
+            };
+        };
+    };
+    get_version_api_v1_soa_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoaVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_entry_api_v1_soa_versions__version_id__entries__control_code__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+                control_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoaVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_api_v1_soa_versions__version_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoaSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoaVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_v1_soa_versions__version_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoaDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoaVersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_api_v1_soa_versions__version_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SoaRejection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoaVersionDetail"];
                 };
             };
             /** @description Validation Error */

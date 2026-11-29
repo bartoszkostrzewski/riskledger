@@ -83,3 +83,34 @@ describe("klient API", () => {
     setUnauthorizedHandler(null);
   });
 });
+
+describe("pobieranie plików", () => {
+  it("bierze nazwę pliku z Content-Disposition", async () => {
+    const { filenameFrom } = await import("./client");
+    expect(filenameFrom('attachment; filename="rejestr-ryzyk-29-11-2026.pdf"', "x.pdf")).toBe("rejestr-ryzyk-29-11-2026.pdf");
+    expect(filenameFrom(null, "x.pdf")).toBe("x.pdf");
+  });
+
+  it("zapisuje PDF z tokenem w nagłówku (zwykły link nie zadziała)", async () => {
+    const { apiDownload } = await import("./client");
+    const fetchMock = mockApi({
+      "GET /api/v1/reports/risk-register.pdf": {
+        body: "%PDF", headers: { "Content-Disposition": 'attachment; filename="rejestr-ryzyk.pdf"' },
+      },
+    });
+    // jsdom nie ma URL.createObjectURL – dokładamy na czas testu i zdejmujemy w finally.
+    const createObjectURL = vi.fn(() => "blob:raport");
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    setAccessToken("abc");
+    try {
+      await expect(apiDownload("/api/v1/reports/risk-register.pdf", "raport.pdf")).resolves.toBe("rejestr-ryzyk.pdf");
+      expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>).Authorization).toBe("Bearer abc");
+      expect(createObjectURL).toHaveBeenCalledOnce();
+      expect(click).toHaveBeenCalledOnce();
+    } finally {
+      delete (URL as { createObjectURL?: unknown }).createObjectURL;
+      delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+    }
+  });
+});

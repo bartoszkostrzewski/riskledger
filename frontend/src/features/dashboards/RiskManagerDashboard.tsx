@@ -6,6 +6,7 @@ import type { PlanStatus } from "../../api/types";
 import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { PlanList } from "../plans/PlanList";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
+import { ReportsCard } from "../../shared/ReportDownloads";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { ASSET_TYPE_LABEL, PLAN_STATUS_LABEL } from "../../shared/lib/labels";
 
@@ -48,6 +49,7 @@ export default function RiskManagerDashboard() {
   return (
     <>
       <PageHeader title="Panel Risk Managera" subtitle="Ocena ryzyk, postępowanie z ryzykiem i nadzór nad planami mitygacji" />
+      <div className="mb-6"><ReportsCard /></div>
 
       <StatGrid>
         <StatCard label="Do oceny" value={summary?.risks_unassessed ?? "…"} hint="Zgłoszone, bez oceny" tone={summary?.risks_unassessed ? "warning" : "good"} />

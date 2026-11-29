@@ -6,6 +6,7 @@ import { MAX_RECOMMENDED_ADMINS } from "../../auth/roles";
 import { IntegrityCheck } from "../audit/IntegrityCheck";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import type { AuditAction, AuditLogEntry } from "../../api/types";
+import { ReportsCard } from "../../shared/ReportDownloads";
 import { Badge, Card, ExpandButton, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
 
@@ -20,6 +21,7 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   login_failed: "Nieudane logowanie",
   account_locked: "Blokada konta",
   integrity_verified: "Weryfikacja integralności",
+  report_generated: "Wygenerowanie raportu",
 };
 
 const ENTITY_LABEL: Record<string, string> = {
@@ -83,6 +85,7 @@ export default function AuditorDashboard() {
   return (
     <>
       <PageHeader title="Panel audytora" subtitle="Audit log, przegląd kont i ról. Tylko odczyt – audytor niczego nie zmienia." />
+      <div className="mb-6"><ReportsCard /></div>
 
       <StatGrid>
         <StatCard label="Wpisy w widoku" value={log.loading && log.data.length === 0 ? "…" : log.data.length} hint="Najnowsze 200 wg filtrów" />

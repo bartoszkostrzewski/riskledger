@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiGet, apiGetPage, type Paged } from "./client";
 import type {
   Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry, Finding,
-  MitigationPlan, Risk, RiskMatrix, RiskSettings, RoleRequest, Submission, Threat, User,
+  MitigationPlan, Risk, RiskMatrix, RiskSettings, RoleRequest, SoaVersion, SoaVersionDetail, Submission, Threat, User,
 } from "./types";
 
-/** GET z API ze stanem ładowania/błędu i możliwością przeładowania (np. po zapisie). */
+/** GET z API ze stanem ładowania/błędu i możliwością przeładowania (np. po zapisie). Pusta ścieżka = nic nie pobieramy. */
 export function useApi<T>(path: string, initial: T) {
-  return useLoader(path, initial, (signal) => apiGet<T>(path, signal));
+  return useLoader(path, initial, (signal) => (path ? apiGet<T>(path, signal) : Promise.resolve(initial)));
 }
 
 const EMPTY_PAGE: Paged<never> = { items: [], total: 0 };
@@ -69,6 +69,7 @@ const NO_SETTINGS: RiskSettings[] = [];
 const NO_ACCEPTANCES: Acceptance[] = [];
 const NO_DELEGATIONS: Delegation[] = [];
 const NO_FINDINGS: Finding[] = [];
+const NO_SOA_VERSIONS: SoaVersion[] = [];
 
 // ── Z API ──
 /** Pełna lista kont: admin (zarządzanie) i audytor (odczyt, A.5.18). */
@@ -135,6 +136,13 @@ export const useDelegations = () => useApi<Delegation[]>("/api/v1/delegations", 
 
 /** Liczniki dla paneli liczone w API. */
 export const useDashboardSummary = () => useApi<DashboardSummary | null>("/api/v1/dashboard/summary", null);
+
+/** Wersje deklaracji stosowania, najnowsze pierwsze (`current` = obowiązująca). */
+export const useSoaVersions = () => useApi<SoaVersion[]>("/api/v1/soa/versions", NO_SOA_VERSIONS);
+
+/** Wersja deklaracji z 93 pozycjami Annex A i powiązanymi ryzykami; `id` null = nic nie wybrano. */
+export const useSoaVersion = (id: number | null) =>
+  useApi<SoaVersionDetail | null>(id ? `/api/v1/soa/versions/${id}` : "", null);
 
 /** Kolejki akceptacji, np. "status=pending" (zarząd), "status=review_required", "exception_only=true" (audytor). */
 export const useAcceptances = (query = "") =>

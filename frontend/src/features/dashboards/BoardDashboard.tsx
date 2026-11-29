@@ -1,10 +1,13 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router";
 
-import { useAcceptances, useDashboardSummary, useRisks, useRiskSettingsVersions, useRoleRequests } from "../../api/hooks";
+import {
+  useAcceptances, useDashboardSummary, useRisks, useRiskSettingsVersions, useRoleRequests, useSoaVersions,
+} from "../../api/hooks";
 import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
+import { ReportsCard } from "../../shared/ReportDownloads";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { LEVEL_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
 import { LEVELS, LEVEL_STYLE } from "../../shared/lib/risk";
@@ -21,6 +24,8 @@ export default function BoardDashboard() {
   const summary = summaryApi.data;
   const { settings } = useRiskSettings();
   const pendingSettings = useRiskSettingsVersions().data.find((v) => v.status === "pending");
+  // Wersja deklaracji, o której ten członek zarządu może zdecydować (nie jest jej autorem).
+  const pendingSoa = useSoaVersions().data.find((v) => v.can?.approve);
 
   const risks = allRisks.filter((r) => r.status !== "closed");
   const assessed = risks.filter((r) => r.score != null);
@@ -31,6 +36,15 @@ export default function BoardDashboard() {
   return (
     <>
       <PageHeader title="Panel zarządu" subtitle="Profil ryzyka organizacji i decyzje zarządu" />
+
+      {pendingSoa && (
+        <div className="mb-6 rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-900">
+          Deklaracja stosowania czeka na zatwierdzenie (przygotowane przez: {pendingSoa.submitted_by_name ?? pendingSoa.created_by_name}).{" "}
+          <Link to="/soa" className="font-medium underline">Rozpatrz →</Link>
+        </div>
+      )}
+
+      <div className="mb-6"><ReportsCard /></div>
 
       {pendingSettings && (
         <div className="mb-6 rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-900">

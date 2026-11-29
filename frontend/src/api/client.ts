@@ -130,6 +130,34 @@ export async function apiGetPage<T>(path: string, signal?: AbortSignal): Promise
   return { items, total: Number.isFinite(total) && res.headers.has("X-Total-Count") ? total : items.length };
 }
 
+/** Nazwa pliku z nagłówka Content-Disposition (`attachment; filename="…"`). */
+export function filenameFrom(disposition: string | null, fallback: string): string {
+  const match = disposition?.match(/filename="([^"]+)"/);
+  return match ? match[1] : fallback;
+}
+
+/**
+ * Pobranie pliku (np. raportu PDF). Token jest tylko w pamięci, więc zwykły link `<a href>` nie zadziała:
+ * pobieramy przez fetch z nagłówkiem Authorization i zapisujemy blob pod nazwą podaną przez API.
+ */
+export async function apiDownload(path: string, fallbackName: string): Promise<string> {
+  const res = await send("GET", path);
+  const filename = filenameFrom(res.headers.get("Content-Disposition"), fallbackName);
+  const url = URL.createObjectURL(await res.blob());
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    // Opóźnione zwolnienie: niektóre przeglądarki zaczynają zapis dopiero po zakończeniu kliknięcia.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return filename;
+}
+
 export const apiGet = <T,>(path: string, signal?: AbortSignal) => request<T>("GET", path, { signal });
 export const apiPost = <T,>(path: string, json: unknown) => request<T>("POST", path, { json });
 export const apiPatch = <T,>(path: string, json: unknown) => request<T>("PATCH", path, { json });

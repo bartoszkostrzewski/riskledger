@@ -162,3 +162,27 @@ frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany),
   Każde zgłoszenie wykonania to osobny wpis z dowodem; nic nie jest nadpisywane.
 - Wykonanie weryfikuje Risk Manager inny niż wykonawca. Jedyny Risk Manager może zweryfikować własne
   zadanie tylko jako oznaczony wyjątek `no_independent_review`, widoczny dla audytora.
+
+## Deklaracja stosowania (SoA)
+
+- 93 kontrole **ISO/IEC 27001:2022 Annex A**: czy kontrola ma zastosowanie, uzasadnienie włączenia lub wyłączenia
+  i stan wdrożenia (wdrożona, częściowo, planowana, niewdrożona). Przy każdej kontroli widać ryzyka, których plany ją wskazują.
+- Risk Manager prowadzi **wersję roboczą** i wysyła ją do zatwierdzenia dopiero, gdy wszystkie pozycje są kompletne.
+  Zatwierdza albo odrzuca (z uzasadnieniem) **członek zarządu inny niż autor** wersji. Audytor czyta.
+- Zatwierdzona wersja dostaje numer i obowiązuje; nie da się jej zmienić. Nowa wersja robocza to kopia ostatniej
+  (także odrzuconej), więc praca nie przepada. W bazie może być naraz tylko jedna wersja robocza.
+
+## Raporty PDF
+
+```text
+GET /api/v1/reports/risk-register.pdf   # rejestr ryzyk: podsumowanie, macierze 5×5, ponad apetytem, rejestr, plany
+GET /api/v1/reports/soa.pdf             # deklaracja stosowania (obowiązująca albo ?version_id=…, projekt oznaczony)
+```
+
+- Pobierają Risk Manager, zarząd i audytor (przyciski w panelach i na ekranie deklaracji). Raport zawiera to,
+  co dana osoba widzi w aplikacji; raport audytora ma dodatkowo punkt kontrolny audit logu (ostatni wpis i hash łańcucha).
+- Każde pobranie zostaje w audit logu (`report_generated`) z hashem SHA-256 pliku – ten sam hash jest w nagłówku
+  `X-Content-SHA256`, więc da się sprawdzić, czy krążąca kopia nie była zmieniana.
+- Raporty to szablony HTML/CSS (`backend/app/reports/templates/`) renderowane przez WeasyPrint. Treści użytkowników
+  są escapowane, a renderer wczytuje tylko pliki z katalogu szablonów (bez pobierania adresów z sieci).
+- Obraz backendu zawiera do tego Pango i fonty DejaVu: po aktualizacji repozytorium `docker compose up -d --build backend`.
