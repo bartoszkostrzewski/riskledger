@@ -104,6 +104,9 @@ class Action(str, enum.Enum):
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
     AUDIT_VERIFY = "audit_verify"       # sprawdzenie łańcucha hashy (audytor)
 
+    # Raporty PDF (zawartość jak w API: tylko to, co pytający może zobaczyć)
+    REPORT_RISK_REGISTER = "report_risk_register"
+
 
 # ───────────────────────────── Fakty ─────────────────────────────
 @dataclass(frozen=True)

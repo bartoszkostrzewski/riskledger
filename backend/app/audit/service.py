@@ -140,6 +140,20 @@ def _record_verification(
     ))
 
 
+def record_report(db: Session, user: User, *, report: str, sha256: str, details: dict[str, Any]) -> None:
+    """Wpis o wygenerowanym raporcie z hashem pliku: później da się sprawdzić, czy dokument nie był zmieniany."""
+    outcome = {"report": report, "sha256": sha256, **details}
+    _append(db, AuditLog(
+        occurred_at=datetime.now(timezone.utc),
+        actor_id=user.id,
+        actor_email=user.email,
+        action=AuditAction.REPORT_GENERATED,
+        entity_type="reports",
+        entity_id=0,
+        changes={key: {"old": None, "new": value} for key, value in outcome.items()},
+    ))
+
+
 # ───────────────────────────── Odczyt ─────────────────────────────
 def list_entries(
     db: Session, user: User, *,

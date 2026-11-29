@@ -184,6 +184,9 @@ RULES: list[Rule] = [
     r(Action.AUDIT_READ, AUD),
     r(Action.AUDIT_READ_OWN, EMP, AUD),
     r(Action.AUDIT_VERIFY, AUD),
+
+    # ── Raporty PDF ──
+    r(Action.REPORT_RISK_REGISTER, RM, B, AUD),
 ]
 
 

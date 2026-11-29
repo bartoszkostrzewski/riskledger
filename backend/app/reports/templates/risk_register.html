@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% macro level_badge(level) %}{% if level %}<span class="badge level-{{ key(level) }}">{{ label(labels.LEVEL, level) }}</span>{% else %}<span class="badge">do oceny</span>{% endif %}{% endmacro %}
+{% macro score(likelihood, impact, value) %}{% if value is not none %}{{ likelihood }}×{{ impact }} = <strong>{{ value }}</strong>{% else %}—{% endif %}{% endmacro %}
+
+{% block content %}
+<section class="cover">
+  <h1>{{ title }}</h1>
+  <p class="subtitle">Szacowanie i postępowanie z ryzykiem bezpieczeństwa informacji (ISO/IEC 27001 6.1.2, 8.2; ISO/IEC 27005)</p>
+  <dl>
+    <dt>Stan na</dt><dd>{{ generated_at | datetime }}</dd>
+    <dt>Przygotował(a)</dt><dd>{{ author }}</dd>
+    <dt>Kryteria ryzyka</dt>
+    <dd>wersja {{ settings.version }} z {{ settings.decided_at | date }}: apetyt {{ settings.appetite }},
+      niskie ≤ {{ settings.low_max }}, średnie ≤ {{ settings.medium_max }}, wysokie ≤ {{ settings.high_max }},
+      krytyczne &gt; {{ settings.high_max }}</dd>
+    <dt>Zakres</dt><dd>ryzyka i zadania widoczne dla autora raportu: {{ register | length }} ryzyk, {{ plans | length }} zadań</dd>
+    <dt>Klasyfikacja</dt><dd>{{ classification }}</dd>
+  </dl>
+</section>
+
+<h2 class="page-break">1. Podsumowanie</h2>
+<table class="kpi">
+  <tbody>
+    <tr><td>Otwarte ryzyka</td><td class="num">{{ summary.risks_open }}</td>
+        <td>Czekają na ocenę</td><td class="num">{{ summary.risks_unassessed }}</td></tr>
+    <tr><td>Wysokie i krytyczne</td><td class="num">{{ summary.risks_high_or_critical }}</td>
+        <td>Ponad apetytem ({{ summary.appetite }})</td><td class="num">{{ summary.risks_above_appetite }}</td></tr>
+    <tr><td>Ponad apetytem bez postępowania</td><td class="num">{{ summary.risks_above_appetite_without_treatment }}</td>
+        <td>Bez właściciela ryzyka</td><td class="num">{{ summary.risks_without_owner }}</td></tr>
+    <tr><td>Zaakceptowane</td><td class="num">{{ summary.risks_accepted }}</td>
+        <td>Akceptacje czekające na zarząd</td><td class="num">{{ summary.acceptances_pending }}</td></tr>
+    <tr><td>Zadania (bez anulowanych)</td><td class="num">{{ summary.plans_total }}</td>
+        <td>Zweryfikowane</td><td class="num">{{ summary.plans_verified }} ({{ summary.plans_progress }}%)</td></tr>
+    <tr><td>Zgłoszone do weryfikacji</td><td class="num">{{ summary.plans_submitted }}</td>
+        <td>Po terminie</td><td class="num">{{ summary.plans_overdue }}</td></tr>
+  </tbody>
+</table>
+
+<h2>2. Macierze ryzyka</h2>
+<p class="muted small">Otwarte ryzyka według prawdopodobieństwa (P) i skutku (S). Kolor to poziom według obowiązujących progów,
+  ciemna ramka oznacza wynik ponad apetytem, liczba to ryzyka w komórce (w pustych – sam wynik P × S).</p>
+<div class="matrices">
+  <figure>
+    {{ inherent_svg | safe }}
+    <figcaption>Ryzyko nieodłączne{% if not_assessed[0] %} · bez oceny: {{ not_assessed[0] }}{% endif %}</figcaption>
+  </figure>
+  <figure>
+    {{ residual_svg | safe }}
+    <figcaption>Ryzyko szczątkowe{% if not_assessed[1] %} · bez oceny szczątkowej: {{ not_assessed[1] }}{% endif %}</figcaption>
+  </figure>
+</div>
+
+<h2>3. Ryzyka ponad apetytem</h2>
+{% if above %}
+<table>
+  <thead><tr><th>Ryzyko</th><th>P × S</th><th>Szczątkowe</th><th>Strategia</th><th>Właściciel</th><th>Akceptacja</th></tr></thead>
+  <tbody>
+  {% for r in above %}
+    <tr>
+      <td><strong>R-{{ r.id }}</strong> {{ r.asset_name }}<br><span class="muted small">{% if r.threat_code %}{{ r.threat_code }} · {% endif %}{{ r.threat_name }}</span></td>
+      <td class="nowrap">{{ score(r.likelihood, r.impact, r.score) }}<br>{{ level_badge(r.level) }}</td>
+      <td class="nowrap">{{ score(r.residual_likelihood, r.residual_impact, r.residual_score) }}</td>
+      <td>{{ label(labels.TREATMENT, r.treatment) if r.treatment else "nie wybrano" }}</td>
+      <td>{{ r.risk_owner_name or "brak" }}</td>
+      <td>{{ label(labels.ACCEPTANCE_STATUS, r.acceptance_status) }}{% if r.acceptance_valid_until %}<br><span class="small muted">do {{ r.acceptance_valid_until | date }}</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>Żadne otwarte ryzyko nie przekracza apetytu ({{ settings.appetite }}).</p>
+{% endif %}
+
+<h2 class="page-break">4. Rejestr ryzyk</h2>
+<p class="muted small">{{ register | length }} ryzyk, w tym {{ open_count }} otwartych. Kolejność: od najwyższego wyniku, nieocenione na końcu.</p>
+<table class="register">
+  <thead><tr><th>Ryzyko</th><th>P × S</th><th>Szczątkowe</th><th>Strategia</th><th>Właściciel</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in register %}
+    <tr{% if key(r.status) == "closed" %} class="closed"{% endif %}>
+      <td><strong>R-{{ r.id }}</strong> {{ r.asset_name }}<br><span class="muted small">{% if r.threat_code %}{{ r.threat_code }} · {% endif %}{{ r.threat_name }}</span>
+        {% if r.vulnerability %}<br><span class="small">Podatność: {{ r.vulnerability }}</span>{% endif %}</td>
+      <td class="nowrap">{{ score(r.likelihood, r.impact, r.score) }}<br>{{ level_badge(r.level) }}</td>
+      <td class="nowrap">{{ score(r.residual_likelihood, r.residual_impact, r.residual_score) }}</td>
+      <td>{{ label(labels.TREATMENT, r.treatment) }}</td>
+      <td>{{ r.risk_owner_name or "brak" }}</td>
+      <td>{{ label(labels.RISK_STATUS, r.status) }}
+        {% if r.close_reason %}<br><span class="small muted">{{ label(labels.CLOSE_REASON, r.close_reason) }}, {{ r.closed_at | date }}</span>{% endif %}
+        {% if r.assessed_at %}<br><span class="small muted">ocena {{ r.assessed_at | date }}</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6">Brak ryzyk w rejestrze.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>5. Plany postępowania z ryzykiem</h2>
+<table>
+  <thead><tr><th>Zadanie</th><th>Ryzyko</th><th>Kontrola</th><th>Wykonawca</th><th>Termin</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for p in plans %}
+    <tr{% if key(p.status) == "cancelled" %} class="closed"{% endif %}>
+      <td>{{ p.title }}</td>
+      <td>R-{{ p.risk_id }} {{ p.asset_name }}<br><span class="muted small">{{ p.threat_name }}</span></td>
+      <td>{% if p.annex_a_control %}{{ p.annex_a_control }}<br><span class="muted small">{{ p.annex_a_title }}</span>{% else %}—{% endif %}</td>
+      <td>{{ p.responsible_name or "nie wyznaczono" }}</td>
+      <td>{{ p.due_date | date }}{% if p.overdue %}<br><span class="badge level-critical">po terminie</span>{% endif %}</td>
+      <td>{{ label(labels.PLAN_STATUS, p.status) }}{% if p.verification_exception %}<br><span class="small muted">wyjątek: bez niezależnej weryfikacji</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6">Brak zadań.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if checkpoint %}
+<h2>6. Punkt kontrolny audit logu</h2>
+<p>Stan łańcucha hashy dziennika audytowego w chwili wygenerowania raportu. Zapisz go: późniejsza weryfikacja
+  z tym punktem wykaże usunięcie lub przepisanie wpisów sprzed tej chwili.</p>
+<table class="kpi">
+  <tbody>
+    <tr><td>Wynik weryfikacji</td><td>{{ "łańcuch spójny" if checkpoint.valid else "NARUSZENIE łańcucha od wpisu " ~ checkpoint.first_broken_id }}</td></tr>
+    <tr><td>Sprawdzone wpisy</td><td>{{ checkpoint.entries_checked }}</td></tr>
+    <tr><td>Ostatni wpis (checkpoint_entry_id)</td><td>{{ checkpoint.last_entry_id or "—" }}</td></tr>
+    <tr><td>Hash łańcucha (checkpoint_hash)</td><td class="mono">{{ checkpoint.chain_hash }}</td></tr>
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

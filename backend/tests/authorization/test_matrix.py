@@ -239,6 +239,7 @@ ENDPOINTS: dict[Action, Any] = {
     Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
     Action.AUDIT_VERIFY: lambda w: Call("GET", "/api/v1/audit-log/verify"),
+    Action.REPORT_RISK_REGISTER: lambda w: Call("GET", "/api/v1/reports/risk-register.pdf"),
 }
 
 # Endpointy dostępne dla każdego zalogowanego albo bez logowania – poza macierzą akcji.

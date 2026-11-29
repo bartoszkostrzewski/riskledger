@@ -24,6 +24,8 @@ class AuditAction(str, enum.Enum):
     ACCOUNT_LOCKED = "account_locked"
     # Dowód, że dziennik jest regularnie przeglądany (ISO 27001 A.8.15): kto sprawdził łańcuch, kiedy i z jakim wynikiem.
     INTEGRITY_VERIFIED = "integrity_verified"
+    # Wygenerowanie raportu: kto, kiedy, co zawierał i hash pliku (dowód, który dokument trafił do odbiorcy).
+    REPORT_GENERATED = "report_generated"
 
 
 class AuditLog(Base):

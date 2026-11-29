@@ -73,3 +73,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .cover dd { margin: 0; }
 
 .page-break { break-before: page; }
+
+/* Raport: podsumowanie, macierze, rejestr. */
+table.kpi td { border-bottom-color: #f1f5f9; }
+table.kpi td.num { font-weight: bold; width: 18mm; }
+.matrices { display: flex; gap: 10mm; justify-content: space-around; margin: 3mm 0; }
+.matrices figure { margin: 0; text-align: center; break-inside: avoid; }
+.matrices figcaption { font-size: 8.5pt; color: #334155; margin-top: 1mm; }
+table.register td { font-size: 8.5pt; }
+tr.closed td { color: #64748b; }
+.mono { font-family: "DejaVu Sans Mono", monospace; font-size: 7.5pt; word-break: break-all; }
+.draft-mark { color: #9a3412; font-weight: bold; }
+.nowrap { white-space: nowrap; }

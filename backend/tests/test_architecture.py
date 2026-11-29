@@ -21,6 +21,8 @@ PURE = [
     "audit/diff.py",
     "audit/chain.py",
     "audit/finding_rules.py",
+    "reports/labels.py",
+    "reports/svg.py",
     "core/listing.py",
 ]
 FORBIDDEN = ("sqlalchemy", "fastapi", "starlette", "alembic")

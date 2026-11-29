@@ -460,4 +460,7 @@ POLICIES: dict[Action, Rule] = {
     Action.AUDIT_READ_OWN: roles(EMP, AUD),
     # Weryfikacja integralności to część niezależnej kontroli – tylko audytor.
     Action.AUDIT_VERIFY: roles(AUD),
+
+    # ── Raporty: dla tych, którzy odpowiadają za cały obraz ryzyka albo go oceniają (RM, zarząd, audytor). ──
+    Action.REPORT_RISK_REGISTER: business(RM, B, AUD),
 }
