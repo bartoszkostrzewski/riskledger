@@ -3,7 +3,8 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, func, text,
+    Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, UniqueConstraint, func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,7 +22,10 @@ role_enum = SAEnum(Role, name="user_role")
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("failed_login_attempts >= 0", name="ck_users_failed_login_attempts"),)
+    __table_args__ = (
+        CheckConstraint("failed_login_attempts >= 0", name="ck_users_failed_login_attempts"),
+        UniqueConstraint("external_id", name="uq_users_external_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
@@ -36,6 +40,9 @@ class User(Base):
     failed_login_attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Identyfikator konta w Keycloaku (claim `sub`). Wiązany przy pierwszym logowaniu przez OIDC
+    # po zweryfikowanym e-mailu; potem konto rozpoznajemy wyłącznie po nim (e-mail w Keycloaku może się zmienić).
+    external_id: Mapped[str | None] = mapped_column(String(255))
 
     assets: Mapped[list["Asset"]] = relationship(back_populates="owner")
 

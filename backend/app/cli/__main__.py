@@ -5,6 +5,7 @@
     docker compose exec backend python -m app.cli seed-threats
     docker compose exec backend python -m app.cli audit-checkpoint
     docker compose exec backend python -m app.cli restore-board-member --email prezes@firma.pl
+    docker compose exec backend python -m app.cli keycloak-provision [--dry-run]
 
 Hasło jest pobierane interaktywnie (nie trafia do historii poleceń) albo ze zmiennej
 RISKLEDGER_ADMIN_PASSWORD, gdy potrzebny jest tryb nieinteraktywny (np. skrypt).
@@ -38,6 +39,9 @@ def main(argv: list[str] | None = None) -> int:
     restore.add_argument("--email", required=True)
     sub.add_parser("seed-threats", help="Wgraj startowy katalog zagrożeń (ISO 27005)")
     sub.add_parser("audit-checkpoint", help="Sprawdź łańcuch audit logu i wypisz checkpoint (JSON) do zapisania poza systemem")
+    provision = sub.add_parser("keycloak-provision",
+                               help="Załóż w Keycloaku konta dla aktywnych użytkowników aplikacji (hasła tymczasowe)")
+    provision.add_argument("--dry-run", action="store_true", help="Tylko pokaż, co zostałoby zrobione")
     args = parser.parse_args(argv)
 
     if args.command == "restore-board-member":
@@ -57,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
         # Kod wyjścia 1 przy uszkodzonym łańcuchu – skrypt (np. zadanie cykliczne) wykryje problem bez parsowania.
         return 0 if checkpoint["chain_valid"] else 1
 
+    if args.command == "keycloak-provision":
+        return _keycloak_provision(args.dry_run)
+
     if args.command == "seed-threats":
         with SessionLocal() as db:
             added = seed_threats(db)
@@ -75,6 +82,34 @@ def main(argv: list[str] | None = None) -> int:
     if warning:
         # Konto i tak powstaje: CLI to ścieżka awaryjna, nie wolno jej blokować.
         print(f"Uwaga: {warning}", file=sys.stderr)
+    return 0
+
+
+
+def _keycloak_provision(dry_run: bool) -> int:
+    from app.core.config import settings
+    from app.identity.keycloak_admin import KeycloakAdmin, KeycloakAdminError, provision
+
+    if not settings.keycloak_admin_password:
+        print("Błąd: ustaw KEYCLOAK_ADMIN_PASSWORD (hasło konta administracyjnego Keycloaka)", file=sys.stderr)
+        return 1
+    try:
+        admin = KeycloakAdmin(settings.keycloak_admin_url, settings.keycloak_admin_user, settings.keycloak_admin_password)
+        with SessionLocal() as db:
+            results = provision(db, admin, dry_run=dry_run)
+    except (KeycloakAdminError, OSError) as exc:
+        print(f"Błąd: {exc}", file=sys.stderr)
+        return 1
+    labels = {"created": "utworzono", "exists": "już jest", "mfa_required": "wymuszono konfigurację TOTP",
+              "planned": "do utworzenia"}
+    for r in results:
+        line = f"{r.email:40} {labels[r.status]}"
+        if r.temporary_password:
+            line += f"  hasło tymczasowe: {r.temporary_password}"
+        print(line)
+    if any(r.temporary_password for r in results):
+        print()
+        print("Przekaż hasła tymczasowe bezpiecznym kanałem; przy pierwszym logowaniu trzeba je zmienić.")
     return 0
 
 

@@ -1,8 +1,10 @@
 """Operacje na kontach użytkowników (transakcyjne, z wpisem w audit logu)."""
 import logging
+import secrets
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
@@ -10,7 +12,7 @@ from app.audit.models import AuditAction
 from app.core.config import settings
 from app.core.errors import ensure
 from app.core.logging import log_event, security_logger
-from app.core.errors import BadRequest, Conflict, NotFound, Unprocessable
+from app.core.errors import BadRequest, Conflict, Forbidden, NotFound, Unprocessable
 from app.identity import lockout, security
 from app.identity.dependencies import subject_of
 from app.identity.models import Role, User
@@ -115,12 +117,18 @@ def create_user(db: Session, actor: User, payload: UserCreate) -> User:
     ensure(subject_of(actor), Action.USER_GRANT_ROLE, RoleGrantFacts(target_id=None, role=payload.role))
     if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
         raise Conflict("Użytkownik o tym adresie e-mail już istnieje", field="email")
+    oidc_mode = settings.auth_mode == "oidc"
+    if oidc_mode and payload.password is not None:
+        raise Unprocessable("Hasłami zarządza Keycloak (AUTH_MODE=oidc) – ustaw je albo zresetuj w konsoli Keycloaka", field="password")
+    if not oidc_mode and payload.password is None:
+        raise Unprocessable("Podaj hasło startowe", field="password")
     user = User(
         email=payload.email,
         full_name=payload.full_name,
         role=payload.role,
-        hashed_password=security.hash_password(payload.password),
-        must_change_password=True,   # hasło startowe zna administrator
+        # Przy Keycloaku hasło w aplikacji nie istnieje: zapisujemy hash losowego sekretu, którego nikt nie zna.
+        hashed_password=security.hash_password(payload.password or secrets.token_urlsafe(32)),
+        must_change_password=not oidc_mode,   # hasło startowe zna administrator
     )
     db.add(user)
     audit.record(db, actor=actor, action=AuditAction.CREATE, entity=user)
@@ -227,6 +235,8 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
         ensure_responsibilities_allow(db, user, new_role=changes.get("role", user.role), deactivate=deactivates)
         ensure_board_remains(db, user)
 
+    if "password" in changes and settings.auth_mode == "oidc":
+        raise Conflict("Hasłami zarządza Keycloak (AUTH_MODE=oidc) – ustaw je albo zresetuj w konsoli Keycloaka", field="password")
     if "password" in changes:
         user.hashed_password = security.hash_password(changes.pop("password"))
         # Nowe hasło to także sposób na odblokowanie konta po serii nieudanych logowań.
@@ -243,8 +253,51 @@ def update_user(db: Session, actor: User, user_id: int, payload: UserUpdate) -> 
     return user
 
 
+# ───────────────────────────── Logowanie przez Keycloak (OIDC) ─────────────────────────────
+def user_for_oidc_claims(db: Session, claims: dict) -> User:
+    """Konto aplikacji dla tokenu z Keycloaka.
+
+    Najpierw po `sub` (konto już powiązane). Przy pierwszym logowaniu – po zweryfikowanym e-mailu konta,
+    które założył administrator; wiązanie zostaje w audit logu. Konta same się nie tworzą: kto nie ma konta
+    w aplikacji, nie wejdzie, nawet jeśli istnieje w Keycloaku.
+    """
+    sub = claims["sub"]
+    user = db.scalar(select(User).where(User.external_id == sub))
+    if user is not None:
+        return user
+
+    email = str(claims.get("email") or "").strip().lower()
+    if not email or claims.get("email_verified") is not True:
+        raise Forbidden("Adres e-mail w Keycloaku nie jest zweryfikowany – konta nie da się powiązać",
+                        code="email_not_verified")
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    if user is None:
+        raise Forbidden("Brak konta w RiskLedger dla tego logowania – poproś administratora o założenie konta",
+                        code="account_not_provisioned")
+    if user.external_id is not None:
+        # Ten e-mail jest już powiązany z innym kontem Keycloaka (np. konto w Keycloaku założone od nowa).
+        raise Forbidden("Konto RiskLedger jest powiązane z innym logowaniem – poproś administratora o wyjaśnienie",
+                        code="account_linked_elsewhere")
+
+    before = audit.snapshot(user)
+    user.external_id = sub
+    audit.record(db, actor=user, action=AuditAction.UPDATE, entity=user, before=before)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Dwa pierwsze żądania naraz: drugie przegrywa na UNIQUE i bierze konto powiązane przez pierwsze.
+        db.rollback()
+        user = db.scalar(select(User).where(User.external_id == sub))
+        if user is None:
+            raise
+    log_event(security_logger, logging.INFO, "oidc_account_linked", user_id=user.id)
+    return user
+
+
 def change_own_password(db: Session, user: User, payload: PasswordChange) -> None:
     """Zmiana własnego hasła przez właściciela konta; zdejmuje wymóg zmiany po resecie."""
+    if settings.auth_mode == "oidc":
+        raise Conflict("Hasłami zarządza Keycloak (AUTH_MODE=oidc) – ustaw je albo zresetuj w konsoli Keycloaka")
     if not security.verify_password(payload.current_password, user.hashed_password):
         raise BadRequest("Obecne hasło jest nieprawidłowe", field="current_password")
     if payload.new_password == payload.current_password:
@@ -269,7 +322,7 @@ def present(target: User, actor: User) -> UserRead:
         "change_role": edit and not is_self,
         "change_active": edit and not is_self,
         # Własne hasło zmienia się przez /auth/change-password, z podaniem obecnego.
-        "reset_password": edit and not is_self and target.is_active,
+        "reset_password": edit and not is_self and target.is_active and settings.auth_mode == "local",
         "request_role": permissions.authorize(
             subject, Action.ROLE_REQUEST_CREATE, RoleRequestFacts(target_id=target.id, requested_role=target.role),
         ).allowed and target.is_active,
@@ -313,7 +366,10 @@ def present_me(user: User) -> MeRead:
             subject, Action.DELEGATION_CREATE, DelegationFacts(delegator_id=0, delegate_id=0),
         ).allowed,
     }
-    return MeRead(**present(user, user).model_dump(), abilities=abilities)
+    me = present(user, user).model_dump()
+    # Flaga z trybu lokalnego nic nie znaczy, gdy hasłami zarządza Keycloak (frontend nie pokaże formularza zmiany).
+    me["must_change_password"] = user.must_change_password and settings.auth_mode == "local"
+    return MeRead(**me, abilities=abilities)
 
 
 def my_responsibilities(db: Session, user: User) -> dict[str, list[dict]]:

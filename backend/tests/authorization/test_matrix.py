@@ -264,6 +264,7 @@ ENDPOINTS: dict[Action, Any] = {
 OUTSIDE_MATRIX = {
     ("POST", "/api/v1/auth/login"), ("GET", "/api/v1/auth/me"), ("GET", "/api/v1/auth/me/responsibilities"),
     ("POST", "/api/v1/auth/change-password"),
+    ("GET", "/api/v1/auth/config"),   # publiczne: sposób logowania dla frontendu
     ("GET", "/api/v1/plans/annex-a-controls"),   # dane referencyjne
     ("GET", "/health"),
 }

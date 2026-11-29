@@ -11,7 +11,7 @@ from app.identity import delegations, role_requests, security, service
 from app.identity.dependencies import AuthenticatedUser, CurrentUser, permit
 from app.identity.models import RoleRequestStatus, User
 from app.identity.schemas import (
-    DelegationCreate, DelegationRead,
+    AuthConfig, DelegationCreate, DelegationRead,
     PasswordChange, ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
     MeRead, UserCreate, UserDirectoryEntry, UserRead, UserUpdate,
 )
@@ -29,7 +29,11 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Db):
     """Logowanie formularzem OAuth2: w polu `username` podaj e-mail.
 
     Po serii nieudanych prób konto jest czasowo blokowane (ustawienia `login_*` w konfiguracji).
+    Przy logowaniu przez Keycloak (AUTH_MODE=oidc) endpoint jest wyłączony (404).
     """
+    if settings.auth_mode != "local":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Logowanie hasłem jest wyłączone – zaloguj się przez Keycloak")
     user = service.authenticate(db, form.username, form.password)
 
     # Ten sam komunikat dla złego hasła, nieznanego e-maila, konta nieaktywnego i zablokowanego –
@@ -49,6 +53,14 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Db):
         expires_minutes=settings.access_token_expire_minutes,
     )
     return Token(access_token=token, expires_in=settings.access_token_expire_minutes * 60)
+
+
+@auth_router.get("/config", response_model=AuthConfig)
+def auth_config():
+    """Sposób logowania dla frontendu (bez uwierzytelnienia): tryb i dane klienta OIDC. Nic poufnego."""
+    if settings.auth_mode == "oidc":
+        return AuthConfig(mode="oidc", issuer=settings.oidc_issuer, client_id=settings.oidc_client_id)
+    return AuthConfig(mode="local")
 
 
 @auth_router.get("/me", response_model=MeRead)

@@ -29,6 +29,15 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-grc}:${POSTGRES_PASSWORD:-grc_secret}@db:5432/${POSTGRES_DB:-grc}
       CORS_ORIGINS: '["http://localhost:5173"]'
       JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
+      # Logowanie: oidc = Keycloak (domyślnie), local = hasła w aplikacji (testy, awaryjnie).
+      AUTH_MODE: ${AUTH_MODE:-oidc}
+      # Wystawca tokenu jak widzi go przeglądarka; klucze backend pobiera wewnątrz sieci Dockera.
+      OIDC_ISSUER: http://localhost:8080/realms/riskledger
+      OIDC_JWKS_URL: http://keycloak:8080/realms/riskledger/protocol/openid-connect/certs
+      OIDC_AUDIENCE: riskledger-api
+      OIDC_CLIENT_ID: riskledger-frontend
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak_dev_admin}
     depends_on:
       db:
         condition: service_healthy
@@ -52,5 +61,31 @@ services:
       - ./frontend:/app
       - /app/node_modules   # node_modules z obrazu, nie z hosta (inne binarki Windows/Linux)
 
+  # Tożsamość (OIDC). Tryb deweloperski: baza H2 w wolumenie, realm importowany z pliku przy pierwszym starcie.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1
+    container_name: grc_keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak_dev_admin}   # tylko development
+      # Stały adres publiczny: wystawca (iss) w tokenie jest ten sam niezależnie od tego, skąd przyszło żądanie.
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"   # backend łączy się przez http://keycloak:8080
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # Obraz nie ma curla: zapytanie HTTP do endpointu zdrowia na porcie zarządzania przez /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
 volumes:
   pgdata:
+  keycloak-data:

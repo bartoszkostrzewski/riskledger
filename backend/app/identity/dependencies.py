@@ -1,7 +1,7 @@
 """Zależności FastAPI do uwierzytelniania i RBAC.
 
-To jedyne miejsce, które wie, skąd pochodzi tożsamość. Przy przejściu na Keycloak
-zmieni się wnętrze get_current_user (walidacja przez JWKS), a endpointy zostaną bez zmian.
+To jedyne miejsce, które wie, skąd pochodzi tożsamość: lokalny token (AUTH_MODE=local) albo token
+z Keycloaka sprawdzany kluczem z JWKS (AUTH_MODE=oidc). Endpointy nie zależą od trybu.
 """
 from datetime import date
 from typing import Annotated
@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.errors import Forbidden
 from app import permissions
-from app.identity import security
+from app.identity import mfa, oidc, security
 from app.identity.models import Delegation, User
 from app.permissions import Action, Subject
 
@@ -31,6 +31,34 @@ def _unauthorized(detail: str = "Nieprawidłowe lub wygasłe dane uwierzytelniaj
 
 
 PASSWORD_CHANGE_REQUIRED = "password_change_required"
+MFA_REQUIRED = "mfa_required"
+
+
+def _user_from_local_token(db: Session, token: str) -> User | None:
+    """Tryb local: token HS256 wystawiony przez /auth/login."""
+    try:
+        claims = security.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
+        user_id = int(claims["sub"])
+    except (security.InvalidTokenError, KeyError, ValueError):
+        raise _unauthorized()
+    return db.get(User, user_id)
+
+
+def _user_from_oidc(db: Session, token: str) -> User | None:
+    """Tryb oidc: token z Keycloaka. Rolę i aktywność bierzemy z bazy aplikacji, nie z tokenu."""
+    try:
+        claims = oidc.decode_token(token)
+    except oidc.InvalidToken:
+        raise _unauthorized()
+    except oidc.ProviderUnavailable:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Usługa logowania (Keycloak) jest niedostępna – spróbuj za chwilę")
+    # Import lokalny: serwis kont importuje ten moduł (subject_of).
+    from app.identity.service import user_for_oidc_claims
+    user = user_for_oidc_claims(db, claims)
+    if user.is_active and not mfa.mfa_satisfied(user.role, claims.get("amr")):
+        raise Forbidden(mfa.MFA_REQUIRED_MESSAGE, code=MFA_REQUIRED)
+    return user
 
 
 def get_authenticated_user(
@@ -39,15 +67,10 @@ def get_authenticated_user(
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     """Ważny token i aktywne konto. Nie sprawdza wymuszonej zmiany hasła – patrz get_current_user."""
-    try:
-        claims = security.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
-        user_id = int(claims["sub"])
-    except (security.InvalidTokenError, KeyError, ValueError):
-        raise _unauthorized()
+    user = _user_from_oidc(db, token) if settings.auth_mode == "oidc" else _user_from_local_token(db, token)
 
     # Użytkownika czytamy z bazy przy każdym żądaniu: dezaktywacja konta lub zmiana roli
     # działa od razu, mimo że token jest jeszcze ważny.
-    user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise _unauthorized()
     request.state.user_id = user.id   # tylko id – do logu technicznego (core/logging.py)
@@ -65,7 +88,8 @@ def get_current_user(user: AuthenticatedUser) -> User:
 
     Blokadę sprawdzamy tutaj, a nie w poszczególnych endpointach, więc nowy endpoint nie może jej przypadkiem ominąć.
     """
-    if user.must_change_password:
+    # Przy logowaniu przez Keycloak hasłami zarządza Keycloak – flaga z trybu lokalnego nie obowiązuje.
+    if user.must_change_password and settings.auth_mode == "local":
         raise Forbidden(
             "Hasło zostało nadane przez administratora. Zmień je, aby korzystać z aplikacji",
             code=PASSWORD_CHANGE_REQUIRED,

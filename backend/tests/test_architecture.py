@@ -13,6 +13,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 PURE = [
     "permissions",
     "identity/roles.py",
+    "identity/mfa.py",
     "identity/security.py",
     "identity/lockout.py",
     "risks/scoring.py",

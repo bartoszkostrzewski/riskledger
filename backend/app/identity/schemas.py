@@ -72,7 +72,8 @@ class UserCreate(BaseModel):
     email: NormalizedEmail
     full_name: str = Field(min_length=2, max_length=120)
     role: Role
-    password: Password
+    # Wymagane w trybie local; przy Keycloaku (oidc) hasło ustawia się w Keycloaku, więc pole zostaje puste.
+    password: Password | None = None
 
 
 class PasswordChange(BaseModel):
@@ -189,3 +190,10 @@ class DelegationRead(BaseModel):
     revoked_at: datetime | None
     my_relation: list[str] = Field(default_factory=list, description="delegator (zastępowany) albo delegate (zastępca)")
     can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (revoke)")
+
+
+class AuthConfig(BaseModel):
+    """Jak logować się do aplikacji: hasłem w aplikacji (local) albo przez Keycloak (oidc, Authorization Code + PKCE)."""
+    mode: Literal["local", "oidc"]
+    issuer: str | None = Field(default=None, description="Adres realmu Keycloaka (OIDC authority)")
+    client_id: str | None = Field(default=None, description="Publiczny klient frontendu")

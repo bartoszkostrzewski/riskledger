@@ -29,6 +29,18 @@ class Settings(BaseSettings):
     # Raporty PDF: daty i godziny w strefie organizacji (w bazie i API wszystko jest w UTC).
     report_timezone: str = "Europe/Warsaw"
 
+    # Logowanie: "local" – hasła w aplikacji (testy, tryb awaryjny), "oidc" – Keycloak (docker-compose).
+    auth_mode: Literal["local", "oidc"] = "local"
+    # Wystawca jak w tokenie (adres widziany z przeglądarki) i adres kluczy osiągalny z backendu.
+    oidc_issuer: str = "http://localhost:8080/realms/riskledger"
+    oidc_jwks_url: str = "http://localhost:8080/realms/riskledger/protocol/openid-connect/certs"
+    oidc_audience: str = "riskledger-api"
+    oidc_client_id: str = "riskledger-frontend"   # klient publiczny frontendu (PKCE), podawany w /auth/config
+    # Konto administracyjne Keycloaka do zakładania kont (CLI keycloak-provision); w compose tylko development.
+    keycloak_admin_url: str = "http://localhost:8080"
+    keycloak_admin_user: str = "admin"
+    keycloak_admin_password: str | None = None
+
     @model_validator(mode="after")
     def _refuse_dev_secret_in_production(self) -> "Settings":
         # Z jawnym sekretem każdy mógłby podpisać sobie token dowolnego użytkownika, także admina.

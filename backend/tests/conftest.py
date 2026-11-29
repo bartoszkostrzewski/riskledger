@@ -20,6 +20,13 @@ from app.identity import security
 from app.risks import scoring
 
 
+@pytest.fixture(autouse=True)
+def local_auth_mode(monkeypatch):
+    """Testy logują się lokalnym tokenem niezależnie od AUTH_MODE kontenera (w compose: oidc).
+    Tryb oidc sprawdzają osobne testy z własnym kluczem RSA (tests/api/test_oidc.py)."""
+    monkeypatch.setattr(settings, "auth_mode", "local")
+
+
 @pytest.fixture
 def engine():
     # StaticPool: wszystkie połączenia współdzielą tę samą bazę w pamięci.
