@@ -7,7 +7,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import OAuth2AuthorizationCodeBearer, OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
@@ -19,7 +19,16 @@ from app.identity import mfa, oidc, security
 from app.identity.models import Delegation, User
 from app.permissions import Action, Subject
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+# Oba schematy czytają ten sam nagłówek Authorization: Bearer; różnią się tylko tym, jak Swagger zdobywa token
+# (formularz hasła albo logowanie w Keycloaku z PKCE).
+oauth2_scheme = (
+    OAuth2AuthorizationCodeBearer(
+        authorizationUrl=f"{settings.oidc_issuer}/protocol/openid-connect/auth",
+        tokenUrl=f"{settings.oidc_issuer}/protocol/openid-connect/token",
+    )
+    if settings.auth_mode == "oidc"
+    else OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+)
 
 
 def _unauthorized(detail: str = "Nieprawidłowe lub wygasłe dane uwierzytelniające") -> HTTPException:

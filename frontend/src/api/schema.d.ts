@@ -16,8 +16,29 @@ export interface paths {
          * @description Logowanie formularzem OAuth2: w polu `username` podaj e-mail.
          *
          *     Po serii nieudanych prób konto jest czasowo blokowane (ustawienia `login_*` w konfiguracji).
+         *     Przy logowaniu przez Keycloak (AUTH_MODE=oidc) endpoint jest wyłączony (404).
          */
         post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auth Config
+         * @description Sposób logowania dla frontendu (bez uwierzytelnienia): tryb i dane klienta OIDC. Nic poufnego.
+         */
+        get: operations["auth_config_api_v1_auth_config_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1658,6 +1679,27 @@ export interface components {
              */
             verified_at: string;
         };
+        /**
+         * AuthConfig
+         * @description Jak logować się do aplikacji: hasłem w aplikacji (local) albo przez Keycloak (oidc, Authorization Code + PKCE).
+         */
+        AuthConfig: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "local" | "oidc";
+            /**
+             * Issuer
+             * @description Adres realmu Keycloaka (OIDC authority)
+             */
+            issuer?: string | null;
+            /**
+             * Client Id
+             * @description Publiczny klient frontendu
+             */
+            client_id?: string | null;
+        };
         /** Body_login_api_v1_auth_login_post */
         Body_login_api_v1_auth_login_post: {
             /** Grant Type */
@@ -2942,7 +2984,7 @@ export interface components {
             full_name: string;
             role: components["schemas"]["Role"];
             /** Password */
-            password: string;
+            password?: string | null;
         };
         /**
          * UserDirectoryEntry
@@ -3071,6 +3113,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auth_config_api_v1_auth_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfig"];
                 };
             };
         };

@@ -18,25 +18,55 @@ Migracje bazy uruchamiają się automatycznie przy starcie kontenera `backend`.
 - Swagger UI: http://localhost:8000/docs
 - Healthcheck: http://localhost:8000/health
 - Frontend: http://localhost:5173
+- Keycloak (logowanie): http://localhost:8080 – konsola administracyjna `admin` / `KEYCLOAK_ADMIN_PASSWORD`
+  (w developmencie domyślnie `keycloak_dev_admin`; poza developmentem ustaw własne w `.env`)
 
-## Pierwsze logowanie
+## Logowanie (Keycloak)
 
-Po starcie baza nie ma żadnych kont. Utwórz pierwszego administratora (hasło min. 12 znaków, wpisywane niewidocznie):
+Tożsamość potwierdza **Keycloak** (OIDC, Authorization Code + PKCE), a **role i uprawnienia są w aplikacji**
+(wnioski o role, zarząd, RBAC – bez zmian). Realm `riskledger` importuje się z `keycloak/realm-riskledger.json`
+przy pierwszym starcie: tokeny dostępowe na 5 minut odnawiane w tle, blokada po 10 nieudanych próbach,
+hasło min. 12 znaków, zdarzenia logowania zapisywane w Keycloaku.
+
+- Konta **zakłada administrator w aplikacji** – nie powstają same przy logowaniu. Przy pierwszym logowaniu
+  konto Keycloaka wiąże się z kontem aplikacji po zweryfikowanym e-mailu (`users.external_id`); wiązanie trafia do audit logu.
+- **Administrator** musi logować się z drugim składnikiem (kod TOTP z aplikacji w telefonie). Backend sprawdza to
+  w tokenie (claim `amr`), więc bez kodu administrator nie dostanie się do API.
+- Token jest tylko w pamięci przeglądarki; po odświeżeniu strony sesję przywraca ciche logowanie w Keycloaku.
+
+### Pierwsze konta
+
+Po starcie baza nie ma żadnych kont. Utwórz pierwszego administratora i pierwszego członka zarządu
+(to on zatwierdza wnioski o role uprzywilejowane). Hasło, o które pytają, służy tylko trybowi awaryjnemu `local`:
 
 ```powershell
 docker compose exec backend python -m app.cli create-admin --email admin@firma.pl --name "Imię Nazwisko"
-```
-
-Następnie utwórz pierwszego członka zarządu (to on zatwierdza wnioski o role uprzywilejowane):
-
-```powershell
 docker compose exec backend python -m app.cli create-board-member --email prezes@firma.pl --name "Imię Nazwisko"
 ```
 
-W Swaggerze kliknij **Authorize** i podaj e-mail (pole `username`) oraz hasło. Kolejne konta zakłada admin
-przez `POST /api/v1/users`. Konta się nie usuwa, tylko dezaktywuje (`PATCH` z `"is_active": false`).
-Konta utworzone z CLI trafiają do audit logu z autorem „system”.
-Token jest ważny 8 godzin (`ACCESS_TOKEN_EXPIRE_MINUTES`); poza developmentem ustaw własny `JWT_SECRET` w `.env`.
+Następnie załóż tym osobom konta w Keycloaku (to samo po każdym nowym koncie w aplikacji):
+
+```powershell
+docker compose exec backend python -m app.cli keycloak-provision --dry-run   # podgląd
+docker compose exec backend python -m app.cli keycloak-provision
+```
+
+Polecenie wypisze **hasła tymczasowe** (przekaż je bezpiecznym kanałem). Przy pierwszym logowaniu Keycloak
+każe ustawić własne hasło, a administratorowi także skonfigurować TOTP (np. Google Authenticator, Aegis,
+1Password). Zaraz po konfiguracji TOTP administrator loguje się **jeszcze raz**, tym razem z kodem – dopiero to
+logowanie spełnia wymóg drugiego składnika.
+
+Kolejne konta zakłada admin w aplikacji (bez hasła), a potem uruchamia `keycloak-provision`. Konta się nie usuwa,
+tylko dezaktywuje – dezaktywacja w aplikacji działa od razu, także przy ważnym tokenie Keycloaka.
+
+W Swaggerze **Authorize** loguje przez Keycloak (klient `riskledger-frontend`, PKCE).
+
+### Tryb awaryjny: hasła w aplikacji
+
+`AUTH_MODE=local` (w `.env`) wraca do logowania hasłem w aplikacji: `POST /api/v1/auth/login`, token na 8 godzin
+(`ACCESS_TOKEN_EXPIRE_MINUTES`), wymuszona zmiana hasła po resecie i blokada po nieudanych próbach. Na tym trybie
+działają też testy, więc nie potrzebują Keycloaka. Poza developmentem ustaw własny `JWT_SECRET` w `.env`.
+W trybie `oidc` (domyślnym w compose) logowanie hasłem, zmiana i reset hasła w aplikacji są wyłączone.
 
 ## Role
 

@@ -18,7 +18,12 @@ from app.threats import router as threats
 configure_logging()
 
 # Schemat bazy tworzą wyłącznie migracje Alembic (uruchamiane w entrypoincie kontenera).
-app = FastAPI(title=settings.app_name, version="0.1.0")
+app = FastAPI(
+    title=settings.app_name, version="0.1.0",
+    # Przycisk Authorize w Swaggerze przy logowaniu przez Keycloak: klient publiczny frontendu z PKCE.
+    swagger_ui_init_oauth={"clientId": settings.oidc_client_id, "usePkceWithAuthorizationCodeGrant": True,
+                           "scopes": "openid"} if settings.auth_mode == "oidc" else None,
+)
 
 app.middleware("http")(request_logging)
 

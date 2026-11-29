@@ -35,17 +35,17 @@ async function logIn(me: Me, extraRoutes = {}) {
   mockApi({ ...loginRoutes(me), ...extraRoutes });
   renderApp("/login");
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText("E-mail"), me.email);
+  await user.type(await screen.findByLabelText("E-mail"), me.email);
   await user.type(screen.getByLabelText("Hasło"), "poprawne-haslo");
   await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
   return user;
 }
 
 describe("logowanie", () => {
-  it("bez sesji każda trasa prowadzi do logowania", () => {
+  it("bez sesji każda trasa prowadzi do logowania", async () => {
     mockApi({});
     renderApp("/risks");
-    expect(screen.getByRole("button", { name: "Zaloguj się" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Zaloguj się" })).toBeInTheDocument();
   });
 
   it("po zalogowaniu trafiamy do panelu swojej roli", async () => {
@@ -67,7 +67,8 @@ describe("logowanie", () => {
   it("wysyła dane jako formularz OAuth2 (username, password)", async () => {
     await logIn(makeMe());
     await screen.findByRole("link", { name: /^Panel:/ });
-    const [, init] = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0];
+    const calls = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls;
+    const [, init] = calls.find(([url]) => String(url).endsWith("/api/v1/auth/login"))!;
     const body = new URLSearchParams(String(init.body));
     expect(body.get("username")).toBe("rm@firma.pl");
     expect(body.get("password")).toBe("poprawne-haslo");
@@ -77,7 +78,7 @@ describe("logowanie", () => {
     mockApi({ "POST /api/v1/auth/login": { status: 401, body: { detail: "Nieprawidłowy e-mail lub hasło" } } });
     renderApp("/login");
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("E-mail"), "ktos@firma.pl");
+    await user.type(await screen.findByLabelText("E-mail"), "ktos@firma.pl");
     await user.type(screen.getByLabelText("Hasło"), "zle-haslo");
     await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Nieprawidłowy e-mail lub hasło");

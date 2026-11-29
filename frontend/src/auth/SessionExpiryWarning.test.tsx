@@ -16,7 +16,7 @@ async function logInWithTokenFor(minutes: number) {
   });
   render(<MemoryRouter initialEntries={["/login"]}><SessionProvider><App /></SessionProvider></MemoryRouter>);
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  await user.type(screen.getByLabelText("E-mail"), "jan@firma.pl");
+  await user.type(await screen.findByLabelText("E-mail"), "jan@firma.pl");
   await user.type(screen.getByLabelText("Hasło"), "poprawne-haslo");
   await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
   await screen.findByRole("link", { name: /^Panel:/ });

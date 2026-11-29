@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { apiPost } from "../../api/client";
 import type { Role, User, UserCreate } from "../../api/types";
 import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
+import { useSession } from "../../auth/session";
 import { Field, FormActions, FormError } from "../../shared/form";
 import { ROLE_LABEL } from "../../shared/lib/labels";
 import { useSubmit } from "../../shared/lib/useSubmit";
@@ -12,6 +13,8 @@ const PASSWORD_MIN = 12; // zgodnie z backendem (identity/schemas.py: PASSWORD_M
 
 export function CreateUserForm({ onCreated }: { onCreated: (user: User) => void }) {
   const [form, setForm] = useState<UserCreate>(EMPTY);
+  // Przy Keycloaku hasło ustawia się w Keycloaku (polecenie keycloak-provision), a nie w aplikacji.
+  const keycloak = useSession().mode === "oidc";
   const submit = useSubmit();
   const err = submit.fieldError;
 
@@ -23,7 +26,7 @@ export function CreateUserForm({ onCreated }: { onCreated: (user: User) => void 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     void submit.run(async () => {
-      const user = await apiPost<User>("/api/v1/users", form);
+      const user = await apiPost<User>("/api/v1/users", keycloak ? { ...form, password: null } : form);
       setForm(EMPTY);
       onCreated(user);
     });
@@ -46,13 +49,20 @@ export function CreateUserForm({ onCreated }: { onCreated: (user: User) => void 
           </select>
         )}
       </Field>
-      <Field label="Hasło startowe" error={err("password")}
-        hint={`Min. ${PASSWORD_MIN} znaków. Przekaż je użytkownikowi bezpiecznym kanałem.`}>
-        {(c) => (
-          <input {...c} type="password" required minLength={PASSWORD_MIN} maxLength={128} autoComplete="new-password"
-            value={form.password} onChange={(e) => set("password", e.target.value)} />
-        )}
-      </Field>
+      {keycloak ? (
+        <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Logowanie przez Keycloak: po utworzeniu konta uruchom <code>python -m app.cli keycloak-provision</code> –
+          założy konto w Keycloaku z hasłem tymczasowym do przekazania tej osobie.
+        </p>
+      ) : (
+        <Field label="Hasło startowe" error={err("password")}
+          hint={`Min. ${PASSWORD_MIN} znaków. Przekaż je użytkownikowi bezpiecznym kanałem.`}>
+          {(c) => (
+            <input {...c} type="password" required minLength={PASSWORD_MIN} maxLength={128} autoComplete="new-password"
+              value={form.password ?? ""} onChange={(e) => set("password", e.target.value)} />
+          )}
+        </Field>
+      )}
       <FormActions busy={submit.busy} label="Utwórz konto" className="[&>button]:w-full" />
     </form>
   );

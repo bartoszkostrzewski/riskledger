@@ -15,10 +15,15 @@ type Handler = MockResponse | ((request: { url: URL; init: RequestInit }) => Moc
  * `routes`: klucz "METODA /ścieżka" (bez query) → odpowiedź. Nieznana trasa → 404, żeby test nie przeszedł
  * przypadkiem na danych, których nikt nie zadeklarował. Zwraca mock `fetch` do sprawdzania wywołań.
  */
+const DEFAULT_ROUTES: Record<string, Handler> = {
+  "GET /api/v1/auth/config": { body: { mode: "local", issuer: null, client_id: null } },
+};
+
 export function mockApi(routes: Record<string, Handler>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
-    const handler = routes[`${init.method ?? "GET"} ${url.pathname}`];
+    // Sposób logowania: domyślnie hasło w aplikacji, chyba że test poda własną odpowiedź.
+    const handler = routes[`${init.method ?? "GET"} ${url.pathname}`] ?? DEFAULT_ROUTES[`${init.method ?? "GET"} ${url.pathname}`];
     const response = typeof handler === "function" ? handler({ url, init }) : handler;
     const { status = 200, body = null, headers = {} } = response ?? { status: 404, body: { detail: "Nie ma takiej trasy w teście" } };
     return new Response(status === 204 ? null : JSON.stringify(body), {

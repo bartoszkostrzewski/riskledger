@@ -1,19 +1,74 @@
-import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Navigate, useLocation } from "react-router";
 
 import { ApiError } from "../../api/client";
 import { HOME_BY_ROLE } from "../../auth/roles";
 import { useSession } from "../../auth/session";
 
+/** Wspólny wygląd ekranu logowania (ciemne tło, nazwa aplikacji). */
+function LoginShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-900 px-4">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 text-center text-white">
+          <h1 className="text-2xl font-semibold">RiskLedger</h1>
+          <p className="text-sm text-slate-400">Rejestr aktywów i ryzyk · ISO/IEC 27001</p>
+        </div>
+        <div className="space-y-4 rounded-xl bg-white p-6 shadow-lg">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Logowanie: przez Keycloak (oidc) albo hasłem w aplikacji (local) – według konfiguracji z API. */
 export default function LoginPage() {
-  const { user, notice, login } = useSession();
+  const { user, mode } = useSession();
+  // Każda rola ma jeden panel, więc po zalogowaniu zawsze trafiamy do panelu swojej roli.
+  if (user) return <Navigate to={HOME_BY_ROLE[user.role]} replace />;
+  if (mode === null) return <LoginShell><p className="text-center text-sm text-slate-600">Ładowanie…</p></LoginShell>;
+  return mode === "oidc" ? <KeycloakLogin /> : <PasswordLogin />;
+}
+
+function KeycloakLogin() {
+  const { notice, loginWithKeycloak } = useSession();
+  const location = useLocation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const returnTo = (location.state as { from?: string } | null)?.from ?? "/";
+
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithKeycloak(returnTo);
+    } catch {
+      setError("Usługa logowania (Keycloak) jest niedostępna. Spróbuj za chwilę.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <LoginShell>
+      {notice && <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{notice}</p>}
+      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <p className="text-sm text-slate-600">
+        Logowanie odbywa się w Keycloaku – firmowej usłudze tożsamości. Administrator loguje się dodatkowo kodem
+        z aplikacji uwierzytelniającej (TOTP).
+      </p>
+      <button type="button" onClick={start} disabled={busy}
+        className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60">
+        {busy ? "Przekierowanie…" : "Zaloguj się przez Keycloak"}
+      </button>
+    </LoginShell>
+  );
+}
+
+function PasswordLogin() {
+  const { notice, login } = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  // Każda rola ma jeden panel, więc po zalogowaniu zawsze trafiamy do panelu swojej roli.
-  if (user) return <Navigate to={HOME_BY_ROLE[user.role]} replace />;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();

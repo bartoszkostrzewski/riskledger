@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import type { Role } from "../api/types";
 import { HOME_BY_ROLE } from "../auth/roles";
@@ -22,11 +22,16 @@ import BoardDashboard from "../features/dashboards/BoardDashboard";
 import ChangePasswordPage from "../features/account/ChangePasswordPage";
 import EmployeeDashboard from "../features/dashboards/EmployeeDashboard";
 import LoginPage from "../features/account/LoginPage";
+import KeycloakCallback from "../features/account/KeycloakCallback";
+import { CALLBACK_PATH } from "../auth/oidc";
 import RiskManagerDashboard from "../features/dashboards/RiskManagerDashboard";
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { user } = useSession();
-  if (!user) return <Navigate to="/login" replace />;
+  const { user, mode } = useSession();
+  const location = useLocation();
+  // Przy Keycloaku sesja może się jeszcze przywracać (ciche logowanie po odświeżeniu) – nie wyrzucamy na logowanie.
+  if (mode === null) return <p className="p-8 text-center text-sm text-slate-500">Ładowanie…</p>;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   // Hasło od administratora: API i tak odrzuci inne operacje, więc od razu pokazujemy formularz zmiany.
   if (user.must_change_password) return <ChangePasswordPage />;
   return <>{children}</>;
@@ -69,6 +74,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path={CALLBACK_PATH} element={<KeycloakCallback />} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<HomeRedirect />} />
         <Route path="admin" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
