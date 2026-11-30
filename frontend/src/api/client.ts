@@ -7,7 +7,7 @@ let onUnauthorized: (() => void) | null = null;
 let onPasswordChangeRequired: (() => void) | null = null;
 
 /** Kod błędu z API, gdy hasło nadane przez administratora trzeba najpierw zmienić. */
-export const PASSWORD_CHANGE_REQUIRED = "password_change_required";
+const PASSWORD_CHANGE_REQUIRED = "password_change_required";
 
 export const setAccessToken = (token: string | null) => {
   accessToken = token;

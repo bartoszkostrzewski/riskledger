@@ -16,7 +16,7 @@ export function useApi<T>(path: string, initial: T) {
 const EMPTY_PAGE: Paged<never> = { items: [], total: 0 };
 
 /** Strona listy z API (`skip`/`limit` w `path`) z liczbą wszystkich pasujących rekordów. */
-export function usePagedApi<T>(path: string) {
+function usePagedApi<T>(path: string) {
   return useLoader<Paged<T>>(path, EMPTY_PAGE, (signal) => apiGetPage<T>(path, signal));
 }
 

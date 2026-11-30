@@ -54,7 +54,7 @@ export function FormError({ error, fieldMessages }: { error: string | null; fiel
   return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{text}</p>;
 }
 
-export const secondaryButtonClass =
+const secondaryButtonClass =
   "rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60";
 
 /** Przyciski formularza: wysłanie (wyłączone w trakcie zapisu) i opcjonalnie anulowanie. */

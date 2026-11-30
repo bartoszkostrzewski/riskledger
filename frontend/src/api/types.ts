@@ -45,12 +45,6 @@ export type AuditVerifyResult = Schemas["AuditVerifyRead"];
 /** Wniosek o rolę uprzywilejowaną: składa admin, rozpatruje członek zarządu. */
 export type RoleRequest = Schemas["RoleRequestRead"];
 
-/**
- * Pole `can` z API: co bieżący użytkownik może zrobić z obiektem (np. { edit: true, archive: false }).
- * To wskazówka dla UI – liczona przez ten sam silnik co autoryzacja, ale zapis i tak sprawdza API.
- */
-export type Can = NonNullable<User["can"]>;
-
 /** Ryzyko z bieżącą oceną (kopia ostatniego wpisu historii); `score` i `level` są null przed oceną. */
 export type Risk = Schemas["RiskRead"];
 export type RiskCreate = Schemas["RiskCreate"];
@@ -60,7 +54,6 @@ export type TreatmentStrategy = Schemas["TreatmentStrategy"];
 export type RiskLevel = Schemas["AssessmentRead"]["level"];
 /** Wpis historii ocen. */
 export type Assessment = Schemas["AssessmentRead"];
-export type AssessmentCreate = Schemas["AssessmentCreate"];
 
 /** Plan mitygacji (zadanie). `overdue` liczy backend z terminu. */
 export type MitigationPlan = Schemas["PlanRead"];

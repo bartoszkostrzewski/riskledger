@@ -3,7 +3,7 @@ import { vi } from "vitest";
 
 import type { Me } from "../api/types";
 
-export interface MockResponse {
+interface MockResponse {
   status?: number;
   body?: unknown;
   headers?: Record<string, string>;

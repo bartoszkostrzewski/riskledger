@@ -137,9 +137,6 @@ class Delegation(Base):
     created_by: Mapped[User] = relationship(foreign_keys=[created_by_id])
     revoked_by: Mapped[User | None] = relationship(foreign_keys=[revoked_by_id])
 
-    def active_on(self, day: date) -> bool:
-        return self.revoked_at is None and self.starts_on <= day <= self.ends_on
-
     def scopes(self) -> list[str]:
         """Odpowiedzialności objęte zastępstwem (wartości jak Responsibility)."""
         return [name for name, on in (("asset_owner", self.covers_assets), ("risk_owner", self.covers_risks),

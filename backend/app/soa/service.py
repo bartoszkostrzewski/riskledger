@@ -212,7 +212,7 @@ def counts(version: SoaVersion) -> SoaCounts:
     )
 
 
-def present(db: Session, version: SoaVersion, user: User, current_id: int | None = None) -> SoaVersionRead:
+def present(version: SoaVersion, user: User, current_id: int | None = None) -> SoaVersionRead:
     subject, facts = subject_of(user), facts_of(version)
 
     def ok(action: Action) -> bool:
@@ -238,12 +238,12 @@ def present(db: Session, version: SoaVersion, user: User, current_id: int | None
 
 def present_many(db: Session, versions: list[SoaVersion], user: User) -> list[SoaVersionRead]:
     active = current(db)
-    return [present(db, v, user, active.id if active else None) for v in versions]
+    return [present(v, user, active.id if active else None) for v in versions]
 
 
 def present_detail(db: Session, version: SoaVersion, user: User) -> SoaVersionDetail:
     active = current(db)
-    summary = present(db, version, user, active.id if active else None)
+    summary = present(version, user, active.id if active else None)
     links = linked_risks(db)
     entries = []
     for entry in sorted(version.entries, key=_order):

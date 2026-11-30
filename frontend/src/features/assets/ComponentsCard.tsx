@@ -14,7 +14,7 @@ const ECOSYSTEMS: Ecosystem[] = ["PyPI", "npm", "Maven", "Go", "NuGet", "crates.
   "Debian", "Alpine", "Ubuntu"];
 const SEVERITY_LABEL = { low: "niska", medium: "średnia", high: "wysoka", critical: "krytyczna" } as const;
 /** Zagrożenie z katalogu startowego, do którego przypisujemy ryzyka z podatności pakietów. */
-export const VULNERABILITY_THREAT_CODE = "TH-07";
+const VULNERABILITY_THREAT_CODE = "TH-07";
 
 function SeverityBadge({ vuln }: { vuln: PackageVulnerability }) {
   if (!vuln.severity_level) return <Badge>ważność nieznana</Badge>;

@@ -77,8 +77,7 @@ def loss_exceedance_curve(losses: np.ndarray, points: int = LEC_POINTS) -> list[
     # P(strata > x) = odsetek lat, w których strata przekracza x.
     exceed = 1 - np.searchsorted(sorted_losses, amounts, side="right") / losses.size
     # Pierwszy punkt: szansa na jakąkolwiek stratę (nie mniejsza niż przy najmniejszej kwocie).
-    curve = [(0.0, float((losses > 0).mean()))] + [(float(a), float(p)) for a, p in zip(amounts, exceed, strict=True)]
-    return curve
+    return [(0.0, float((losses > 0).mean()))] + [(float(a), float(p)) for a, p in zip(amounts, exceed, strict=True)]
 
 
 def simulate(frequency: Estimate, loss: Estimate, *, iterations: int = DEFAULT_ITERATIONS, seed: int) -> FairResult:

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "./session";
 
 /** Od kiedy ostrzegamy i od kiedy ostrzeżenie wraca mimo „Rozumiem”. */
-export const WARN_BEFORE_MS = 5 * 60_000;
+const WARN_BEFORE_MS = 5 * 60_000;
 const LAST_CALL_MS = 60_000;
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
