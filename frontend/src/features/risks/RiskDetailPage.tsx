@@ -15,6 +15,7 @@ import {
 import { useSubmit } from "../../shared/lib/useSubmit";
 import { useRiskSettings } from "../../shared/RiskSettingsContext";
 import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
+import { FairCard } from "../fair/FairCard";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
 
 const TREATMENT_HINT: Record<TreatmentStrategy, string> = {
@@ -418,6 +419,8 @@ export default function RiskDetailPage() {
         )}
 
         <RiskPlans risk={r} />
+
+        <div className="lg:col-span-3"><FairCard risk={r} /></div>
 
         <RiskAcceptance risk={r} onSaved={refresh} />
 

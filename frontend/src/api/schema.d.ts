@@ -552,6 +552,33 @@ export interface paths {
         patch: operations["update_risk_api_v1_risks__risk_id__patch"];
         trace?: never;
     };
+    "/api/v1/risks/{risk_id}/fair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fair History
+         * @description Analizy FAIR ryzyka, najnowsza pierwsza (obowiązuje najnowsza).
+         */
+        get: operations["fair_history_api_v1_risks__risk_id__fair_get"];
+        put?: never;
+        /**
+         * Fair Run
+         * @description Symulacja Monte Carlo (10 000 lat) dla szacunków częstości i straty w PLN (Risk Manager).
+         *
+         *     Wynik: średnia roczna strata (ALE), percentyle, szansa na stratę i krzywa przekroczenia strat. Ziarno
+         *     losowania jest zapisywane, więc wynik da się odtworzyć. Każda analiza zostaje w historii i audit logu.
+         */
+        post: operations["fair_run_api_v1_risks__risk_id__fair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risks/{risk_id}/assessments": {
         parameters: {
             query?: never;
@@ -986,6 +1013,26 @@ export interface paths {
          * @description Cofnięcie przez akceptującego albo zarząd (oczekujący wniosek wycofuje jego autor); ryzyko wraca do decyzji.
          */
         post: operations["revoke_acceptance_api_v1_acceptances__acceptance_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/fair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard Fair
+         * @description Łączna ekspozycja w PLN (suma ALE otwartych ryzyk z analizą FAIR) i 5 największych ryzyk.
+         */
+        get: operations["dashboard_fair_api_v1_dashboard_fair_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2037,6 +2084,143 @@ export interface components {
              */
             justification?: string | null;
         };
+        /**
+         * FairCreate
+         * @description Szacunki trzypunktowe (minimum / najbardziej prawdopodobna / maksimum) dla częstości i straty.
+         */
+        FairCreate: {
+            /**
+             * Frequency Min
+             * @description Zdarzenia straty na rok
+             */
+            frequency_min: number;
+            /**
+             * Frequency Most Likely
+             * @description Zdarzenia straty na rok
+             */
+            frequency_most_likely: number;
+            /**
+             * Frequency Max
+             * @description Zdarzenia straty na rok
+             */
+            frequency_max: number;
+            /**
+             * Loss Min
+             * @description Strata z jednego zdarzenia w PLN
+             */
+            loss_min: number;
+            /**
+             * Loss Most Likely
+             * @description Strata z jednego zdarzenia w PLN
+             */
+            loss_most_likely: number;
+            /**
+             * Loss Max
+             * @description Strata z jednego zdarzenia w PLN
+             */
+            loss_max: number;
+            /**
+             * Rationale
+             * @description Skąd szacunki: dane o incydentach, raporty branżowe, opinia ekspercka
+             */
+            rationale: string;
+        };
+        /** FairRead */
+        FairRead: {
+            /** Id */
+            id: number;
+            /** Risk Id */
+            risk_id: number;
+            /** Frequency Min */
+            frequency_min: number;
+            /** Frequency Most Likely */
+            frequency_most_likely: number;
+            /** Frequency Max */
+            frequency_max: number;
+            /** Loss Min */
+            loss_min: number;
+            /** Loss Most Likely */
+            loss_most_likely: number;
+            /** Loss Max */
+            loss_max: number;
+            /** Rationale */
+            rationale: string;
+            /** Iterations */
+            iterations: number;
+            /**
+             * Seed
+             * @description Ziarno losowania – ten sam wynik da się odtworzyć
+             */
+            seed: number;
+            /**
+             * Ale
+             * @description Średnia roczna strata (PLN)
+             */
+            ale: number;
+            /** P10 */
+            p10: number;
+            /**
+             * P50
+             * @description Mediana rocznej straty (PLN)
+             */
+            p50: number;
+            /** P90 */
+            p90: number;
+            /** P95 */
+            p95: number;
+            /**
+             * Probability Of Loss
+             * @description Odsetek lat z jakąkolwiek stratą
+             */
+            probability_of_loss: number;
+            /**
+             * Lec
+             * @description Krzywa przekroczenia strat (LEC)
+             */
+            lec: components["schemas"]["LecPoint"][];
+            /** Created By Name */
+            created_by_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** FairRiskItem */
+        FairRiskItem: {
+            /** Risk Id */
+            risk_id: number;
+            /** Asset Name */
+            asset_name: string;
+            /** Threat Name */
+            threat_name: string;
+            /** Ale */
+            ale: number;
+            /** P90 */
+            p90: number;
+            /**
+             * Assessed At
+             * Format: date-time
+             */
+            assessed_at: string;
+        };
+        /** FairSummary */
+        FairSummary: {
+            /**
+             * Total Ale
+             * @description Suma średnich rocznych strat otwartych ryzyk z analizą FAIR (PLN)
+             */
+            total_ale: number;
+            /** Risks With Fair */
+            risks_with_fair: number;
+            /** Open Risks */
+            open_risks: number;
+            /**
+             * Top
+             * @description Największe ryzyka według ALE
+             */
+            top: components["schemas"]["FairRiskItem"][];
+        };
         /** FieldChange */
         FieldChange: {
             /** Old */
@@ -2200,6 +2384,19 @@ export interface components {
          * @enum {string}
          */
         Implementation: "implemented" | "partially_implemented" | "planned" | "not_implemented";
+        /** LecPoint */
+        LecPoint: {
+            /**
+             * Loss
+             * @description Kwota straty w roku (PLN)
+             */
+            loss: number;
+            /**
+             * Probability
+             * @description Szansa, że strata w roku przekroczy tę kwotę
+             */
+            probability: number;
+        };
         /**
          * LinkedRisk
          * @description Ryzyko postępowane tą kontrolą (plan mitygacji wskazuje kontrolę) – stan bieżący, nie z dnia wersji.
@@ -4462,6 +4659,72 @@ export interface operations {
             };
         };
     };
+    fair_history_api_v1_risks__risk_id__fair_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FairRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fair_run_api_v1_risks__risk_id__fair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                risk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FairCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FairRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_assessments_api_v1_risks__risk_id__assessments_get: {
         parameters: {
             query?: never;
@@ -5308,6 +5571,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_fair_api_v1_dashboard_fair_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FairSummary"];
                 };
             };
         };

@@ -103,3 +103,8 @@ export type AssetComponent = Schemas["ComponentRead"];
 export type ComponentCreate = Schemas["ComponentCreate"];
 export type Ecosystem = Schemas["ComponentCreate"]["ecosystem"];
 export type PackageVulnerability = Schemas["VulnerabilityRead"];
+/** Analiza FAIR (Monte Carlo) ryzyka: szacunki w PLN, ziarno i wynik z krzywą przekroczenia strat. */
+export type FairAssessment = Schemas["FairRead"];
+export type FairCreate = Schemas["FairCreate"];
+/** Łączna ekspozycja w PLN (suma ALE) i największe ryzyka – do panelu zarządu. */
+export type FairSummary = Schemas["FairSummary"];

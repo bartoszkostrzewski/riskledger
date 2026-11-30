@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiGet, apiGetPage, type Paged } from "./client";
 import type {
-  Acceptance, AnnexAControl, Asset, AssetComponent, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry, Finding,
+  Acceptance, AnnexAControl, Asset, AssetComponent, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry,
+  FairAssessment, FairSummary, Finding,
   MitigationPlan, Risk, RiskMatrix, RiskSettings, RoleRequest, SoaVersion, SoaVersionDetail, Submission, Threat, User,
 } from "./types";
 
@@ -70,6 +71,7 @@ const NO_ACCEPTANCES: Acceptance[] = [];
 const NO_DELEGATIONS: Delegation[] = [];
 const NO_FINDINGS: Finding[] = [];
 const NO_COMPONENTS: AssetComponent[] = [];
+const NO_FAIR: FairAssessment[] = [];
 const NO_SOA_VERSIONS: SoaVersion[] = [];
 
 // ── Z API ──
@@ -103,6 +105,12 @@ export const useAsset = (id: number) => useApi<Asset | null>(`/api/v1/assets/${i
 /** Pakiety aktywa z podatnościami (OSV.dev), najpoważniejsze pierwsze. */
 export const useAssetComponents = (id: number) =>
   useApi<AssetComponent[]>(`/api/v1/assets/${id}/components`, NO_COMPONENTS);
+
+/** Analizy FAIR ryzyka, najnowsza pierwsza. */
+export const useRiskFair = (id: number) => useApi<FairAssessment[]>(`/api/v1/risks/${id}/fair`, NO_FAIR);
+
+/** Łączna ekspozycja w PLN i największe ryzyka (dane widoczne dla zalogowanej osoby). */
+export const useFairSummary = () => useApi<FairSummary | null>("/api/v1/dashboard/fair", null);
 
 export const useRisk = (id: number) => useApi<Risk | null>(`/api/v1/risks/${id}`, null);
 

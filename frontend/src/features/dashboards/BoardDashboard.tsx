@@ -8,6 +8,7 @@ import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { ReportsCard } from "../../shared/ReportDownloads";
+import { FairExposureCard } from "../fair/FairExposureCard";
 import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { LEVEL_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
 import { LEVELS, LEVEL_STYLE } from "../../shared/lib/risk";
@@ -44,7 +45,10 @@ export default function BoardDashboard() {
         </div>
       )}
 
-      <div className="mb-6"><ReportsCard /></div>
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">
+        <FairExposureCard />
+        <ReportsCard />
+      </div>
 
       {pendingSettings && (
         <div className="mb-6 rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-900">

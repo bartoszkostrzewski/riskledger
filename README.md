@@ -193,6 +193,18 @@ frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany),
 - Wykonanie weryfikuje Risk Manager inny niż wykonawca. Jedyny Risk Manager może zweryfikować własne
   zadanie tylko jako oznaczony wyjątek `no_independent_review`, widoczny dla audytora.
 
+## Analiza ilościowa (FAIR)
+
+Ocenę jakościową (P × S) można uzupełnić szacunkiem strat w złotówkach metodą FAIR (Monte Carlo):
+
+- Risk Manager podaje szacunki trzypunktowe (minimum / najbardziej prawdopodobna / maksimum): **ile zdarzeń straty
+  w roku** i **ile kosztuje jedno zdarzenie**, oraz źródło tych liczb (historia incydentów, raporty branżowe, ekspert).
+- Symulacja losuje 10 000 lat (rozkład Beta-PERT dla szacunków, Poisson dla liczby zdarzeń w roku) i podaje
+  średnią roczną stratę (ALE), typowy rok (mediana), zły rok (1 na 10 i 1 na 20 lat), szansę na jakąkolwiek stratę
+  oraz krzywą przekroczenia strat (LEC). Ziarno losowania jest zapisywane, więc wynik da się odtworzyć.
+- Każde przeliczenie zostaje w historii ryzyka i w audit logu. Panele zarządu i RM pokazują łączną ekspozycję
+  (sumę ALE otwartych ryzyk – sumuje się tylko średnie, percentyli nie) i 5 największych ryzyk.
+
 ## Pakiety i podatności (OSV.dev)
 
 - Aktywo typu **oprogramowanie** ma listę pakietów (ekosystem, nazwa, dokładna wersja, np. `PyPI django 4.2.1`).
