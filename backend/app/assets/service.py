@@ -168,6 +168,7 @@ def present(asset: Asset, user: User) -> AssetRead:
         return permissions.authorize(subject, action, facts).allowed
 
     archived = facts.archived
+    software = asset.asset_type == AssetType.SOFTWARE and not archived
     can = {
         "edit": ok(Action.ASSET_UPDATE) and not archived,
         "change_owner": ok(Action.ASSET_UPDATE) and ok(Action.ASSET_CHANGE_OWNER) and not archived,
@@ -177,6 +178,9 @@ def present(asset: Asset, user: User) -> AssetRead:
         "report_risk": not archived and permissions.authorize(
             subject, Action.RISK_CREATE, RiskFacts(asset_owner_id=asset.owner_id),
         ).allowed,
+        # Pakiety i podatności (OSV.dev) – tylko aktywa typu oprogramowanie w ewidencji.
+        "manage_components": software and ok(Action.COMPONENT_ADD),
+        "scan_vulnerabilities": software and ok(Action.VULN_SCAN),
     }
     relation = ["asset_owner"] if asset.owner_id == user.id else []
     return AssetRead.model_validate(asset).model_copy(update={"can": can, "my_relation": relation})

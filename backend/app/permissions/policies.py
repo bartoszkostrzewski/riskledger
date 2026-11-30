@@ -471,6 +471,14 @@ POLICIES: dict[Action, Rule] = {
     # Weryfikacja integralności to część niezależnej kontroli – tylko audytor.
     Action.AUDIT_VERIFY: roles(AUD),
 
+    # ── Komponenty aktywa (A.8.8 – podatności techniczne): opis aktywa, więc te same reguły co jego edycja. ──
+    Action.COMPONENT_LIST: _read_business_object,
+    Action.COMPONENT_ADD: asset_update,
+    Action.COMPONENT_UPDATE: asset_update,
+    Action.COMPONENT_REMOVE: asset_update,
+    # Zapytanie do usługi zewnętrznej na żądanie – Risk Manager; codziennie i tak sprawdza zadanie w tle.
+    Action.VULN_SCAN: business(RM),
+
     # ── Deklaracja stosowania (ISO 27001 6.1.3 d): prowadzi RM, zatwierdza zarząd, audytor czyta. ──
     Action.SOA_LIST: business(RM, B, AUD),
     Action.SOA_READ: business(RM, B, AUD),

@@ -104,6 +104,13 @@ class Action(str, enum.Enum):
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
     AUDIT_VERIFY = "audit_verify"       # sprawdzenie łańcucha hashy (audytor)
 
+    # Komponenty aktywów (pakiety oprogramowania) i ich podatności z OSV.dev
+    COMPONENT_LIST = "component_list"        # pakiety aktywa z wykrytymi podatnościami
+    COMPONENT_ADD = "component_add"
+    COMPONENT_UPDATE = "component_update"    # zmiana wersji (np. po aktualizacji)
+    COMPONENT_REMOVE = "component_remove"
+    VULN_SCAN = "vuln_scan"                  # „sprawdź teraz” w OSV.dev (poza zadaniem w tle)
+
     # Deklaracja stosowania (SoA): prowadzi Risk Manager, zatwierdza zarząd
     SOA_LIST = "soa_list"                  # wersje deklaracji
     SOA_READ = "soa_read"                  # wersja z pozycjami i powiązanymi ryzykami

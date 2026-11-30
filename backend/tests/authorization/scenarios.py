@@ -186,6 +186,18 @@ RULES: list[Rule] = [
     r(Action.AUDIT_READ_OWN, EMP, AUD),
     r(Action.AUDIT_VERIFY, AUD),
 
+    # ── Pakiety aktywa i podatności (OSV.dev): jak edycja aktywa; „sprawdź teraz” – RM ──
+    r(Action.COMPONENT_LIST, *BUSINESS),
+    r(Action.COMPONENT_LIST, *ARCHIVE_READERS, state="archived", hidden_from=(EMP,)),
+    r(Action.COMPONENT_ADD, RM),
+    r(Action.COMPONENT_ADD, RM, EMP, basis="asset_owner"),
+    r(Action.COMPONENT_UPDATE, RM),
+    r(Action.COMPONENT_UPDATE, RM, EMP, basis="asset_owner"),
+    r(Action.COMPONENT_REMOVE, RM),
+    r(Action.COMPONENT_REMOVE, RM, EMP, basis="asset_owner"),
+    r(Action.VULN_SCAN, RM),
+    r(Action.VULN_SCAN, RM, basis="asset_owner"),
+
     # ── Deklaracja stosowania: prowadzi RM, zatwierdza zarząd (nie autor wersji), audytor czyta ──
     r(Action.SOA_LIST, RM, B, AUD),
     r(Action.SOA_READ, RM, B, AUD),

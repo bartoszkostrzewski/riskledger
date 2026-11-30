@@ -7,7 +7,9 @@ Relacje:
   SoaVersion 1─* SoaEntry (93 kontrole Annex A w każdej wersji)
   User 1─* AuditLog (autor zmiany)
 """
-from app.assets.models import Asset, AssetType, Classification
+from app.assets.models import (
+    Asset, AssetComponent, AssetType, Classification, ComponentVulnerability, Vulnerability,
+)
 from app.audit.models import AuditAction, AuditFinding, AuditLog, FindingClassification, FindingStatus
 from app.identity.models import Delegation, Role, RoleRequest, RoleRequestStatus, User
 from app.risks.models import (
@@ -18,7 +20,7 @@ from app.soa.models import Implementation, SoaEntry, SoaStatus, SoaVersion
 from app.threats.models import Threat, ThreatSource
 
 __all__ = [
-    "Asset", "AssetType", "Classification",
+    "Asset", "AssetComponent", "AssetType", "Classification", "ComponentVulnerability", "Vulnerability",
     "AuditAction", "AuditFinding", "AuditLog", "FindingClassification", "FindingStatus",
     "Delegation", "Role", "RoleRequest", "RoleRequestStatus", "User",
     "AcceptanceStatus", "CloseReason", "MitigationPlan", "PlanStatus", "PlanSubmission", "Risk", "RiskAcceptance",

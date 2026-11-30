@@ -114,3 +114,22 @@ def headers_for(user: User) -> dict[str, str]:
 def auth_headers(make_user) -> Callable[[Role], dict[str, str]]:
     """auth_headers(Role.BOARD) → nagłówki nowego użytkownika o tej roli."""
     return lambda role=Role.ADMIN: headers_for(make_user(role))
+
+
+class NoNetworkOsv:
+    """OSV.dev bez sieci: każdy pakiet bez podatności. Testy z podatnościami podmieniają to własnym klientem."""
+
+    def query(self, packages):
+        return [[] for _ in packages]
+
+    def details(self, osv_id):
+        raise AssertionError(f"test pytał OSV.dev o {osv_id} bez podmienionego klienta")
+
+    def close(self):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def no_network_osv(monkeypatch):
+    from app.assets import vulnerabilities
+    monkeypatch.setattr(vulnerabilities, "make_client", NoNetworkOsv)

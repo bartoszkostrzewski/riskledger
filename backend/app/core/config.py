@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     keycloak_admin_user: str = "admin"
     keycloak_admin_password: str | None = None
 
+    # Podatności pakietów z OSV.dev: adres API, włącznik (np. bez internetu) i odstęp zadania w tle.
+    osv_enabled: bool = True
+    osv_url: str = "https://api.osv.dev"
+    osv_sync_interval_hours: int = Field(default=24, ge=1)
+
     @model_validator(mode="after")
     def _refuse_dev_secret_in_production(self) -> "Settings":
         # Z jawnym sekretem każdy mógłby podpisać sobie token dowolnego użytkownika, także admina.

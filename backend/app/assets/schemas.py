@@ -59,7 +59,8 @@ class AssetRead(AssetBase):
     my_relation: list[str] = Field(default_factory=list, description="Twoja relacja z obiektem, np. asset_owner")
     can: dict[str, bool] = Field(
         default_factory=dict,
-        description="Wskazówka dla UI (edit, change_owner, archive, restore, report_risk). Zapis i tak autoryzuje się ponownie",
+        description="Wskazówka dla UI (edit, change_owner, archive, restore, report_risk, manage_components, "
+                    "scan_vulnerabilities). Zapis i tak autoryzuje się ponownie",
     )
 
     @computed_field(description="Podpowiedź skutku (1–5) z krytyczności: 1→1, 2→3, 3→5. Risk Manager może ją zmienić")
@@ -71,3 +72,43 @@ class AssetRead(AssetBase):
 AssetSort = Literal[
     "name", "-name", "asset_type", "-asset_type", "classification", "-classification", "criticality", "-criticality",
 ]
+
+
+# ───────────────────────────── Komponenty i podatności ─────────────────────────────
+Ecosystem = Literal[
+    "PyPI", "npm", "Maven", "Go", "NuGet", "crates.io", "RubyGems", "Packagist", "Pub", "Hex", "Debian", "Alpine",
+    "Ubuntu",
+]
+
+
+class ComponentCreate(BaseModel):
+    ecosystem: Ecosystem = Field(description="Ekosystem pakietu jak w OSV.dev, np. PyPI, npm, Maven")
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    version: Annotated[str, Field(min_length=1, max_length=100, description="Dokładna wersja, np. 4.2.1")]
+
+
+class ComponentUpdate(BaseModel):
+    version: Annotated[str, Field(min_length=1, max_length=100)]
+
+
+class VulnerabilityRead(BaseModel):
+    osv_id: str
+    cve_ids: list[str] = Field(description="Identyfikatory CVE z aliasów OSV")
+    summary: str | None
+    severity_level: Literal["low", "medium", "high", "critical"] | None
+    cvss_score: float | None = Field(description="Wynik bazowy CVSS v3 (0–10) policzony z wektora")
+    fixed_versions: list[str] = Field(description="Wersje tego pakietu z poprawką")
+    url: str = Field(description="Opis w OSV.dev")
+    detected_at: datetime
+
+
+class ComponentRead(BaseModel):
+    id: int
+    asset_id: int
+    ecosystem: str
+    name: str
+    version: str
+    last_scanned_at: datetime | None
+    scan_error: str | None
+    vulnerabilities: list[VulnerabilityRead]
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, remove)")

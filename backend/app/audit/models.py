@@ -16,6 +16,7 @@ class AuditAction(str, enum.Enum):
     UPDATE = "update"
     ARCHIVE = "archive"
     RESTORE = "restore"
+    DELETE = "delete"     # tylko dane pomocnicze (np. pakiet usunięty z opisu aktywa); rejestrów GRC się nie kasuje
     APPROVE = "approve"
     REJECT = "reject"
     # Zdarzenia logowania (ISO 27001 A.8.15). Nieznany e-mail nie trafia tutaj – nie ma konta, którego by dotyczył.

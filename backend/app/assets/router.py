@@ -3,9 +3,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.assets import service
+from app.assets import components, service
 from app.assets.models import AssetType, Classification
-from app.assets.schemas import AssetCreate, AssetRead, AssetSort, AssetUpdate
+from app.assets.schemas import (
+    AssetCreate, AssetRead, AssetSort, AssetUpdate, ComponentCreate, ComponentRead, ComponentUpdate,
+)
 from app.core.database import get_db
 from app.core.listing import PAGED_RESPONSES, TOTAL_HEADER
 from app.identity.dependencies import CurrentUser, permit
@@ -66,3 +68,43 @@ def archive_asset(asset_id: int, user: Annotated[User, Depends(permit(Action.ASS
 @router.post("/{asset_id}/restore", response_model=AssetRead)
 def restore_asset(asset_id: int, user: Annotated[User, Depends(permit(Action.ASSET_RESTORE))], db: Db):
     return service.present(service.set_archived(db, user, asset_id, archived=False), user)
+
+
+# ───────────────────────────── Pakiety (komponenty) i podatności ─────────────────────────────
+@router.get("/{asset_id}/components", response_model=list[ComponentRead])
+def list_components(asset_id: int, user: Annotated[User, Depends(permit(Action.COMPONENT_LIST))], db: Db):
+    """Pakiety aktywa z podatnościami wykrytymi przy ostatnim sprawdzeniu w OSV.dev (najpoważniejsze pierwsze)."""
+    asset, found = components.list_components(db, user, asset_id)
+    return [components.present(c, user, asset) for c in found]
+
+
+@router.post("/{asset_id}/components", response_model=ComponentRead, status_code=status.HTTP_201_CREATED)
+def add_component(asset_id: int, payload: ComponentCreate,
+                  user: Annotated[User, Depends(permit(Action.COMPONENT_ADD))], db: Db):
+    """Pakiet w aktywie typu oprogramowanie (Risk Manager albo właściciel aktywa). Sprawdzenie w OSV: zadanie w tle
+    albo `POST …/components/scan`."""
+    component = components.add(db, user, asset_id, payload)
+    return components.present(component, user, component.asset)
+
+
+@router.post("/{asset_id}/components/scan", response_model=list[ComponentRead])
+def scan_components(asset_id: int, user: Annotated[User, Depends(permit(Action.VULN_SCAN))], db: Db):
+    """„Sprawdź teraz”: pakiety aktywa w OSV.dev (Risk Manager). Błąd OSV zostaje w `scan_error` pakietów."""
+    components.scan_now(db, user, asset_id)
+    asset, found = components.list_components(db, user, asset_id)
+    return [components.present(c, user, asset) for c in found]
+
+
+@router.patch("/{asset_id}/components/{component_id}", response_model=ComponentRead)
+def update_component(asset_id: int, component_id: int, payload: ComponentUpdate,
+                     user: Annotated[User, Depends(permit(Action.COMPONENT_UPDATE))], db: Db):
+    """Nowa wersja pakietu (np. po aktualizacji). Dotychczasowe podatności znikają do najbliższego sprawdzenia."""
+    component = components.update(db, user, asset_id, component_id, payload)
+    return components.present(component, user, component.asset)
+
+
+@router.delete("/{asset_id}/components/{component_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_component(asset_id: int, component_id: int,
+                     user: Annotated[User, Depends(permit(Action.COMPONENT_REMOVE))], db: Db):
+    """Usunięcie pakietu z opisu aktywa (np. po odinstalowaniu); zostaje wpis w audit logu."""
+    components.remove(db, user, asset_id, component_id)

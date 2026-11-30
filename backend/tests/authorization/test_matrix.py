@@ -8,7 +8,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from app import permissions
-from app.assets.models import Asset, AssetType
+from app.assets.models import Asset, AssetComponent, AssetType
 from app.audit.models import AuditFinding, FindingClassification, FindingStatus
 from app.identity.models import Delegation, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import Role
@@ -37,7 +37,7 @@ CLOSE_REASON = {"risk_owner": "reduced", "none": "no_longer_exists"}
 def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
     archived = sc.state == "archived"
     name = sc.action.name
-    if name.startswith("ASSET_") and name not in ("ASSET_LIST", "ASSET_LIST_ARCHIVED"):
+    if name.startswith(("ASSET_", "COMPONENT_", "VULN_")) and name not in ("ASSET_LIST", "ASSET_LIST_ARCHIVED"):
         return AssetFacts(owner_id=me if sc.basis == "asset_owner" else other, archived=archived)
     if sc.action in (Action.ACCEPTANCE_APPROVE, Action.ACCEPTANCE_REJECT, Action.ACCEPTANCE_REVOKE):
         mine = sc.basis == "risk_owner"
@@ -127,6 +127,7 @@ class World:
     delegation_id: int = 0
     finding_id: int = 0
     soa_id: int = 0           # wersja deklaracji w stanie potrzebnym dla operacji
+    component_id: int = 0     # pakiet w aktywie (aktywo typu oprogramowanie)
 
 
 _emails = count(1)
@@ -246,6 +247,14 @@ ENDPOINTS: dict[Action, Any] = {
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
     Action.AUDIT_VERIFY: lambda w: Call("GET", "/api/v1/audit-log/verify"),
     Action.REPORT_RISK_REGISTER: lambda w: Call("GET", "/api/v1/reports/risk-register.pdf"),
+    Action.COMPONENT_LIST: lambda w: Call("GET", "/api/v1/assets/{asset_id}/components"),
+    Action.COMPONENT_ADD: lambda w: Call("POST", "/api/v1/assets/{asset_id}/components", {
+        "ecosystem": "PyPI", "name": "requests", "version": "2.31.0",
+    }),
+    Action.COMPONENT_UPDATE: lambda w: Call("PATCH", "/api/v1/assets/{asset_id}/components/{component_id}",
+                                            {"version": "4.2.2"}),
+    Action.COMPONENT_REMOVE: lambda w: Call("DELETE", "/api/v1/assets/{asset_id}/components/{component_id}"),
+    Action.VULN_SCAN: lambda w: Call("POST", "/api/v1/assets/{asset_id}/components/scan"),
     Action.REPORT_SOA: lambda w: Call("GET", "/api/v1/reports/soa.pdf", params={"version_id": w.soa_id}),
     Action.SOA_LIST: lambda w: Call("GET", "/api/v1/soa/versions"),
     Action.SOA_READ: lambda w: Call("GET", "/api/v1/soa/versions/{soa_id}"),
@@ -390,7 +399,9 @@ def world(db, make_user):
         requester = make_user(Role.ADMIN)
         archived_at = datetime.now(timezone.utc) if sc.state == "archived" else None
         owner_id = me.id if sc.basis == "asset_owner" else other.id
-        asset = Asset(name="Serwer", asset_type=AssetType.HARDWARE, confidentiality=2, integrity=2,
+        # Pakiety ma tylko oprogramowanie; pozostałe scenariusze – jak dotąd sprzęt.
+        kind = AssetType.SOFTWARE if sc.action.name.startswith(("COMPONENT_", "VULN_")) else AssetType.HARDWARE
+        asset = Asset(name="Serwer", asset_type=kind, confidentiality=2, integrity=2,
                       availability=2, owner_id=owner_id, archived_at=archived_at)
         threat = Threat(name="Awaria", source=ThreatSource.TECHNICAL, archived_at=archived_at)
         threat2 = Threat(name="Pożar", source=ThreatSource.ENVIRONMENTAL, archived_at=archived_at)
@@ -426,10 +437,13 @@ def world(db, make_user):
         delegation_id = _delegation_for(db, sc, me, other, colleague)
         finding_id = _finding_for(db, sc, me, other)
         soa_id = _soa_for(db, sc, me, other)
+        component = AssetComponent(asset_id=asset.id, ecosystem="PyPI", name="django", version="4.2.1")
+        db.add(component)
+        db.flush()
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
                      request.id, plan.id, settings_id, acceptance_id, delegation_id,
-                     finding_id, soa_id)
+                     finding_id, soa_id, component.id)
     return build
 
 
@@ -437,7 +451,8 @@ def _url(call: Call, w: World) -> str:
     return call.path.format(asset_id=w.asset_id, threat_id=w.threat_id, risk_id=w.risk_id, user_id=w.user_id,
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
                             settings_id=w.settings_id, acceptance_id=w.acceptance_id,
-                            delegation_id=w.delegation_id, finding_id=w.finding_id, soa_id=w.soa_id)
+                            delegation_id=w.delegation_id, finding_id=w.finding_id, soa_id=w.soa_id,
+                            component_id=w.component_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
@@ -447,7 +462,7 @@ def test_endpoint(sc: Scenario, client, world):
     url = _url(call, w)
     r = client.request(call.method, url, json=call.body, params=call.params, headers=headers_for(w.me))
     if sc.allowed:
-        assert r.status_code in (200, 201), r.text
+        assert r.status_code in (200, 201, 204), r.text
     else:
         assert r.status_code == sc.deny_status, r.text
         assert r.json()["detail"]
@@ -500,6 +515,8 @@ CAN_KEYS = {
     Action.PLAN_REJECT: ("reject", "/api/v1/plans/{}"),
     Action.PLAN_CANCEL: ("cancel", "/api/v1/plans/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
+    Action.COMPONENT_ADD: ("manage_components", "/api/v1/assets/{}"),
+    Action.VULN_SCAN: ("scan_vulnerabilities", "/api/v1/assets/{}"),
     Action.SOA_UPDATE_ENTRY: ("edit", "/api/v1/soa/versions/{}"),
     Action.SOA_SUBMIT: ("submit", "/api/v1/soa/versions/{}"),
     Action.SOA_APPROVE: ("approve", "/api/v1/soa/versions/{}"),
@@ -528,4 +545,4 @@ def test_can_matches_endpoint(sc: Scenario, client, world):
     call = ENDPOINTS[sc.action](w)
     url = _url(call, w)
     r = client.request(call.method, url, json=call.body, params=call.params, headers=headers_for(w.me))
-    assert can is (r.status_code in (200, 201)), f"can.{key}={can}, a endpoint zwrócił {r.status_code}"
+    assert can is (r.status_code in (200, 201, 204)), f"can.{key}={can}, a endpoint zwrócił {r.status_code}"

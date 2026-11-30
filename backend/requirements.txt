@@ -11,3 +11,4 @@ pwdlib[argon2]>=0.2       # hashowanie haseł Argon2id
 python-multipart>=0.0.9   # formularz logowania OAuth2 (przycisk Authorize w Swaggerze)
 jinja2>=3.1.6             # szablony raportów (HTML/CSS)
 weasyprint>=70.0          # raporty PDF z HTML/CSS (wymaga Pango w obrazie, patrz Dockerfile)
+httpx>=0.27               # klient OSV.dev (podatności pakietów); używa go też TestClient w testach
