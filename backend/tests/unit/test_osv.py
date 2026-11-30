@@ -106,3 +106,12 @@ def test_permanent_failures():
     with pytest.raises(OsvError, match="brak połączenia"):
         client.details("GHSA-1")
     assert sleeps == [1]
+
+
+def test_cache_compares_dates_with_and_without_timezone():
+    """SQLite zwraca daty bez strefy – porównanie z datą z OSV (UTC) nie może rzucić wyjątku."""
+    from datetime import datetime, timezone
+
+    from app.assets.vulnerabilities import _utc
+    naive, aware = datetime(2026, 5, 1, 12, 0), datetime(2026, 5, 1, 12, 0, tzinfo=timezone.utc)
+    assert _utc(naive) == aware and _utc(aware) is aware

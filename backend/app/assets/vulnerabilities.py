@@ -28,6 +28,11 @@ def make_client() -> OsvClient:
     return OsvClient(settings.osv_url)
 
 
+def _utc(moment: datetime) -> datetime:
+    """SQLite (testy) zwraca daty bez strefy; zapisujemy zawsze UTC, więc brak strefy oznacza UTC."""
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+
+
 def _cached(db: Session, refs: list[VulnRef], client: OsvClient) -> tuple[dict[str, Vulnerability], int]:
     by_id = {v.osv_id: v for v in db.scalars(select(Vulnerability).where(
         Vulnerability.osv_id.in_({r.osv_id for r in refs})))}
@@ -35,7 +40,7 @@ def _cached(db: Session, refs: list[VulnRef], client: OsvClient) -> tuple[dict[s
     for ref in {r.osv_id: r for r in refs}.values():
         known = by_id.get(ref.osv_id)
         fresh = known is not None and known.modified_at is not None and ref.modified is not None \
-            and known.modified_at >= ref.modified
+            and _utc(known.modified_at) >= _utc(ref.modified)
         if fresh:
             continue
         details = parse_details(client.details(ref.osv_id))
