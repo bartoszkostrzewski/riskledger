@@ -117,6 +117,7 @@ docker compose exec backend alembic revision --autogenerate -m "opis"   # migrac
 docker compose exec backend alembic upgrade head
 docker compose exec backend alembic downgrade -1
 docker compose exec backend alembic check     # czy modele i migracje są zgodne
+docker compose exec backend ruff check .      # lint Pythona (błędy i problemy bezpieczeństwa)
 docker compose exec frontend npm test         # testy frontendu (Vitest + Testing Library, API podmienione)
 docker compose exec frontend npm run lint     # ESLint: TypeScript, hooki Reacta, dostępność (jsx-a11y)
 docker compose exec frontend npm run typecheck
@@ -146,6 +147,11 @@ backend/
     authorization/ macierz uprawnień jako dane + testy generowane
     postgres/      testy na prawdziwym Postgresie: pytest -m postgres
 frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany), zob. frontend/README.md
+frontend/Caddyfile reverse proxy produkcyjne (HTTPS, nagłówki bezpieczeństwa)
+keycloak/          realm importowany przy pierwszym starcie Keycloaka
+deploy/            skrypt startowy bazy produkcyjnej (konto i baza Keycloaka)
+scripts/           kopie zapasowe bazy
+.github/workflows/ CI: lint, testy SQLite i PostgreSQL, migracje w obie strony, frontend
 ```
 
 ## Model oceny
@@ -244,3 +250,89 @@ GET /api/v1/reports/soa.pdf             # deklaracja stosowania (obowiązująca 
 - Raporty to szablony HTML/CSS (`backend/app/reports/templates/`) renderowane przez WeasyPrint. Treści użytkowników
   są escapowane, a renderer wczytuje tylko pliki z katalogu szablonów (bez pobierania adresów z sieci).
 - Obraz backendu zawiera do tego Pango i fonty DejaVu: po aktualizacji repozytorium `docker compose up -d --build backend`.
+
+## Wdrożenie produkcyjne
+
+`docker-compose.prod.yml` to osobny zestaw kontenerów (projekt `riskledger`, własne wolumeny). Na zewnątrz wystawiony
+jest tylko Caddy (porty 80 i 443): serwuje zbudowany frontend i kieruje `/api` do backendu, a `/idp` do Keycloaka.
+Wszystko jest pod jednym adresem, więc CORS nie jest potrzebny. Baza, backend i Keycloak nie mają portów na hoście.
+
+1. Skopiuj `.env.example` do `.env` i ustaw: `DOMAIN`, `TLS`, `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`,
+   `KEYCLOAK_ADMIN_PASSWORD` i `JWT_SECRET`. Każde hasło i sekret generuj osobno, np.:
+   `docker run --rm python:3.12-slim python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+   Brak wymaganej wartości zatrzymuje start z komunikatem.
+2. Uruchom:
+
+   ```powershell
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+
+3. Załóż pierwsze konto i konta w Keycloaku (tak jak w development, z `-f docker-compose.prod.yml`):
+
+   ```powershell
+   docker compose -f docker-compose.prod.yml exec backend python -m app.cli create-admin --email admin@firma.pl --name "Imię Nazwisko"
+   ```
+
+   ```powershell
+   docker compose -f docker-compose.prod.yml exec backend python -m app.cli keycloak-provision
+   ```
+
+Różnice względem development:
+
+- **HTTPS.** `DOMAIN=localhost` + `TLS=internal` daje certyfikat z wewnętrznego CA Caddy. Przeglądarka mu nie ufa,
+  dopóki nie zaimportujesz certyfikatu CA (`docker compose -f docker-compose.prod.yml cp proxy:/data/caddy/pki/authorities/local/root.crt .`).
+  Dla prawdziwej domeny ustaw `TLS` na adres e-mail: Caddy pobierze certyfikat Let's Encrypt i będzie go odnawiać
+  (domena musi wskazywać na serwer, a porty 80 i 443 muszą być otwarte). HTTP przekierowuje na HTTPS, włączony jest HSTS.
+- **Nagłówki.** Aplikacja dostaje CSP (tylko własne skrypty), `X-Frame-Options`, `nosniff`, `Referrer-Policy`
+  i `Permissions-Policy`. Odpowiedzi API nie są cache'owane.
+- **Keycloak** działa w trybie `start` z bazą w PostgreSQL (osobna baza `keycloak` i osobne konto). Konsola
+  administracyjna i realm `master` nie są dostępne z zewnątrz. Kontami zarządza się poleceniem `keycloak-provision`.
+- **Backend** działa w obrazie bez narzędzi testowych, jako zwykły użytkownik, z dwoma procesami. Swagger i
+  `/openapi.json` są wyłączone (`APP_ENV=production`).
+
+Aktualizacja: `git pull`, a potem ponownie `docker compose -f docker-compose.prod.yml up -d --build`. Migracje
+uruchamiają się same przy starcie backendu. Przed aktualizacją zrób kopię zapasową.
+
+### Kopie zapasowe
+
+```powershell
+.\scripts\backup-db.ps1 -ComposeFile docker-compose.prod.yml
+```
+
+Skrypt zapisuje do `backups\` zrzuty `pg_dump -Fc` bazy aplikacji i bazy Keycloaka (katalog jest w `.gitignore`).
+Na serwerze Linux to samo robi `scripts/backup-db.sh`, który można dodać do crona. Zrzut zawiera wszystkie dane,
+także audit log, więc przechowuj go zaszyfrowany i poza serwerem.
+
+Odtworzenie (zatrzymaj backend, żeby nikt nie zapisywał w trakcie):
+
+```powershell
+docker compose -f docker-compose.prod.yml stop backend osv_sync
+```
+
+```powershell
+docker compose -f docker-compose.prod.yml cp backups\grc-20261130-020000.dump db:/tmp/restore.dump
+```
+
+```powershell
+docker compose -f docker-compose.prod.yml exec db pg_restore -U grc -d grc --clean --if-exists --single-transaction /tmp/restore.dump
+```
+
+```powershell
+docker compose -f docker-compose.prod.yml start backend osv_sync
+```
+
+Bazę Keycloaka odtwarza się tak samo (`-U keycloak -d keycloak`, przy zatrzymanym kontenerze `keycloak`). Po
+odtworzeniu sprawdź spójność audit logu: audytor ma do tego weryfikację łańcucha hashy w aplikacji.
+
+### Sekrety i ich zmiana
+
+- Sekrety są tylko w `.env` na serwerze (plik jest w `.gitignore`). Domyślne hasła z `docker-compose.yml` służą
+  wyłącznie do developmentu; plik produkcyjny nie ma wartości domyślnych.
+- **`JWT_SECRET`** podpisuje tokeny logowania lokalnego (`AUTH_MODE=local`). Aby go zmienić, wpisz nową wartość
+  do `.env` i uruchom `docker compose -f docker-compose.prod.yml up -d backend`. Wszystkie wydane tokeny lokalne
+  tracą ważność, więc użytkownicy logują się ponownie. Zmień go od razu, jeśli mógł wyciec. W trybie `oidc`
+  tokeny podpisuje Keycloak, a klucze realmu zmienia się w Keycloaku (Realm settings → Keys).
+- **`POSTGRES_PASSWORD`** i **`KEYCLOAK_DB_PASSWORD`** obowiązują tylko przy pierwszym starcie pustej bazy. Później
+  zmień najpierw hasło w samej bazie, np.
+  `docker compose -f docker-compose.prod.yml exec db psql -U grc -d grc -c "ALTER ROLE keycloak PASSWORD 'nowe'"`,
+  potem w `.env`, a na koniec uruchom kontenery ponownie (`up -d`).
