@@ -49,8 +49,8 @@ export function StatCard({
   );
 }
 
-export function StatGrid({ children }: { children: ReactNode }) {
-  return <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">{children}</div>;
+export function StatGrid({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return <div className={`mb-6 grid grid-cols-2 gap-4 ${wide ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>{children}</div>;
 }
 
 export function LevelBadge({ level }: { level: RiskLevel }) {

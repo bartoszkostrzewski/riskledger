@@ -11,6 +11,7 @@ import {
   Table, td,
 } from "../../shared/ui";
 import { RiskCreateForm } from "./RiskCreateForm";
+import { ReviewDate } from "./ReviewDate";
 
 /** Rejestr ryzyk (ISO 27001 6.1.2). Pracownik widzi tylko ryzyka swoich aktywów i te, których jest właścicielem. */
 export default function RisksPage() {
@@ -29,6 +30,7 @@ export default function RisksPage() {
     q: list.get("q"), status: list.get("status"), mine: list.get("mine") === "true",
     level: level === "unassessed" ? "" : level, assessed: level === "unassessed" ? "false" : "",
     likelihood: cell?.l, impact: cell?.i, residual: cell?.residual,
+    review_due: list.get("review_due") === "true" ? "true" : "",
   }));
   const visible = risks.data.items;
 
@@ -84,6 +86,11 @@ export default function RisksPage() {
             <input type="checkbox" checked={list.get("mine") === "true"} onChange={(e) => list.set({ mine: e.target.checked })} />
             Dotyczące mnie
           </label>
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input type="checkbox" checked={list.get("review_due") === "true"}
+              onChange={(e) => list.set({ review_due: e.target.checked })} />
+            Do przeglądu
+          </label>
         </div>
 
         {risks.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać ryzyk: {risks.error}</p>}
@@ -94,7 +101,7 @@ export default function RisksPage() {
           <Table
             head={[{ label: "Aktywo / zagrożenie", sort: "asset" }, { label: "P × S", sort: "score" }, "Poziom",
               { label: "Szczątkowe", sort: "residual_score" }, "Strategia", { label: "Właściciel ryzyka", sort: "risk_owner" },
-              { label: "Status", sort: "status" }]}
+              { label: "Przegląd", sort: "next_review" }, { label: "Status", sort: "status" }]}
             empty={visible.length === 0} sort={list.sort} onSort={(s) => list.setSort(s as RiskSort)}>
             {visible.map((r) => (
               <tr key={r.id} className="hover:bg-slate-50">
@@ -114,6 +121,7 @@ export default function RisksPage() {
                     : <span className="text-slate-500">—</span>}
                 </td>
                 <td className={td}>{r.risk_owner_name ?? <span className="text-amber-700">brak</span>}</td>
+                <td className={`${td} whitespace-nowrap`}><ReviewDate risk={r} /></td>
                 <td className={`${td} text-slate-600`}>{RISK_STATUS_LABEL[r.status]}</td>
               </tr>
             ))}

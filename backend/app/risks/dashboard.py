@@ -58,6 +58,7 @@ def summary(db: Session, user: User) -> DashboardSummary:
         risks_above_appetite_without_treatment=sum(r.treatment is None for r in above),
         risks_without_owner=sum(r.risk_owner_id is None for r in risks),
         risks_accepted=sum(r.status == RiskStatus.ACCEPTED for r in risks),
+        risks_review_due=sum(service.review_due(r) for r in risks),
         plans_total=len(tasks), plans_verified=verified,
         plans_submitted=sum(p.status == PlanStatus.SUBMITTED for p in tasks),
         plans_overdue=sum(plans.is_overdue(p, date.today()) for p in tasks),

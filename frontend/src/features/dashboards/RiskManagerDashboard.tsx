@@ -55,12 +55,15 @@ export default function RiskManagerDashboard() {
         <ReportsCard />
       </div>
 
-      <StatGrid>
+      <StatGrid wide>
         <StatCard label="Do oceny" value={summary?.risks_unassessed ?? "…"} hint="Zgłoszone, bez oceny" tone={summary?.risks_unassessed ? "warning" : "good"} />
         <StatCard label="Ponad apetytem bez strategii" value={summary?.risks_above_appetite_without_treatment ?? "…"}
           hint={summary ? `Wynik > ${summary.appetite}` : undefined} tone={summary?.risks_above_appetite_without_treatment ? "critical" : "good"} />
         <StatCard label="Zgłoszenia do weryfikacji" value={summary?.plans_submitted ?? "…"} tone={summary?.plans_submitted ? "warning" : "good"} />
         <StatCard label="Zadania po terminie" value={summary?.plans_overdue ?? "…"} tone={summary?.plans_overdue ? "critical" : "good"} />
+        <StatCard label="Do przeglądu okresowego"
+          value={summary ? <Link to="/risks?review_due=true" className="hover:underline">{summary.risks_review_due}</Link> : "…"}
+          hint="Termin ponownej oceny minął" tone={summary?.risks_review_due ? "warning" : "good"} />
       </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-3">

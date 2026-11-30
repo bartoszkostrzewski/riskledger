@@ -51,6 +51,7 @@ def list_risks(
     likelihood: Annotated[int | None, Query(ge=1, le=5, description="Komórka macierzy (razem z `impact`)")] = None,
     impact: Annotated[int | None, Query(ge=1, le=5)] = None,
     residual: Annotated[bool, Query(description="Komórka macierzy ocen szczątkowych zamiast nieodłącznych")] = False,
+    review_due: Annotated[bool | None, Query(description="true = otwarte ryzyka z terminem przeglądu dziś lub wcześniej")] = None,
     sort: RiskSort = "-score",
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
@@ -65,7 +66,7 @@ def list_risks(
     page = service.browse_risks(
         db, user, asset_id=asset_id, threat_id=threat_id, status=status, level=level, risk_owner_id=risk_owner_id,
         assessed=assessed, q=q, mine=mine, cell=(likelihood, impact) if likelihood is not None else None,
-        residual=residual, sort=sort, skip=skip, limit=limit,
+        residual=residual, sort=sort, skip=skip, limit=limit, review=review_due,
     )
     response.headers[TOTAL_HEADER] = str(page.total)
     return page.items

@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from app.risks import scoring as risk
@@ -90,3 +92,31 @@ def test_risk_matrix():
 def test_risk_matrix_rejects_out_of_scale():
     with pytest.raises(ValueError):
         risk.risk_matrix([(6, 1)], risk.DEFAULT_THRESHOLDS, appetite=9)
+
+
+# ───────────────────────────── Przegląd okresowy ─────────────────────────────
+@pytest.mark.parametrize(("day", "months", "expected"), [
+    (date(2026, 1, 15), 3, date(2026, 4, 15)),
+    (date(2026, 1, 31), 1, date(2026, 2, 28)),     # ostatni dzień krótszego miesiąca
+    (date(2028, 1, 31), 1, date(2028, 2, 29)),     # rok przestępny
+    (date(2026, 11, 30), 3, date(2027, 2, 28)),    # przez koniec roku
+    (date(2026, 6, 1), 12, date(2027, 6, 1)),
+])
+def test_add_months(day, months, expected):
+    assert risk.add_months(day, months) == expected
+
+
+@pytest.mark.parametrize(("level", "expected"), [
+    ("critical", date(2026, 3, 1)), ("high", date(2026, 6, 1)),
+    ("medium", date(2026, 12, 1)), ("low", date(2026, 12, 1)),
+])
+def test_next_review_depends_on_level(level, expected):
+    assert risk.next_review_date(date(2025, 12, 1), level) == expected
+
+
+def test_review_due_on_the_day_and_after():
+    today = date(2026, 5, 10)
+    assert risk.is_review_due(date(2026, 5, 10), today)
+    assert risk.is_review_due(date(2026, 1, 1), today)
+    assert not risk.is_review_due(date(2026, 5, 11), today)
+    assert not risk.is_review_due(None, today)

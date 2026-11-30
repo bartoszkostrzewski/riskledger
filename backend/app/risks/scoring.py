@@ -1,5 +1,7 @@
 """Czysta logika szacowania ryzyka (bez zależności od ORM/FastAPI), żeby dało się ją testować jednostkowo."""
+import calendar
 from collections.abc import Iterable
+from datetime import date
 from typing import Literal, NamedTuple
 
 CIA_MIN, CIA_MAX = 1, 3
@@ -24,6 +26,10 @@ DEFAULT_APPETITE = 9
 
 # Sugerowany skutek (1–5) na podstawie krytyczności aktywa (1–3). Tylko podpowiedź.
 SUGGESTED_IMPACT: dict[int, int] = {1: 1, 2: 3, 3: 5}
+
+# Przegląd okresowy: po ilu miesiącach od oceny ryzyko wraca do ponownej oceny. Pilniejsze – częściej.
+# To wartość domyślna; Risk Manager może przy ocenie podać własny termin.
+REVIEW_INTERVAL_MONTHS: dict[RiskLevel, int] = {"critical": 3, "high": 6, "medium": 12, "low": 12}
 
 
 def _check_range(name: str, value: int, lo: int, hi: int) -> None:
@@ -82,6 +88,23 @@ def validate_residual(likelihood: int, impact: int, residual_likelihood: int, re
             f"Ocena szczątkowa ({residual_likelihood}×{residual_impact}) nie może przekraczać nieodłącznej "
             f"({likelihood}×{impact}) w żadnej składowej"
         )
+
+
+def add_months(day: date, months: int) -> date:
+    """Ta sama data za `months` miesięcy; 31 stycznia + 1 miesiąc = ostatni dzień lutego."""
+    month_index = day.month - 1 + months
+    year, month = day.year + month_index // 12, month_index % 12 + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def next_review_date(assessed_on: date, level: RiskLevel) -> date:
+    """Domyślny termin następnego przeglądu dla ryzyka na danym poziomie."""
+    return add_months(assessed_on, REVIEW_INTERVAL_MONTHS[level])
+
+
+def is_review_due(next_review_on: date | None, today: date) -> bool:
+    """Przegląd jest wymagany w dniu terminu i później. Bez terminu (ryzyko nieocenione) – nie."""
+    return next_review_on is not None and next_review_on <= today
 
 
 class MatrixCell(NamedTuple):

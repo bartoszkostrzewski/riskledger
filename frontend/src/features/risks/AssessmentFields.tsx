@@ -10,10 +10,12 @@ export interface AssessmentForm {
   residual_likelihood: number | "";
   residual_impact: number | "";
   rationale: string;
+  /** Termin następnego przeglądu (RRRR-MM-DD); pusty = domyślny według poziomu ryzyka. */
+  next_review_on: string;
 }
 
 export const emptyAssessment = (suggestedImpact = 3): AssessmentForm => ({
-  likelihood: 3, impact: suggestedImpact, residual_likelihood: "", residual_impact: "", rationale: "",
+  likelihood: 3, impact: suggestedImpact, residual_likelihood: "", residual_impact: "", rationale: "", next_review_on: "",
 });
 
 export function toAssessmentPayload(form: AssessmentForm) {
@@ -24,6 +26,7 @@ export function toAssessmentPayload(form: AssessmentForm) {
     residual_likelihood: residual ? Number(form.residual_likelihood) : null,
     residual_impact: residual ? Number(form.residual_impact) : null,
     rationale: form.rationale.trim() || null,
+    next_review_on: form.next_review_on || null,
   };
 }
 
@@ -34,6 +37,13 @@ const LIKELIHOOD_HINT: Record<number, string> = {
 const IMPACT_HINT: Record<number, string> = {
   1: "znikomy", 2: "mały", 3: "średni", 4: "duży", 5: "krytyczny",
 };
+
+/** Jutro w formacie RRRR-MM-DD (czas lokalny) – najwcześniejszy termin przeglądu. */
+function tomorrow() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 /** Pola oceny P×S (nieodłącznej i szczątkowej). Wynik i poziom to podgląd; właściwe liczy backend. */
 export function AssessmentFields({ value, onChange, suggestedImpact, allowResidual = true }: {
@@ -120,6 +130,15 @@ export function AssessmentFields({ value, onChange, suggestedImpact, allowResidu
         <span className="text-slate-600">Uzasadnienie oceny</span>
         <textarea className={`mt-1 ${inputClass}`} rows={2} maxLength={4000} placeholder="np. brak kopii offline, incydent w branży"
           value={value.rationale} onChange={(e) => set("rationale", e.target.value)} />
+      </label>
+
+      <label className="block text-sm md:w-1/3">
+        <span className="text-slate-600">Następny przegląd (opcjonalnie)</span>
+        <input type="date" className={`mt-1 ${inputClass}`} min={tomorrow()} value={value.next_review_on}
+          onChange={(e) => set("next_review_on", e.target.value)} />
+        <span className="mt-1 block text-xs text-slate-500">
+          Puste – według poziomu ryzyka: krytyczne za 3 miesiące, wysokie za 6, pozostałe za 12.
+        </span>
       </label>
     </div>
   );

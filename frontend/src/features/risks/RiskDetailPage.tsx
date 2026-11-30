@@ -16,6 +16,8 @@ import { useSubmit } from "../../shared/lib/useSubmit";
 import { useRiskSettings } from "../../shared/RiskSettingsContext";
 import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 import { FairCard } from "../fair/FairCard";
+import { ReviewDate } from "./ReviewDate";
+import { RiskTrendChart } from "./RiskTrendChart";
 import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPayload, type AssessmentForm } from "./AssessmentFields";
 
 const TREATMENT_HINT: Record<TreatmentStrategy, string> = {
@@ -116,6 +118,7 @@ function AssessForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
   const [form, setForm] = useState<AssessmentForm>(() => risk.likelihood != null && risk.impact != null ? {
     likelihood: risk.likelihood, impact: risk.impact,
     residual_likelihood: risk.residual_likelihood ?? "", residual_impact: risk.residual_impact ?? "", rationale: "",
+    next_review_on: "",
   } : emptyAssessment(risk.suggested_impact));
   const { busy, error, run } = useSave(onSaved);
 
@@ -167,7 +170,9 @@ function TreatmentForm({ risk, onSaved }: { risk: Risk; onSaved: () => void }) {
 function AssessmentHistory({ riskId }: { riskId: number }) {
   const history = useRiskAssessments(riskId);
   return (
-    <Table head={["Data", "Oceniający", "P × S", "Poziom", "Szczątkowe", "Uzasadnienie"]} empty={!history.loading && history.data.length === 0}>
+    <>
+    <RiskTrendChart history={history.data} />
+    <Table head={["Data", "Oceniający", "P × S", "Poziom", "Szczątkowe", "Przegląd do", "Uzasadnienie"]} empty={!history.loading && history.data.length === 0}>
       {history.data.map((a) => (
         <tr key={a.id} className="align-top">
           <td className={`${td} whitespace-nowrap`}>{formatDateTime(a.assessed_at)}</td>
@@ -175,10 +180,12 @@ function AssessmentHistory({ riskId }: { riskId: number }) {
           <td className={`${td} tabular-nums`}>{a.likelihood}×{a.impact} = <b>{a.score}</b></td>
           <td className={td}><LevelBadge level={a.level} /></td>
           <td className={`${td} tabular-nums`}>{a.residual_score != null ? `${a.residual_likelihood}×${a.residual_impact} = ${a.residual_score}` : "—"}</td>
+          <td className={`${td} whitespace-nowrap tabular-nums`}>{formatDate(a.next_review_on)}</td>
           <td className={`${td} max-w-sm text-slate-600`}>{a.rationale ?? "—"}</td>
         </tr>
       ))}
     </Table>
+    </>
   );
 }
 
@@ -379,6 +386,7 @@ export default function RiskDetailPage() {
                   : "—"}
               </Field>
               <Field label="Ostatnia ocena">{r.assessed_at ? formatDateTime(r.assessed_at) : "—"}</Field>
+              <Field label="Następny przegląd"><ReviewDate risk={r} /></Field>
             </dl>
           ) : (
             <p className="text-sm text-slate-600">Ryzyko czeka na ocenę Risk Managera. Podpowiedź skutku z krytyczności aktywa: <b>{r.suggested_impact}</b>.</p>
@@ -426,7 +434,7 @@ export default function RiskDetailPage() {
 
         <RiskClosure risk={r} onSaved={refresh} />
 
-        <Card title="Historia ocen" className="lg:col-span-3">
+        <Card title="Historia i trend ocen" className="lg:col-span-3">
           {/* Nowy klucz po zapisie przeładowuje historię. */}
           <AssessmentHistory key={version} riskId={r.id} />
         </Card>

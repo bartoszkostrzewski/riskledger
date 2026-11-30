@@ -90,7 +90,7 @@ def test_summary(client, h, risks):
         "appetite": 9, "settings_version": 1,
         "risks_open": 4, "risks_unassessed": 1, "risks_high_or_critical": 2,
         "risks_above_appetite": 2, "risks_above_appetite_without_treatment": 1,
-        "risks_without_owner": 2, "risks_accepted": 0,
+        "risks_without_owner": 2, "risks_accepted": 0, "risks_review_due": 0,
         "plans_total": 2, "plans_verified": 1, "plans_submitted": 1, "plans_overdue": 1, "plans_progress": 50,
         "acceptances_pending": 0, "acceptances_to_review": 0,
     }
@@ -100,3 +100,10 @@ def test_summary_for_employee_counts_only_own(client, h, risks):
     body = client.get("/api/v1/dashboard/summary", headers=h["owner"]).json()
     assert (body["risks_open"], body["plans_total"], body["risks_above_appetite"]) == (1, 2, 1)
     assert client.get("/api/v1/dashboard/summary", headers=h["admin"]).status_code == 403
+
+
+def test_summary_counts_risks_due_for_review(client, db, h, risks):
+    assessed = next(r for r in risks if r.likelihood is not None)
+    assessed.next_review_on = date.today()
+    db.commit()
+    assert client.get("/api/v1/dashboard/summary", headers=h["rm"]).json()["risks_review_due"] == 1

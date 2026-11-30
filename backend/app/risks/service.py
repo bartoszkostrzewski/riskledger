@@ -95,15 +95,32 @@ def _apply_assessment(db: Session, user: User, risk: Risk, payload: AssessmentCr
     if payload.residual_likelihood is not None and risk.treatment is None:
         # Ryzyko szczątkowe to ryzyko po postępowaniu – bez wybranej strategii nie ma czego oceniać.
         raise Conflict("Ocenę szczątkową podaje się po wyborze strategii postępowania przez właściciela ryzyka")
-    entry = RiskAssessment(risk_id=risk.id, assessed_by_id=user.id, **payload.model_dump())
+    data = payload.model_dump()
+    if data["next_review_on"] is None:
+        data["next_review_on"] = default_review_date(db, payload)
+    entry = RiskAssessment(risk_id=risk.id, assessed_by_id=user.id, **data)
     db.add(entry)
-    for field in ("likelihood", "impact", "residual_likelihood", "residual_impact"):
-        setattr(risk, field, getattr(payload, field))
+    for field in ("likelihood", "impact", "residual_likelihood", "residual_impact", "next_review_on"):
+        setattr(risk, field, data[field])
     if risk.status == RiskStatus.IDENTIFIED:
         _move(risk, RiskStatus.ASSESSED)
     db.flush()
     audit.record(db, actor=user, action=AuditAction.CREATE, entity=entry)
     return entry
+
+
+def default_review_date(db: Session, payload: AssessmentCreate, today: date | None = None) -> date:
+    """Termin przeglądu wg poziomu ryzyka, które zostaje: szczątkowego, jeśli oceniono, inaczej nieodłącznego."""
+    if payload.residual_likelihood is not None and payload.residual_impact is not None:
+        score = scoring.risk_score(payload.residual_likelihood, payload.residual_impact)
+    else:
+        score = scoring.risk_score(payload.likelihood, payload.impact)
+    level = scoring.risk_level(score, risk_settings.current(db).thresholds)
+    return scoring.next_review_date(today or date.today(), level)
+
+
+def review_due(risk: Risk, today: date | None = None) -> bool:
+    return risk.status != RiskStatus.CLOSED and scoring.is_review_due(risk.next_review_on, today or date.today())
 
 
 # ───────────────────────────── Odczyt ─────────────────────────────
@@ -140,6 +157,7 @@ SORT_KEYS = {
     "residual_score": lambda r: r.residual_score,
     "status": lambda r: STATUS_RANK[r.status],
     "risk_owner": lambda r: r.risk_owner_name.casefold() if r.risk_owner_name else None,
+    "next_review": lambda r: r.next_review_on,
 }
 
 
@@ -148,16 +166,19 @@ def browse_risks(
     asset_id: int | None, threat_id: int | None, status: RiskStatus | None, level: str | None,
     risk_owner_id: int | None, assessed: bool | None, q: str | None, mine: bool,
     cell: tuple[int, int] | None, residual: bool, sort: str, skip: int, limit: int,
+    review: bool | None = None,
 ) -> Page[RiskRead]:
     """Rejestr: filtry, sortowanie i strona liczone po filtrze uprawnień.
 
     `cell` (P, S) odpowiada komórce macierzy, więc – jak macierz – obejmuje tylko otwarte ryzyka.
+    `review` – tylko ryzyka, których termin przeglądu minął (True) albo jeszcze nie (False).
     """
     risks = list_risks(db, user, asset_id=asset_id, threat_id=threat_id, status=status, level=level,
                        risk_owner_id=risk_owner_id)
     found = [
         r for r in risks
         if (assessed is None or (r.score is not None) is assessed)
+        and (review is None or review_due(r) is review)
         and listing.matches(q, r.asset.name, r.threat.name, r.threat.code)
         and (cell is None or (r.status != RiskStatus.CLOSED and cell == (
             (r.residual_likelihood, r.residual_impact) if residual else (r.likelihood, r.impact))))
@@ -387,7 +408,7 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
         above_appetite=scoring.is_above_appetite(risk.score, cfg.appetite) if risk.score is not None else None,
         residual_likelihood=risk.residual_likelihood, residual_impact=risk.residual_impact,
         residual_score=risk.residual_score, residual_level=_level(risk.residual_score, cfg),
-        assessed_at=assessed_at,
+        assessed_at=assessed_at, next_review_on=risk.next_review_on, review_due=review_due(risk),
         proposed_treatment=risk.proposed_treatment, treatment=risk.treatment, status=risk.status,
         risk_owner_id=risk.risk_owner_id, risk_owner_name=risk.risk_owner.full_name if risk.risk_owner else None,
         reported_by_id=risk.reported_by_id, reported_by_name=risk.reported_by.full_name if risk.reported_by else None,
@@ -423,7 +444,7 @@ def _present_assessment(entry: RiskAssessment, thresholds: scoring.Thresholds) -
         level=scoring.risk_level(score, thresholds), residual_likelihood=entry.residual_likelihood,
         residual_impact=entry.residual_impact, residual_score=residual,
         residual_level=scoring.risk_level(residual, thresholds) if residual is not None else None,
-        rationale=entry.rationale, assessed_by_id=entry.assessed_by_id,
+        rationale=entry.rationale, next_review_on=entry.next_review_on, assessed_by_id=entry.assessed_by_id,
         assessed_by_name=entry.assessed_by.full_name, assessed_at=entry.assessed_at,
     )
 

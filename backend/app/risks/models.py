@@ -91,6 +91,8 @@ class Risk(Base):
         # Ocena szczątkowa bez nieodłącznej nie ma sensu.
         CheckConstraint("residual_likelihood IS NULL OR likelihood IS NOT NULL", name="ck_risk_residual_after_inherent"),
         CheckConstraint(RESIDUAL_WITHIN_INHERENT, name="ck_risk_residual_within_inherent"),
+        # Termin przeglądu wynika z oceny – nieocenione ryzyko go nie ma.
+        CheckConstraint("next_review_on IS NULL OR likelihood IS NOT NULL", name="ck_risk_review_after_assessment"),
         # Zamknięte – z kompletnym zapisem zamknięcia (kto, kiedy, dlaczego); otwarte – bez żadnego pola zamknięcia.
         CheckConstraint(
             "(status = 'CLOSED' AND closed_at IS NOT NULL AND closed_by_id IS NOT NULL AND close_reason IS NOT NULL "
@@ -112,6 +114,8 @@ class Risk(Base):
     # Ryzyko szczątkowe (residual) – po wdrożeniu planu
     residual_likelihood: Mapped[int | None] = mapped_column(Integer)
     residual_impact: Mapped[int | None] = mapped_column(Integer)
+    # Przegląd okresowy: do tego dnia ryzyko powinno zostać ocenione ponownie (kopia z ostatniej oceny).
+    next_review_on: Mapped[date | None] = mapped_column(Date, index=True)
 
     # Strategię proponuje Risk Manager, a wybiera właściciel ryzyka (rozdział ról).
     proposed_treatment: Mapped[TreatmentStrategy | None] = mapped_column(
@@ -180,6 +184,8 @@ class RiskAssessment(Base):
     residual_likelihood: Mapped[int | None] = mapped_column(Integer)
     residual_impact: Mapped[int | None] = mapped_column(Integer)
     rationale: Mapped[str | None] = mapped_column(Text)
+    # Termin następnego przeglądu ustalony przy tej ocenie (null w ocenach sprzed wprowadzenia przeglądów).
+    next_review_on: Mapped[date | None] = mapped_column(Date)
     assessed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     assessed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

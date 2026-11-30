@@ -1577,6 +1577,11 @@ export interface components {
             residual_impact?: number | null;
             /** Rationale */
             rationale?: string | null;
+            /**
+             * Next Review On
+             * @description Termin następnego przeglądu. Domyślnie według poziomu ryzyka (szczątkowego, jeśli podano): krytyczne – 3 miesiące, wysokie – 6, średnie i niskie – 12
+             */
+            next_review_on?: string | null;
         };
         /** AssessmentRead */
         AssessmentRead: {
@@ -1603,6 +1608,8 @@ export interface components {
             residual_level: ("low" | "medium" | "high" | "critical") | null;
             /** Rationale */
             rationale: string | null;
+            /** Next Review On */
+            next_review_on: string | null;
             /** Assessed By Id */
             assessed_by_id: number;
             /** Assessed By Name */
@@ -1921,6 +1928,11 @@ export interface components {
             risks_without_owner: number;
             /** Risks Accepted */
             risks_accepted: number;
+            /**
+             * Risks Review Due
+             * @description Otwarte ryzyka z terminem przeglądu dziś lub wcześniej
+             */
+            risks_review_due: number;
             /**
              * Plans Total
              * @description Zadania bez anulowanych
@@ -2753,6 +2765,16 @@ export interface components {
              * @description Data ostatniej oceny
              */
             assessed_at: string | null;
+            /**
+             * Next Review On
+             * @description Termin następnego przeglądu (ponownej oceny)
+             */
+            next_review_on: string | null;
+            /**
+             * Review Due
+             * @description Otwarte ryzyko, którego termin przeglądu minął albo przypada dziś
+             */
+            review_due: boolean;
             proposed_treatment: components["schemas"]["TreatmentStrategy"] | null;
             treatment: components["schemas"]["TreatmentStrategy"] | null;
             status: components["schemas"]["RiskStatus"];
@@ -4497,7 +4519,9 @@ export interface operations {
                 impact?: number | null;
                 /** @description Komórka macierzy ocen szczątkowych zamiast nieodłącznych */
                 residual?: boolean;
-                sort?: "id" | "-id" | "asset" | "-asset" | "score" | "-score" | "residual_score" | "-residual_score" | "status" | "-status" | "risk_owner" | "-risk_owner";
+                /** @description true = otwarte ryzyka z terminem przeglądu dziś lub wcześniej */
+                review_due?: boolean | null;
+                sort?: "id" | "-id" | "asset" | "-asset" | "score" | "-score" | "residual_score" | "-residual_score" | "status" | "-status" | "risk_owner" | "-risk_owner" | "next_review" | "-next_review";
                 skip?: number;
                 limit?: number;
             };

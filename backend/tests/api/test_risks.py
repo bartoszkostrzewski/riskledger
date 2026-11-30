@@ -1,5 +1,5 @@
 """Rejestr ryzyk: zgłoszenie, ocena z historią, właściciel ryzyka i wybór strategii."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -7,7 +7,8 @@ from sqlalchemy import select
 from app.assets.models import Asset, AssetType
 from app.audit.models import AuditLog
 from app.models import Role
-from app.risks.models import RiskAssessment
+from app.risks import scoring
+from app.risks.models import Risk, RiskAssessment
 from app.threats.models import Threat, ThreatSource
 from tests.conftest import headers_for
 
@@ -433,3 +434,73 @@ def test_total_counts_only_visible_risks(client, h, asset, threats):
     _assessed(client, h, asset, threats[0])
     r = client.get(RISKS, headers=h["stranger"])
     assert r.json() == [] and r.headers["x-total-count"] == "0"
+
+
+# ───────────────────────────── Przegląd okresowy ─────────────────────────────
+@pytest.mark.parametrize(("likelihood", "impact", "months"), [(4, 5, 3), (3, 4, 6), (2, 4, 12), (1, 1, 12)])
+def test_assessment_sets_review_date_by_level(client, h, asset, threats, likelihood, impact, months):
+    body = _assessed(client, h, asset, threats[0], likelihood=likelihood, impact=impact)
+    assert body["next_review_on"] == scoring.add_months(date.today(), months).isoformat()
+    assert body["review_due"] is False
+
+
+def test_review_date_follows_residual_level(client, h, people, asset, threats):
+    # Strategię wybiera się dla ryzyka w apetycie; potem nowa ocena: nieodłączne wysokie, szczątkowe niskie.
+    risk_id = _assessed(client, h, asset, threats[0], likelihood=2, impact=3)["id"]
+    client.patch(f"{RISKS}/{risk_id}", json={"risk_owner_id": people["risk_owner"].id}, headers=h["rm"])
+    client.post(f"{RISKS}/{risk_id}/treatment", json={"treatment": "mitigate"}, headers=h["risk_owner"])
+    r = client.post(f"{RISKS}/{risk_id}/assessments", json={
+        "likelihood": 4, "impact": 4, "residual_likelihood": 1, "residual_impact": 2}, headers=h["rm"])
+    assert r.status_code == 201, r.text
+    # Wysokie nieodłączne dałoby 6 miesięcy; liczy się poziom, który zostaje (szczątkowe niskie): 12.
+    assert r.json()["next_review_on"] == scoring.add_months(date.today(), 12).isoformat()
+
+
+def test_rm_sets_own_review_date(client, h, asset, threats):
+    risk_id = _report(client, h["rm"], asset, threats[0]).json()["id"]
+    own = (date.today() + timedelta(days=30)).isoformat()
+    r = client.post(f"{RISKS}/{risk_id}/assessments", json={"likelihood": 4, "impact": 5, "next_review_on": own},
+                    headers=h["rm"])
+    assert r.status_code == 201 and r.json()["next_review_on"] == own
+    history = client.get(f"{RISKS}/{risk_id}/assessments", headers=h["rm"]).json()
+    assert history[0]["next_review_on"] == own
+
+
+@pytest.mark.parametrize("days", [0, -1])
+def test_review_date_must_be_in_future(client, h, asset, threats, days):
+    risk_id = _report(client, h["rm"], asset, threats[0]).json()["id"]
+    past = (date.today() + timedelta(days=days)).isoformat()
+    r = client.post(f"{RISKS}/{risk_id}/assessments", json={"likelihood": 2, "impact": 2, "next_review_on": past},
+                    headers=h["rm"])
+    assert r.status_code == 422
+
+
+def test_unassessed_risk_has_no_review(client, h, asset, threats):
+    body = _report(client, h["asset_owner"], asset, threats[0]).json()
+    assert body["next_review_on"] is None and body["review_due"] is False
+
+
+def test_review_due_list_and_new_assessment_clears_it(client, db, h, asset, threats):
+    due_id = _assessed(client, h, asset, threats[0])["id"]
+    later_id = _assessed(client, h, asset, threats[1])["id"]
+    db.get(Risk, due_id).next_review_on = date.today() - timedelta(days=1)
+    db.commit()
+
+    due = client.get(RISKS, params={"review_due": True}, headers=h["rm"]).json()
+    assert [r["id"] for r in due] == [due_id] and due[0]["review_due"] is True
+    assert [r["id"] for r in client.get(RISKS, params={"review_due": False}, headers=h["rm"]).json()] == [later_id]
+    # Najbliższy termin na początku.
+    assert [r["id"] for r in client.get(RISKS, params={"sort": "next_review"}, headers=h["rm"]).json()][0] == due_id
+
+    client.post(f"{RISKS}/{due_id}/assessments", json={"likelihood": 3, "impact": 3}, headers=h["rm"])
+    assert client.get(RISKS, params={"review_due": True}, headers=h["rm"]).json() == []
+
+
+def test_closed_risk_is_not_due_for_review(client, db, h, asset, threats):
+    risk_id = _assessed(client, h, asset, threats[0])["id"]
+    db.get(Risk, risk_id).next_review_on = date.today() - timedelta(days=10)
+    db.commit()
+    r = client.post(f"{RISKS}/{risk_id}/close", json={"reason": "no_longer_exists",
+                                                       "justification": "System wycofany z użycia"}, headers=h["rm"])
+    assert r.status_code == 200, r.text
+    assert r.json()["review_due"] is False

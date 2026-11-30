@@ -20,6 +20,11 @@ class AssessmentCreate(BaseModel):
     residual_likelihood: RiskScale | None = None
     residual_impact: RiskScale | None = None
     rationale: LongText | None = None
+    next_review_on: date | None = Field(
+        default=None,
+        description="Termin następnego przeglądu. Domyślnie według poziomu ryzyka (szczątkowego, jeśli podano): "
+                    "krytyczne – 3 miesiące, wysokie – 6, średnie i niskie – 12",
+    )
 
     @model_validator(mode="after")
     def _residual_as_pair(self):
@@ -27,6 +32,12 @@ class AssessmentCreate(BaseModel):
             raise ValueError("Ocena szczątkowa wymaga obu wartości: residual_likelihood i residual_impact")
         if self.residual_likelihood is not None and self.residual_impact is not None:
             scoring.validate_residual(self.likelihood, self.impact, self.residual_likelihood, self.residual_impact)
+        return self
+
+    @model_validator(mode="after")
+    def _review_in_future(self):
+        if self.next_review_on is not None and self.next_review_on <= date.today():
+            raise ValueError("Termin następnego przeglądu musi być późniejszy niż dzisiaj")
         return self
 
 
@@ -43,6 +54,7 @@ class AssessmentRead(BaseModel):
     residual_score: int | None
     residual_level: RiskLevel | None
     rationale: str | None
+    next_review_on: date | None
     assessed_by_id: int
     assessed_by_name: str
     assessed_at: datetime
@@ -103,6 +115,8 @@ class RiskRead(BaseModel):
     residual_score: int | None
     residual_level: RiskLevel | None
     assessed_at: datetime | None = Field(description="Data ostatniej oceny")
+    next_review_on: date | None = Field(description="Termin następnego przeglądu (ponownej oceny)")
+    review_due: bool = Field(description="Otwarte ryzyko, którego termin przeglądu minął albo przypada dziś")
 
     proposed_treatment: TreatmentStrategy | None
     treatment: TreatmentStrategy | None
@@ -365,6 +379,7 @@ class DashboardSummary(BaseModel):
     risks_above_appetite_without_treatment: int
     risks_without_owner: int
     risks_accepted: int
+    risks_review_due: int = Field(description="Otwarte ryzyka z terminem przeglądu dziś lub wcześniej")
     plans_total: int = Field(description="Zadania bez anulowanych")
     plans_verified: int
     plans_submitted: int
@@ -376,7 +391,7 @@ class DashboardSummary(BaseModel):
 
 RiskSort = Literal[
     "id", "-id", "asset", "-asset", "score", "-score", "residual_score", "-residual_score", "status", "-status",
-    "risk_owner", "-risk_owner",
+    "risk_owner", "-risk_owner", "next_review", "-next_review",
 ]
 PlanSort = Literal[
     "title", "-title", "asset", "-asset", "due_date", "-due_date", "status", "-status", "responsible", "-responsible",
