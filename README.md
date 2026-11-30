@@ -156,13 +156,20 @@ scripts/           kopie zapasowe bazy
 
 ## Model oceny
 
-- Aktywo: poufność, integralność, dostępność w skali **1–3**. Krytyczność = max(C, I, A).
+- Aktywo: poufność, integralność, dostępność w skali **1–3**. Krytyczność = max(C, I, A) z ocen efektywnych.
+- Zależności aktywów: aktywo wspierające (np. serwer, aplikacja) wskazuje aktywa podstawowe, które wspiera (np. dane).
+  Jego efektywna ocena C, I i A to maksimum z własnej i ocen wspieranych aktywów, także pośrednio (serwer → aplikacja
+  → dane). Własne oceny zostają zapisane; cykle są blokowane, zarchiwizowane aktywa nie przekazują ocen.
 - Ryzyko: prawdopodobieństwo × skutek, oba w skali **1–5**. Wynik 1–25.
 - Poziomy i apetyt na ryzyko są wersjonowane (`/api/v1/risk-settings`). Wartości początkowe: low ≤ 4, medium ≤ 9,
   high ≤ 16, critical > 16; apetyt 9 (ryzyko z wynikiem większym jest ponad apetytem). Zmianę proponuje Risk Manager,
   zatwierdza członek zarządu; każda zmiana to nowa wersja, poprzednie zostają w historii.
 - Sugerowany skutek z krytyczności aktywa: 1 → 1, 2 → 3, 3 → 5 (tylko podpowiedź dla Risk Managera).
-- Każda ocena trafia do historii (`risk_assessments`); ryzyko pokazuje ostatnią, nieodłączną i szczątkową.
+- Każda ocena trafia do historii (`risk_assessments`); ryzyko pokazuje ostatnią, nieodłączną i szczątkową,
+  a ekran ryzyka – wykres trendu wyniku na tle apetytu.
+- Przegląd okresowy: każda ocena ustala termin następnej. Domyślnie według poziomu ryzyka, które zostaje (szczątkowego,
+  jeśli oceniono): krytyczne – 3 miesiące, wysokie – 6, średnie i niskie – 12; Risk Manager może podać własny termin.
+  Ryzyka po terminie pokazuje filtr „Do przeglądu” w rejestrze (`?review_due=true`) i licznik w panelu Risk Managera.
 - Strategię (redukcja, akceptacja, transfer, unikanie) proponuje Risk Manager, a wybiera właściciel ryzyka.
 
 ## Akceptacja ryzyka
@@ -236,12 +243,18 @@ docker compose exec backend python -m app.jobs.osv_sync --once   # jedno sprawdz
 - Zatwierdzona wersja dostaje numer i obowiązuje; nie da się jej zmienić. Nowa wersja robocza to kopia ostatniej
   (także odrzuconej), więc praca nie przepada. W bazie może być naraz tylko jedna wersja robocza.
 
-## Raporty PDF
+## Raporty i eksport
 
 ```text
 GET /api/v1/reports/risk-register.pdf   # rejestr ryzyk: podsumowanie, macierze 5×5, ponad apetytem, rejestr, plany
+GET /api/v1/reports/risk-register.csv   # rejestr ryzyk, wiersz na ryzyko (do arkusza)
+GET /api/v1/reports/asset-register.pdf  # rejestr aktywów: oceny CIA własne i efektywne, zależności, ryzyka
+GET /api/v1/reports/asset-register.csv  # rejestr aktywów, wiersz na aktywo
 GET /api/v1/reports/soa.pdf             # deklaracja stosowania (obowiązująca albo ?version_id=…, projekt oznaczony)
 ```
+
+- CSV: separator średnik i BOM UTF-8 (Excel w polskich ustawieniach otwiera plik od razu w kolumnach). Wartości, które
+  arkusz wykonałby jako formułę (zaczynające się od =, +, -, @), dostają na początku apostrof.
 
 - Pobierają Risk Manager, zarząd i audytor (przyciski w panelach i na ekranie deklaracji). Raport zawiera to,
   co dana osoba widzi w aplikacji; raport audytora ma dodatkowo punkt kontrolny audit logu (ostatni wpis i hash łańcucha).
