@@ -193,6 +193,22 @@ frontend/          React + TS (panele ról, aktywa, zagrożenia, ryzyka, plany),
 - Wykonanie weryfikuje Risk Manager inny niż wykonawca. Jedyny Risk Manager może zweryfikować własne
   zadanie tylko jako oznaczony wyjątek `no_independent_review`, widoczny dla audytora.
 
+## Pakiety i podatności (OSV.dev)
+
+- Aktywo typu **oprogramowanie** ma listę pakietów (ekosystem, nazwa, dokładna wersja, np. `PyPI django 4.2.1`).
+  Prowadzi ją Risk Manager albo właściciel aktywa; każda zmiana trafia do audit logu.
+- Pakiety są sprawdzane w [OSV.dev](https://osv.dev): wysyłamy wyłącznie ekosystem, nazwę i wersję. Opisy podatności
+  (CVE, ważność, wersje z poprawką) są przechowywane lokalnie i pobierane ponownie tylko po zmianie w OSV.
+  Ważność to wynik bazowy CVSS v3 liczony z wektora (albo ocena z bazy podatności).
+- Kontener `osv_sync` sprawdza wszystkie pakiety raz na dobę (`OSV_SYNC_INTERVAL_HOURS`, wyłączenie: `OSV_ENABLED=false`);
+  Risk Manager może sprawdzić aktywo od razu („Sprawdź teraz”). Błąd OSV jest widoczny przy pakiecie, a nie udaje braku podatności.
+- Z podatności można zgłosić ryzyko jednym kliknięciem: formularz dostaje aktywo, zagrożenie „Wykorzystanie podatności
+  oprogramowania” (TH-07) i opis podatności z identyfikatorami i wersją z poprawką.
+
+```powershell
+docker compose exec backend python -m app.jobs.osv_sync --once   # jedno sprawdzenie wszystkich pakietów
+```
+
 ## Deklaracja stosowania (SoA)
 
 - 93 kontrole **ISO/IEC 27001:2022 Annex A**: czy kontrola ma zastosowanie, uzasadnienie włączenia lub wyłączenia

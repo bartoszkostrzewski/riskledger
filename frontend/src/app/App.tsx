@@ -9,6 +9,7 @@ import { Card } from "../shared/ui";
 import { ROLE_LABEL } from "../shared/lib/labels";
 import AdminDashboard from "../features/dashboards/AdminDashboard";
 import AssetsPage from "../features/assets/AssetsPage";
+import AssetDetailPage from "../features/assets/AssetDetailPage";
 import ThreatsPage from "../features/threats/ThreatsPage";
 import RiskDetailPage from "../features/risks/RiskDetailPage";
 import RisksPage from "../features/risks/RisksPage";
@@ -83,6 +84,7 @@ export default function App() {
         <Route path="auditor" element={<RequireRole role="auditor"><AuditorDashboard /></RequireRole>} />
         <Route path="risk-manager" element={<RequireRole role="risk_manager"><RiskManagerDashboard /></RequireRole>} />
         <Route path="assets" element={<RequireAbility ability="list_assets"><AssetsPage /></RequireAbility>} />
+        <Route path="assets/:id" element={<RequireAbility ability="list_assets"><AssetDetailPage /></RequireAbility>} />
         <Route path="threats" element={<RequireAbility ability="list_threats"><ThreatsPage /></RequireAbility>} />
         <Route path="risks" element={<RequireAbility ability="list_risks"><RisksPage /></RequireAbility>} />
         <Route path="risks/:id" element={<RequireAbility ability="list_risks"><RiskDetailPage /></RequireAbility>} />

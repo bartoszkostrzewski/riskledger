@@ -337,6 +337,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Components
+         * @description Pakiety aktywa z podatnościami wykrytymi przy ostatnim sprawdzeniu w OSV.dev (najpoważniejsze pierwsze).
+         */
+        get: operations["list_components_api_v1_assets__asset_id__components_get"];
+        put?: never;
+        /**
+         * Add Component
+         * @description Pakiet w aktywie typu oprogramowanie (Risk Manager albo właściciel aktywa). Sprawdzenie w OSV: zadanie w tle
+         *     albo `POST …/components/scan`.
+         */
+        post: operations["add_component_api_v1_assets__asset_id__components_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/components/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan Components
+         * @description „Sprawdź teraz”: pakiety aktywa w OSV.dev (Risk Manager). Błąd OSV zostaje w `scan_error` pakietów.
+         */
+        post: operations["scan_components_api_v1_assets__asset_id__components_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/components/{component_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Component
+         * @description Usunięcie pakietu z opisu aktywa (np. po odinstalowaniu); zostaje wpis w audit logu.
+         */
+        delete: operations["remove_component_api_v1_assets__asset_id__components__component_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Component
+         * @description Nowa wersja pakietu (np. po aktualizacji). Dotychczasowe podatności znikają do najbliższego sprawdzenia.
+         */
+        patch: operations["update_component_api_v1_assets__asset_id__components__component_id__patch"];
+        trace?: never;
+    };
     "/api/v1/threats": {
         parameters: {
             query?: never;
@@ -1572,7 +1641,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (edit, change_owner, archive, restore, report_risk). Zapis i tak autoryzuje się ponownie
+             * @description Wskazówka dla UI (edit, change_owner, archive, restore, report_risk, manage_components, scan_vulnerabilities). Zapis i tak autoryzuje się ponownie
              */
             can?: {
                 [key: string]: boolean;
@@ -1614,7 +1683,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "create" | "update" | "archive" | "restore" | "approve" | "reject" | "login" | "login_failed" | "account_locked" | "integrity_verified" | "report_generated";
+        AuditAction: "create" | "update" | "archive" | "restore" | "delete" | "approve" | "reject" | "login" | "login_failed" | "account_locked" | "integrity_verified" | "report_generated";
         /** AuditLogRead */
         AuditLogRead: {
             /** Id */
@@ -1735,6 +1804,53 @@ export interface components {
          * @enum {string}
          */
         CloseReason: "no_longer_exists" | "reduced" | "accepted";
+        /** ComponentCreate */
+        ComponentCreate: {
+            /**
+             * Ecosystem
+             * @description Ekosystem pakietu jak w OSV.dev, np. PyPI, npm, Maven
+             * @enum {string}
+             */
+            ecosystem: "PyPI" | "npm" | "Maven" | "Go" | "NuGet" | "crates.io" | "RubyGems" | "Packagist" | "Pub" | "Hex" | "Debian" | "Alpine" | "Ubuntu";
+            /** Name */
+            name: string;
+            /**
+             * Version
+             * @description Dokładna wersja, np. 4.2.1
+             */
+            version: string;
+        };
+        /** ComponentRead */
+        ComponentRead: {
+            /** Id */
+            id: number;
+            /** Asset Id */
+            asset_id: number;
+            /** Ecosystem */
+            ecosystem: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Last Scanned At */
+            last_scanned_at: string | null;
+            /** Scan Error */
+            scan_error: string | null;
+            /** Vulnerabilities */
+            vulnerabilities: components["schemas"]["VulnerabilityRead"][];
+            /**
+             * Can
+             * @description Wskazówka dla UI (edit, remove)
+             */
+            can?: {
+                [key: string]: boolean;
+            };
+        };
+        /** ComponentUpdate */
+        ComponentUpdate: {
+            /** Version */
+            version: string;
+        };
         /**
          * DashboardSummary
          * @description Liczniki dla paneli – liczone z ryzyk, zadań i akceptacji, które pytający może zobaczyć.
@@ -3075,6 +3191,40 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** VulnerabilityRead */
+        VulnerabilityRead: {
+            /** Osv Id */
+            osv_id: string;
+            /**
+             * Cve Ids
+             * @description Identyfikatory CVE z aliasów OSV
+             */
+            cve_ids: string[];
+            /** Summary */
+            summary: string | null;
+            /** Severity Level */
+            severity_level: ("low" | "medium" | "high" | "critical") | null;
+            /**
+             * Cvss Score
+             * @description Wynik bazowy CVSS v3 (0–10) policzony z wektora
+             */
+            cvss_score: number | null;
+            /**
+             * Fixed Versions
+             * @description Wersje tego pakietu z poprawką
+             */
+            fixed_versions: string[];
+            /**
+             * Url
+             * @description Opis w OSV.dev
+             */
+            url: string;
+            /**
+             * Detected At
+             * Format: date-time
+             */
+            detected_at: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -3755,6 +3905,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_components_api_v1_assets__asset_id__components_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_component_api_v1_assets__asset_id__components_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComponentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_components_api_v1_assets__asset_id__components_scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_component_api_v1_assets__asset_id__components__component_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+                component_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_component_api_v1_assets__asset_id__components__component_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+                component_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComponentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentRead"];
                 };
             };
             /** @description Validation Error */

@@ -15,6 +15,7 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   update: "Zmiana",
   archive: "Archiwizacja",
   restore: "Przywrócenie",
+  delete: "Usunięcie",
   approve: "Zatwierdzenie",
   reject: "Odrzucenie",
   login: "Logowanie",

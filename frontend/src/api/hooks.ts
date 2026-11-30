@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiGet, apiGetPage, type Paged } from "./client";
 import type {
-  Acceptance, AnnexAControl, Asset, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry, Finding,
+  Acceptance, AnnexAControl, Asset, AssetComponent, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry, Finding,
   MitigationPlan, Risk, RiskMatrix, RiskSettings, RoleRequest, SoaVersion, SoaVersionDetail, Submission, Threat, User,
 } from "./types";
 
@@ -69,6 +69,7 @@ const NO_SETTINGS: RiskSettings[] = [];
 const NO_ACCEPTANCES: Acceptance[] = [];
 const NO_DELEGATIONS: Delegation[] = [];
 const NO_FINDINGS: Finding[] = [];
+const NO_COMPONENTS: AssetComponent[] = [];
 const NO_SOA_VERSIONS: SoaVersion[] = [];
 
 // ── Z API ──
@@ -95,6 +96,13 @@ export const useThreats = (includeArchived = false) =>
 
 /** Ryzyka widoczne dla zalogowanej osoby (API zawęża: pracownik widzi tylko swoje). `query` np. "status=identified". */
 export const useRisks = (query = "") => useApi<Risk[]>(`/api/v1/risks?limit=200${query ? `&${query}` : ""}`, NO_RISKS);
+
+/** Jedno aktywo (także zarchiwizowane – historia ryzyk nadal się do niego odwołuje). */
+export const useAsset = (id: number) => useApi<Asset | null>(`/api/v1/assets/${id}`, null);
+
+/** Pakiety aktywa z podatnościami (OSV.dev), najpoważniejsze pierwsze. */
+export const useAssetComponents = (id: number) =>
+  useApi<AssetComponent[]>(`/api/v1/assets/${id}/components`, NO_COMPONENTS);
 
 export const useRisk = (id: number) => useApi<Risk | null>(`/api/v1/risks/${id}`, null);
 

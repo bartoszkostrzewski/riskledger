@@ -13,7 +13,19 @@ import { AssessmentFields, emptyAssessment, isAssessmentComplete, toAssessmentPa
  * Zgłoszenie ryzyka (właściciel aktywa) albo rejestracja (Risk Manager). Aktywa na liście według `can.report_risk`,
  * a ocena i właściciel ryzyka tylko, gdy pozwalają na to `abilities`.
  */
-export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk) => void; onCancel: () => void }) {
+/** Podpowiedzi dla formularza, np. ryzyko z podatności pakietu: aktywo, zagrożenie (kod z katalogu) i opisy. */
+export interface RiskDraft {
+  assetId?: number;
+  threatCode?: string;
+  description?: string;
+  vulnerability?: string;
+}
+
+export function RiskCreateForm({ onCreated, onCancel, initial = {} }: {
+  onCreated: (risk: Risk) => void;
+  onCancel: () => void;
+  initial?: RiskDraft;
+}) {
   const user = useCurrentUser();
   const canAssess = !!user.abilities?.assess_risks;
   const canAssignOwner = !!user.abilities?.assign_risk_owner;
@@ -21,10 +33,13 @@ export function RiskCreateForm({ onCreated, onCancel }: { onCreated: (risk: Risk
   const threats = useThreats().data;
   const owners = useUserDirectory().data.filter((p) => p.is_active && p.eligible_for.includes("risk_owner"));
 
-  const [assetId, setAssetId] = useState<number | "">("");
-  const [threatId, setThreatId] = useState<number | "">("");
-  const [description, setDescription] = useState("");
-  const [vulnerability, setVulnerability] = useState("");
+  // Wybór użytkownika (null = jeszcze nie wybrał) albo podpowiedź – listy ładują się asynchronicznie.
+  const [assetChoice, setAssetId] = useState<number | "" | null>(null);
+  const [threatChoice, setThreatId] = useState<number | "" | null>(null);
+  const assetId = assetChoice ?? initial.assetId ?? "";
+  const threatId = threatChoice ?? threats.find((t) => initial.threatCode && t.code === initial.threatCode)?.id ?? "";
+  const [description, setDescription] = useState(initial.description ?? "");
+  const [vulnerability, setVulnerability] = useState(initial.vulnerability ?? "");
   const [ownerId, setOwnerId] = useState<number | "">("");
   const [withAssessment, setWithAssessment] = useState(canAssess);
   const [assessment, setAssessment] = useState<AssessmentForm>(emptyAssessment());

@@ -98,3 +98,8 @@ export type SoaEntry = Schemas["EntryRead"];
 export type SoaEntryUpdate = Schemas["EntryUpdate"];
 export type SoaStatus = Schemas["SoaStatus"];
 export type Implementation = Schemas["Implementation"];
+/** Pakiet aktywa typu oprogramowanie z podatnościami z ostatniego sprawdzenia w OSV.dev. */
+export type AssetComponent = Schemas["ComponentRead"];
+export type ComponentCreate = Schemas["ComponentCreate"];
+export type Ecosystem = Schemas["ComponentCreate"]["ecosystem"];
+export type PackageVulnerability = Schemas["VulnerabilityRead"];

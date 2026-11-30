@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { apiPost } from "../../api/client";
 import { useAssetPage, useUserDirectory } from "../../api/hooks";
@@ -130,7 +131,7 @@ export default function AssetsPage() {
             {visible.map((a) => (
               <tr key={a.id} className={a.archived_at ? "bg-slate-50 text-slate-500" : undefined}>
                 <td className={td}>
-                  {a.name}
+                  <Link to={`/assets/${a.id}`} className="font-medium text-slate-900 hover:underline">{a.name}</Link>
                   <RelationBadge relation={a.my_relation} />
                   {a.archived_at && <Badge className="ml-2">zarchiwizowane {formatDate(a.archived_at)}</Badge>}
                   {a.location && <span className="block text-xs text-slate-500">{a.location}</span>}

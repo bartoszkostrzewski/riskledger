@@ -161,4 +161,5 @@ export async function apiDownload(path: string, fallbackName: string): Promise<s
 export const apiGet = <T,>(path: string, signal?: AbortSignal) => request<T>("GET", path, { signal });
 export const apiPost = <T,>(path: string, json: unknown) => request<T>("POST", path, { json });
 export const apiPatch = <T,>(path: string, json: unknown) => request<T>("PATCH", path, { json });
+export const apiDelete = (path: string) => request<void>("DELETE", path);
 export const apiPostForm = <T,>(path: string, form: Record<string, string>) => request<T>("POST", path, { form });
