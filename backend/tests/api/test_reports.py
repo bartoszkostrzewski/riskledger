@@ -96,3 +96,66 @@ def test_every_download_is_logged(client, db, h, risk):
         client.get(URL, headers=h[Role.BOARD])
     entries = db.scalars(select(AuditLog).where(AuditLog.action == AuditAction.REPORT_GENERATED)).all()
     assert len(entries) == 2
+
+
+# ───────────────────────────── Eksport CSV i rejestr aktywów ─────────────────────────────
+def _csv_rows(content: bytes) -> list[list[str]]:
+    import csv
+    return list(csv.reader(io.StringIO(content.decode("utf-8-sig")), delimiter=";"))
+
+
+def test_risk_register_csv(client, db, h, risk):
+    r = client.get("/api/v1/reports/risk-register.csv", headers=h[Role.BOARD])
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("text/csv")
+    assert r.headers["content-disposition"].startswith('attachment; filename="rejestr-ryzyk-')
+    header, row = _csv_rows(r.content)
+    assert header[:4] == ["ID", "Aktywo", "Kod zagrożenia", "Zagrożenie"]
+    values = dict(zip(header, row, strict=True))
+    assert (values["Aktywo"], values["Wynik"], values["Poziom"], values["Ponad apetytem"]) == (
+        "Baza klientów", "20", "Krytyczne", "tak")
+    assert values["Następny przegląd"] == risk["next_review_on"]
+    entry = db.scalar(select(AuditLog).where(AuditLog.action == AuditAction.REPORT_GENERATED))
+    assert entry.changes["report"]["new"] == "risk_register_csv"
+    assert entry.changes["sha256"]["new"] == hashlib.sha256(r.content).hexdigest()
+
+
+def test_csv_neutralises_formulas_from_user_text(client, h):
+    rm = h[Role.RISK_MANAGER]
+    client.post("/api/v1/assets", json={"name": "=HYPERLINK(\"http://x\")", "asset_type": "hardware",
+                                        "confidentiality": 1, "integrity": 1, "availability": 1}, headers=rm)
+    header, row = _csv_rows(client.get("/api/v1/reports/asset-register.csv", headers=rm).content)
+    assert dict(zip(header, row, strict=True))["Nazwa"] == "'=HYPERLINK(\"http://x\")"
+
+
+def test_asset_register_pdf_and_csv(client, db, h, risk):
+    rm = h[Role.RISK_MANAGER]
+    server = client.post("/api/v1/assets", json={"name": "Serwer bazy", "asset_type": "hardware",
+                                                 "confidentiality": 1, "integrity": 1, "availability": 1},
+                         headers=rm).json()
+    client.post(f"/api/v1/assets/{server['id']}/dependencies", json={"primary_asset_id": risk["asset_id"]}, headers=rm)
+
+    pdf = client.get("/api/v1/reports/asset-register.pdf", headers=h[Role.AUDITOR])
+    assert pdf.status_code == 200 and pdf.headers["content-disposition"].startswith(
+        'attachment; filename="rejestr-aktywow-')
+    text = text_of(pdf.content)
+    assert "Rejestr aktywów" in text and "Baza klientów" in text and "Serwer bazy" in text
+    assert "dziedziczona" in text and "wspiera: Baza klientów" in text
+
+    header, *rows = _csv_rows(client.get("/api/v1/reports/asset-register.csv", headers=rm).content)
+    by_name = {row[1]: dict(zip(header, row, strict=True)) for row in rows}
+    assert [row[1] for row in rows][0] in ("Baza klientów", "Serwer bazy")       # od najwyższej krytyczności
+    assert by_name["Serwer bazy"]["Krytyczność"] == "3" and by_name["Serwer bazy"]["Krytyczność dziedziczona"] == "tak"
+    assert by_name["Serwer bazy"]["Poufność"] == "1" and by_name["Serwer bazy"]["Poufność efektywna"] == "3"
+    assert by_name["Baza klientów"]["Otwarte ryzyka"] == "1"
+    assert by_name["Baza klientów"]["Najwyższy poziom ryzyka"] == "Krytyczne"
+    reports = [e.changes["report"]["new"] for e in db.scalars(
+        select(AuditLog).where(AuditLog.action == AuditAction.REPORT_GENERATED)).all()]
+    assert reports == ["asset_register", "asset_register_csv"]
+
+
+@pytest.mark.parametrize("role", [Role.EMPLOYEE, Role.ADMIN])
+def test_exports_are_for_rm_board_and_auditor(client, h, role):
+    for url in ("/api/v1/reports/risk-register.csv", "/api/v1/reports/asset-register.pdf",
+                "/api/v1/reports/asset-register.csv"):
+        assert client.get(url, headers=h[role]).status_code == 403

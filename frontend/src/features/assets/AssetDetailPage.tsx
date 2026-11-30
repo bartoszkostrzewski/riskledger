@@ -7,6 +7,13 @@ import { byId } from "../../shared/lib/lookup";
 import { Badge, Card, PageHeader, RelationBadge } from "../../shared/ui";
 import { RiskCreateForm, type RiskDraft } from "../risks/RiskCreateForm";
 import { ComponentsCard } from "./ComponentsCard";
+import { DependenciesCard } from "./DependenciesCard";
+
+/** Ocena własna i – gdy wyższa – efektywna, odziedziczona od wspieranych aktywów. */
+function Rating({ own, effective }: { own: number; effective: number }) {
+  if (effective === own) return <>{own} – {CIA_LABEL[own]}</>;
+  return <>{own} → <b>{effective} – {CIA_LABEL[effective]}</b> <span className="text-xs text-slate-500">(dziedziczona)</span></>;
+}
 
 /** Aktywo: opis, ocena CIA i – dla oprogramowania – pakiety z podatnościami (OSV.dev). */
 export default function AssetDetailPage() {
@@ -44,13 +51,17 @@ export default function AssetDetailPage() {
         </Card>
         <Card title="Ocena CIA">
           <dl className="space-y-1 text-sm">
-            <div className="flex justify-between"><dt>Poufność</dt><dd>{a.confidentiality} – {CIA_LABEL[a.confidentiality]}</dd></div>
-            <div className="flex justify-between"><dt>Integralność</dt><dd>{a.integrity} – {CIA_LABEL[a.integrity]}</dd></div>
-            <div className="flex justify-between"><dt>Dostępność</dt><dd>{a.availability} – {CIA_LABEL[a.availability]}</dd></div>
-            <div className="flex justify-between border-t border-slate-100 pt-1 font-semibold"><dt>Krytyczność</dt><dd>{a.criticality}/3</dd></div>
+            <div className="flex justify-between gap-2"><dt>Poufność</dt><dd><Rating own={a.confidentiality} effective={a.effective_confidentiality} /></dd></div>
+            <div className="flex justify-between gap-2"><dt>Integralność</dt><dd><Rating own={a.integrity} effective={a.effective_integrity} /></dd></div>
+            <div className="flex justify-between gap-2"><dt>Dostępność</dt><dd><Rating own={a.availability} effective={a.effective_availability} /></dd></div>
+            <div className="flex justify-between border-t border-slate-100 pt-1 font-semibold">
+              <dt>Krytyczność</dt><dd>{a.criticality}/3{a.criticality_inherited && <span className="ml-1 text-xs font-normal text-slate-500">(dziedziczona)</span>}</dd>
+            </div>
           </dl>
         </Card>
       </div>
+
+      <div className="mb-6"><DependenciesCard asset={a} onChanged={asset.reload} /></div>
 
       {draft && (
         <div className="mb-6">

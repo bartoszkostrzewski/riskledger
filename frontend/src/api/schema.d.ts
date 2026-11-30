@@ -337,6 +337,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Dependency
+         * @description To aktywo (wspierające, np. serwer) wspiera aktywo podstawowe (np. bazę klientów).
+         *
+         *     Aktywo wspierające dziedziczy oceny CIA: efektywna ocena = max z własnej i ocen wspieranych aktywów,
+         *     także pośrednio. Zależność tworząca cykl – 409. Zwraca aktywo wspierające z nowymi ocenami efektywnymi.
+         */
+        post: operations["add_dependency_api_v1_assets__asset_id__dependencies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/dependencies/{primary_asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Dependency
+         * @description Usuwa zależność (wpis w audit logu zostaje). Zwraca aktywo wspierające z przeliczonymi ocenami.
+         */
+        delete: operations["remove_dependency_api_v1_assets__asset_id__dependencies__primary_asset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{asset_id}/components": {
         parameters: {
             query?: never;
@@ -1250,6 +1293,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/risk-register.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Risk Register Csv
+         * @description Rejestr ryzyk w CSV (jeden wiersz na ryzyko) do dalszej analizy w arkuszu. Te same dane i ten sam
+         *     wpis w audit logu (z hashem pliku) co raport PDF. Wartości mogące być formułą arkusza są zneutralizowane.
+         */
+        get: operations["risk_register_csv_api_v1_reports_risk_register_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/asset-register.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asset Register
+         * @description Rejestr aktywów: aktywa w ewidencji z ocenami CIA (własnymi i efektywnymi), krytycznością,
+         *     zależnościami i liczbą otwartych ryzyk. Generowanie zostaje w audit logu z hashem pliku.
+         */
+        get: operations["asset_register_api_v1_reports_asset_register_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/asset-register.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asset Register Csv
+         * @description Rejestr aktywów w CSV (jeden wiersz na aktywo), z tym samym wpisem w audit logu co PDF.
+         */
+        get: operations["asset_register_csv_api_v1_reports_asset_register_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/soa.pdf": {
         parameters: {
             query?: never;
@@ -1679,8 +1784,35 @@ export interface components {
             owner_id?: number | null;
             /** Id */
             id: number;
-            /** Criticality */
+            /**
+             * Effective Confidentiality
+             * @description Max z własnej oceny i ocen wspieranych aktywów (1–3)
+             */
+            effective_confidentiality: number;
+            /** Effective Integrity */
+            effective_integrity: number;
+            /** Effective Availability */
+            effective_availability: number;
+            /**
+             * Criticality
+             * @description max(C, I, A) z ocen efektywnych – z dziedziczeniem od wspieranych aktywów
+             */
             criticality: number;
+            /**
+             * Criticality Inherited
+             * @description Krytyczność wyższa od wynikającej z własnych ocen
+             */
+            criticality_inherited: boolean;
+            /**
+             * Supports
+             * @description Aktywa podstawowe, które to aktywo wspiera
+             */
+            supports?: components["schemas"]["AssetRef"][];
+            /**
+             * Supported By
+             * @description Aktywa wspierające to aktywo
+             */
+            supported_by?: components["schemas"]["AssetRef"][];
             /**
              * Created At
              * Format: date-time
@@ -1695,7 +1827,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (edit, change_owner, archive, restore, report_risk, manage_components, scan_vulnerabilities). Zapis i tak autoryzuje się ponownie
+             * @description Wskazówka dla UI (edit, change_owner, archive, restore, report_risk, manage_components, scan_vulnerabilities, manage_dependencies). Zapis i tak autoryzuje się ponownie
              */
             can?: {
                 [key: string]: boolean;
@@ -1705,6 +1837,13 @@ export interface components {
              * @description Podpowiedź skutku (1–5) z krytyczności: 1→1, 2→3, 3→5. Risk Manager może ją zmienić
              */
             readonly suggested_impact: number;
+        };
+        /** AssetRef */
+        AssetRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /**
          * AssetType
@@ -2059,6 +2198,14 @@ export interface components {
             can?: {
                 [key: string]: boolean;
             };
+        };
+        /** DependencyCreate */
+        DependencyCreate: {
+            /**
+             * Primary Asset Id
+             * @description Aktywo podstawowe (np. informacja, proces), które to aktywo wspiera
+             */
+            primary_asset_id: number;
         };
         /** EntryRead */
         EntryRead: {
@@ -2511,7 +2658,7 @@ export interface components {
             };
             /**
              * Abilities
-             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings, list_delegations, create_delegation, delegate_for_others, list_findings, create_finding, download_risk_register, view_soa, edit_soa, download_soa
+             * @description Wskazówka dla UI: list_assets, create_asset, assign_asset_owner, view_archived_assets, list_threats, create_threat, view_archived_threats, list_risks, create_risk, assess_risks, assign_risk_owner, list_plans, view_risk_settings, propose_risk_settings, list_delegations, create_delegation, delegate_for_others, list_findings, create_finding, download_risk_register, view_soa, edit_soa, download_soa, download_asset_register
              */
             abilities?: {
                 [key: string]: boolean;
@@ -4112,6 +4259,73 @@ export interface operations {
             header?: never;
             path: {
                 asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_dependency_api_v1_assets__asset_id__dependencies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_dependency_api_v1_assets__asset_id__dependencies__primary_asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: number;
+                primary_asset_id: number;
             };
             cookie?: never;
         };
@@ -5946,6 +6160,66 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": unknown;
+                };
+            };
+        };
+    };
+    risk_register_csv_api_v1_reports_risk_register_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plik CSV (UTF-8 z BOM, separator średnik – pod Excela) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+        };
+    };
+    asset_register_api_v1_reports_asset_register_pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plik PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+        };
+    };
+    asset_register_csv_api_v1_reports_asset_register_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plik CSV (UTF-8 z BOM, separator średnik – pod Excela) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
         };

@@ -8,7 +8,7 @@ Relacje:
   User 1─* AuditLog (autor zmiany)
 """
 from app.assets.models import (
-    Asset, AssetComponent, AssetType, Classification, ComponentVulnerability, Vulnerability,
+    Asset, AssetComponent, AssetDependency, AssetType, Classification, ComponentVulnerability, Vulnerability,
 )
 from app.audit.models import AuditAction, AuditFinding, AuditLog, FindingClassification, FindingStatus
 from app.identity.models import Delegation, Role, RoleRequest, RoleRequestStatus, User
@@ -20,7 +20,7 @@ from app.soa.models import Implementation, SoaEntry, SoaStatus, SoaVersion
 from app.threats.models import Threat, ThreatSource
 
 __all__ = [
-    "Asset", "AssetComponent", "AssetType", "Classification", "ComponentVulnerability", "Vulnerability",
+    "Asset", "AssetComponent", "AssetDependency", "AssetType", "Classification", "ComponentVulnerability", "Vulnerability",
     "AuditAction", "AuditFinding", "AuditLog", "FindingClassification", "FindingStatus",
     "Delegation", "Role", "RoleRequest", "RoleRequestStatus", "User",
     "AcceptanceStatus", "CloseReason", "FairAssessment", "MitigationPlan", "PlanStatus", "PlanSubmission", "Risk",

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app import permissions
+from app.assets import links
 from app.assets.models import Asset
 from app.assets.service import facts_of as asset_facts
 from app.audit import service as audit
@@ -365,8 +366,11 @@ def last_assessed(db: Session, risk_ids: list[int]) -> dict[int, datetime]:
     return dict(rows)
 
 
-def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSettings) -> RiskRead:
-    """Odpowiedź z `my_relation` i `can` liczonymi przez silnik (uprawnienie ∧ stan obiektu), jak w aktywach."""
+def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSettings, criticality: int) -> RiskRead:
+    """Odpowiedź z `my_relation` i `can` liczonymi przez silnik (uprawnienie ∧ stan obiektu), jak w aktywach.
+
+    `criticality` – efektywna krytyczność aktywa (z dziedziczeniem od wspieranych aktywów).
+    """
     subject, facts = subject_of(user), facts_of(risk)
 
     def ok(action: Action) -> bool:
@@ -400,8 +404,8 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
     if any((name, owner) in subject.substitutes for name, owner in pairs):
         relation.append("delegate")
     return RiskRead(
-        id=risk.id, asset_id=risk.asset_id, asset_name=risk.asset.name, asset_criticality=risk.asset.criticality,
-        suggested_impact=scoring.suggested_impact(risk.asset.criticality),
+        id=risk.id, asset_id=risk.asset_id, asset_name=risk.asset.name, asset_criticality=criticality,
+        suggested_impact=scoring.suggested_impact(criticality),
         threat_id=risk.threat_id, threat_code=risk.threat.code, threat_name=risk.threat.name,
         description=risk.description, vulnerability=risk.vulnerability,
         likelihood=risk.likelihood, impact=risk.impact, score=risk.score, level=_level(risk.score, cfg),
@@ -423,12 +427,13 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
 
 
 def present_one(db: Session, risk: Risk, user: User) -> RiskRead:
-    return present(risk, user, last_assessed(db, [risk.id]).get(risk.id), risk_settings.current(db))
+    return present_many(db, [risk], user)[0]
 
 
 def present_many(db: Session, risks: list[Risk], user: User) -> list[RiskRead]:
     dates, cfg = last_assessed(db, [r.id for r in risks]), risk_settings.current(db)
-    return [present(r, user, dates.get(r.id), cfg) for r in risks]
+    criticality = links.effective_criticality(db, [r.asset for r in risks])
+    return [present(r, user, dates.get(r.id), cfg, criticality[r.asset_id]) for r in risks]
 
 
 def _level(score: int | None, cfg: RiskSettings) -> str | None:

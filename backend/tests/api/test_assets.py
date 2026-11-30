@@ -314,13 +314,13 @@ def test_owner_sees_relation_and_edit_rights(client, make_user):
     assert body["my_relation"] == ["asset_owner"]
     # Sprzęt (ASSET to hardware): pakiety i skan podatności dotyczą tylko oprogramowania.
     assert body["can"] == {"edit": True, "change_owner": False, "archive": False, "restore": False, "report_risk": True,
-                           "manage_components": False, "scan_vulnerabilities": False}
+                           "manage_components": False, "scan_vulnerabilities": False, "manage_dependencies": True}
 
 
 def test_can_reflects_archived_state(client, rm, asset_id):
     body = client.post(f"/api/v1/assets/{asset_id}/archive", headers=rm).json()
     assert body["can"] == {"edit": False, "change_owner": False, "archive": False, "restore": True, "report_risk": False,
-                           "manage_components": False, "scan_vulnerabilities": False}
+                           "manage_components": False, "scan_vulnerabilities": False, "manage_dependencies": False}
 
 
 # ───────────────────────────── Filtry, sortowanie, strony ─────────────────────────────

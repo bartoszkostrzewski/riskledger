@@ -111,7 +111,7 @@ ABILITIES = {"list_assets", "create_asset", "assign_asset_owner", "view_archived
              "assess_risks", "assign_risk_owner", "list_plans",
              "view_risk_settings", "propose_risk_settings", "list_delegations", "create_delegation",
              "delegate_for_others", "list_findings", "create_finding", "download_risk_register",
-             "view_soa", "edit_soa", "download_soa"}
+             "view_soa", "edit_soa", "download_soa", "download_asset_register"}
 
 
 @pytest.mark.parametrize("role, granted", [
@@ -120,10 +120,10 @@ ABILITIES = {"list_assets", "create_asset", "assign_asset_owner", "view_archived
                     "view_risk_settings", "list_delegations", "create_delegation", "list_findings"}),
     (Role.BOARD, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats", "list_risks",
                  "list_plans", "view_risk_settings", "list_delegations", "create_delegation", "list_findings",
-                 "download_risk_register", "view_soa", "download_soa"}),
+                 "download_risk_register", "view_soa", "download_soa", "download_asset_register"}),
     (Role.AUDITOR, {"list_assets", "view_archived_assets", "list_threats", "view_archived_threats", "list_risks",
                    "list_plans", "view_risk_settings", "list_delegations", "list_findings", "create_finding",
-                   "download_risk_register", "view_soa", "download_soa"}),
+                   "download_risk_register", "view_soa", "download_soa", "download_asset_register"}),
     (Role.ADMIN, set()),   # bez dostępu do danych biznesowych
 ])
 def test_me_abilities(client, make_user, role, granted):

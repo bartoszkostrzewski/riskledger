@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from app.assets.models import AssetType, Classification
 from app.risks import scoring
@@ -49,18 +49,31 @@ class AssetUpdate(BaseModel):
         return self
 
 
-class AssetRead(AssetBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class AssetRef(BaseModel):
     id: int
-    criticality: int
+    name: str
+
+
+class DependencyCreate(BaseModel):
+    primary_asset_id: int = Field(description="Aktywo podstawowe (np. informacja, proces), które to aktywo wspiera")
+
+
+class AssetRead(AssetBase):
+    id: int
+    effective_confidentiality: int = Field(description="Max z własnej oceny i ocen wspieranych aktywów (1–3)")
+    effective_integrity: int
+    effective_availability: int
+    criticality: int = Field(description="max(C, I, A) z ocen efektywnych – z dziedziczeniem od wspieranych aktywów")
+    criticality_inherited: bool = Field(description="Krytyczność wyższa od wynikającej z własnych ocen")
+    supports: list[AssetRef] = Field(default_factory=list, description="Aktywa podstawowe, które to aktywo wspiera")
+    supported_by: list[AssetRef] = Field(default_factory=list, description="Aktywa wspierające to aktywo")
     created_at: datetime
     archived_at: datetime | None
     my_relation: list[str] = Field(default_factory=list, description="Twoja relacja z obiektem, np. asset_owner")
     can: dict[str, bool] = Field(
         default_factory=dict,
         description="Wskazówka dla UI (edit, change_owner, archive, restore, report_risk, manage_components, "
-                    "scan_vulnerabilities). Zapis i tak autoryzuje się ponownie",
+                    "scan_vulnerabilities, manage_dependencies). Zapis i tak autoryzuje się ponownie",
     )
 
     @computed_field(description="Podpowiedź skutku (1–5) z krytyczności: 1→1, 2→3, 3→5. Risk Manager może ją zmienić")

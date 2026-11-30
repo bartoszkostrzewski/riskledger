@@ -8,7 +8,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from app import permissions
-from app.assets.models import Asset, AssetComponent, AssetType
+from app.assets.models import Asset, AssetComponent, AssetDependency, AssetType
 from app.audit.models import AuditFinding, FindingClassification, FindingStatus
 from app.identity.models import Delegation, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import Role
@@ -128,6 +128,8 @@ class World:
     finding_id: int = 0
     soa_id: int = 0           # wersja deklaracji w stanie potrzebnym dla operacji
     component_id: int = 0     # pakiet w aktywie (aktywo typu oprogramowanie)
+    link_target_id: int = 0   # aktywo podstawowe, którego aktywo jeszcze nie wspiera
+    linked_id: int = 0        # aktywo podstawowe, które aktywo już wspiera
 
 
 _emails = count(1)
@@ -254,6 +256,9 @@ ENDPOINTS: dict[Action, Any] = {
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
     Action.AUDIT_VERIFY: lambda w: Call("GET", "/api/v1/audit-log/verify"),
     Action.REPORT_RISK_REGISTER: lambda w: Call("GET", "/api/v1/reports/risk-register.pdf"),
+    Action.REPORT_ASSET_REGISTER: lambda w: Call("GET", "/api/v1/reports/asset-register.pdf"),
+    Action.ASSET_LINK: lambda w: Call("POST", "/api/v1/assets/{asset_id}/dependencies", {"primary_asset_id": w.link_target_id}),
+    Action.ASSET_UNLINK: lambda w: Call("DELETE", "/api/v1/assets/{asset_id}/dependencies/{linked_id}"),
     Action.COMPONENT_LIST: lambda w: Call("GET", "/api/v1/assets/{asset_id}/components"),
     Action.COMPONENT_ADD: lambda w: Call("POST", "/api/v1/assets/{asset_id}/components", {
         "ecosystem": "PyPI", "name": "requests", "version": "2.31.0",
@@ -445,12 +450,17 @@ def world(db, make_user):
         finding_id = _finding_for(db, sc, me, other)
         soa_id = _soa_for(db, sc, me, other)
         component = AssetComponent(asset_id=asset.id, ecosystem="PyPI", name="django", version="4.2.1")
-        db.add(component)
+        # Aktywa podstawowe (informacje innej osoby): jedno już wspierane przez aktywo, drugie jeszcze nie.
+        link_target, linked = (Asset(name=n, asset_type=AssetType.INFORMATION, confidentiality=3, integrity=1,
+                                     availability=1, owner_id=other.id) for n in ("Dane kadrowe", "Baza klientów"))
+        db.add_all([component, link_target, linked])
+        db.flush()
+        db.add(AssetDependency(supporting_asset_id=asset.id, primary_asset_id=linked.id, created_by_id=other.id))
         db.flush()
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
                      request.id, plan.id, settings_id, acceptance_id, delegation_id,
-                     finding_id, soa_id, component.id)
+                     finding_id, soa_id, component.id, link_target.id, linked.id)
     return build
 
 
@@ -459,7 +469,7 @@ def _url(call: Call, w: World) -> str:
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
                             settings_id=w.settings_id, acceptance_id=w.acceptance_id,
                             delegation_id=w.delegation_id, finding_id=w.finding_id, soa_id=w.soa_id,
-                            component_id=w.component_id)
+                            component_id=w.component_id, link_target_id=w.link_target_id, linked_id=w.linked_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
@@ -473,6 +483,21 @@ def test_endpoint(sc: Scenario, client, world):
     else:
         assert r.status_code == sc.deny_status, r.text
         assert r.json()["detail"]
+
+
+# Ten sam zasób w innym formacie: ta sama akcja i te same scenariusze co endpoint z ENDPOINTS.
+SAME_ACTION = {
+    Action.REPORT_RISK_REGISTER: ("/api/v1/reports/risk-register.csv",),
+    Action.REPORT_ASSET_REGISTER: ("/api/v1/reports/asset-register.csv",),
+}
+
+
+@pytest.mark.parametrize(("sc", "path"), [(s, p) for s in SCENARIOS if s.action in SAME_ACTION
+                                          for p in SAME_ACTION[s.action]], ids=lambda x: getattr(x, "id", x))
+def test_endpoint_in_other_format(sc: Scenario, path, client, world):
+    w = world(sc)
+    r = client.get(path, headers=headers_for(w.me))
+    assert r.status_code == (200 if sc.allowed else sc.deny_status), r.text
 
 
 def _template(path: str) -> str:
@@ -490,6 +515,7 @@ def test_matrix_covers_every_endpoint():
     dummy = World("none")
     covered = {(c.method, _template(c.path)) for c in (fn(dummy) for fn in ENDPOINTS.values())}
     covered |= {(m, _template(p)) for m, p in OUTSIDE_MATRIX}
+    covered |= {("GET", _template(p)) for paths in SAME_ACTION.values() for p in paths}
     assert routes - covered == set(), "endpoint bez scenariuszy w macierzy uprawnień"
     assert set(ENDPOINTS) == set(Action)
 
@@ -525,6 +551,7 @@ CAN_KEYS = {
     Action.FAIR_RUN: ("run_fair", "/api/v1/risks/{}"),
     Action.COMPONENT_ADD: ("manage_components", "/api/v1/assets/{}"),
     Action.VULN_SCAN: ("scan_vulnerabilities", "/api/v1/assets/{}"),
+    Action.ASSET_LINK: ("manage_dependencies", "/api/v1/assets/{}"),
     Action.SOA_UPDATE_ENTRY: ("edit", "/api/v1/soa/versions/{}"),
     Action.SOA_SUBMIT: ("submit", "/api/v1/soa/versions/{}"),
     Action.SOA_APPROVE: ("approve", "/api/v1/soa/versions/{}"),

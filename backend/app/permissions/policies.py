@@ -400,6 +400,9 @@ POLICIES: dict[Action, Rule] = {
     # Wycofanie aktywa z ewidencji zmienia obraz ryzyka całej organizacji, więc decyduje Risk Manager.
     Action.ASSET_ARCHIVE: roles(RM),
     Action.ASSET_RESTORE: roles(RM),
+    # Zależność zmienia efektywne oceny aktywa wspierającego – decyduje ten, kto może je edytować.
+    Action.ASSET_LINK: asset_update,
+    Action.ASSET_UNLINK: asset_update,
 
     # ── Zagrożenia: katalog wspólny dla organizacji, prowadzi go Risk Manager. ──
     Action.THREAT_LIST: business(*BUSINESS),
@@ -495,4 +498,5 @@ POLICIES: dict[Action, Rule] = {
     # ── Raporty: dla tych, którzy odpowiadają za cały obraz ryzyka albo go oceniają (RM, zarząd, audytor). ──
     Action.REPORT_RISK_REGISTER: business(RM, B, AUD),
     Action.REPORT_SOA: business(RM, B, AUD),
+    Action.REPORT_ASSET_REGISTER: business(RM, B, AUD),
 }

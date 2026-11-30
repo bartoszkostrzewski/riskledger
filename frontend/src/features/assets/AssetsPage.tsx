@@ -141,7 +141,8 @@ export default function AssetsPage() {
                 <td className={`${td} tabular-nums`}>{a.confidentiality}</td>
                 <td className={`${td} tabular-nums`}>{a.integrity}</td>
                 <td className={`${td} tabular-nums`}>{a.availability}</td>
-                <td className={`${td} font-semibold tabular-nums`}>{a.criticality}/3</td>
+                <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{a.criticality}/3
+                  {a.criticality_inherited && <span className="block text-xs font-normal text-slate-500">dziedziczona</span>}</td>
                 <td className={td}>{ownerName(a.owner_id)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   <div className="flex gap-1.5">

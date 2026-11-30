@@ -35,6 +35,8 @@ class Action(str, enum.Enum):
     ASSET_CHANGE_OWNER = "asset_change_owner"
     ASSET_ARCHIVE = "asset_archive"
     ASSET_RESTORE = "asset_restore"
+    ASSET_LINK = "asset_link"                # zależności: aktywo wspiera aktywa podstawowe (dziedziczenie CIA)
+    ASSET_UNLINK = "asset_unlink"
 
     # Zagrożenia
     THREAT_LIST = "threat_list"
@@ -128,6 +130,7 @@ class Action(str, enum.Enum):
     # Raporty PDF (zawartość jak w API: tylko to, co pytający może zobaczyć)
     REPORT_RISK_REGISTER = "report_risk_register"
     REPORT_SOA = "report_soa"
+    REPORT_ASSET_REGISTER = "report_asset_register"   # rejestr aktywów (PDF, CSV)
 
 
 # ───────────────────────────── Fakty ─────────────────────────────

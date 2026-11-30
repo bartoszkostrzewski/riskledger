@@ -83,6 +83,10 @@ RULES: list[Rule] = [
     # Pracownik nie przywraca niczego: 403 na poziomie roli, niezależnie od id (nie zdradza istnienia).
     r(Action.ASSET_RESTORE, RM, state="archived"),
     r(Action.ASSET_RESTORE, RM, basis="asset_owner", state="archived"),
+    r(Action.ASSET_LINK, RM),
+    r(Action.ASSET_LINK, RM, EMP, basis="asset_owner"),
+    r(Action.ASSET_UNLINK, RM),
+    r(Action.ASSET_UNLINK, RM, EMP, basis="asset_owner"),
 
     # ── Zagrożenia: katalog prowadzi Risk Manager ──
     r(Action.THREAT_LIST, *BUSINESS),
@@ -218,6 +222,7 @@ RULES: list[Rule] = [
     # ── Raporty PDF ──
     r(Action.REPORT_RISK_REGISTER, RM, B, AUD),
     r(Action.REPORT_SOA, RM, B, AUD),
+    r(Action.REPORT_ASSET_REGISTER, RM, B, AUD),
 ]
 
 

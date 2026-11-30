@@ -5,8 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import permissions
-from app.assets.models import Asset, AssetType, Classification
-from app.assets.schemas import AssetCreate, AssetRead, AssetUpdate
+from app.assets import inheritance, links
+from app.assets.models import Asset, AssetDependency, AssetType, Classification
+from app.assets.schemas import AssetCreate, AssetRead, AssetRef, AssetUpdate
 from app.audit import service as audit
 from app.audit.models import AuditAction
 from app.core import listing
@@ -80,12 +81,14 @@ def browse_assets(
     db: Session, user: User, *, include_archived: bool, asset_type: AssetType | None,
     classification: Classification | None, q: str | None, mine: bool, sort: str, skip: int, limit: int,
 ) -> Page[AssetRead]:
-    """Lista do ewidencji: filtry, sortowanie i strona liczone po filtrze uprawnień."""
+    """Lista do ewidencji: filtry, sortowanie i strona liczone po filtrze uprawnień.
+
+    Sortowanie po odpowiedziach API, bo krytyczność zależy od dziedziczenia (graf zależności).
+    """
     assets = list_assets(db, user, include_archived=include_archived, asset_type=asset_type,
                          classification=classification)
     found = [a for a in assets if listing.matches(q, a.name, a.location) and (not mine or a.owner_id == user.id)]
-    page = listing.paginate(found, sort=sort, keys=SORT_KEYS, skip=skip, limit=limit)
-    return Page(items=[present(a, user) for a in page.items], total=page.total)
+    return listing.paginate(present_many(db, found, user), sort=sort, keys=SORT_KEYS, skip=skip, limit=limit)
 
 
 def get_asset(db: Session, user: User, asset_id: int) -> Asset:
@@ -156,7 +159,75 @@ def set_archived(db: Session, user: User, asset_id: int, *, archived: bool) -> A
     return asset
 
 
-def present(asset: Asset, user: User) -> AssetRead:
+# ───────────────────────────── Zależności (aktywa podstawowe i wspierające) ─────────────────────────────
+DEPENDENCY_NOT_FOUND = "To aktywo nie wspiera wskazanego aktywa"
+
+
+def add_dependency(db: Session, user: User, asset_id: int, primary_asset_id: int) -> Asset:
+    """Aktywo `asset_id` (wspierające) wspiera aktywo podstawowe i od teraz dziedziczy jego oceny CIA."""
+    subject = subject_of(user)
+    asset = _get(db, asset_id)
+    facts = facts_of(asset)
+    ensure(subject, Action.ASSET_READ, facts, not_found=NOT_FOUND)
+    ensure(subject, Action.ASSET_LINK, facts)
+    primary = db.get(Asset, primary_asset_id)
+    if primary is None or not permissions.authorize(subject, Action.ASSET_READ, facts_of(primary)):
+        raise NotFound("Nie znaleziono aktywa podstawowego")
+    if primary.id == asset.id:
+        raise Unprocessable("Aktywo nie może wspierać samego siebie", field="primary_asset_id")
+    if asset.archived_at is not None or primary.archived_at is not None:
+        raise Conflict("Zależności tworzy się tylko między aktywami w ewidencji (niezarchiwizowanymi)")
+    graph = links.load_graph(db)
+    if primary.id in graph.supports.get(asset.id, set()):
+        raise Conflict("To aktywo już wspiera wskazane aktywo")
+    if inheritance.creates_cycle(graph.supports, asset.id, primary.id):
+        raise Conflict(f"„{primary.name}” już (pośrednio) wspiera „{asset.name}” – zależność tworzyłaby cykl")
+
+    link = AssetDependency(supporting_asset_id=asset.id, primary_asset_id=primary.id, created_by_id=user.id)
+    db.add(link)
+    audit.record(db, actor=user, action=AuditAction.CREATE, entity=link)
+    db.commit()
+    db.refresh(asset)
+    return asset
+
+
+def remove_dependency(db: Session, user: User, asset_id: int, primary_asset_id: int) -> Asset:
+    subject = subject_of(user)
+    asset = _get(db, asset_id)
+    facts = facts_of(asset)
+    ensure(subject, Action.ASSET_READ, facts, not_found=NOT_FOUND)
+    ensure(subject, Action.ASSET_UNLINK, facts)
+    link = db.scalar(select(AssetDependency).where(AssetDependency.supporting_asset_id == asset.id,
+                                                   AssetDependency.primary_asset_id == primary_asset_id))
+    if link is None:
+        raise NotFound(DEPENDENCY_NOT_FOUND)
+    if asset.archived_at is not None:
+        raise Conflict("Aktywo jest zarchiwizowane. Przywróć je, aby zmieniać zależności")
+    audit.record(db, actor=user, action=AuditAction.DELETE, entity=link, changes={
+        "supporting_asset_id": {"old": link.supporting_asset_id, "new": None},
+        "primary_asset_id": {"old": link.primary_asset_id, "new": None},
+    })
+    db.delete(link)
+    db.commit()
+    db.refresh(asset)
+    return asset
+
+
+def present_one(db: Session, asset: Asset, user: User) -> AssetRead:
+    return present(asset, user, links.load_graph(db))
+
+
+def present_many(db: Session, assets: list[Asset], user: User) -> list[AssetRead]:
+    graph = links.load_graph(db)
+    return [present(a, user, graph) for a in assets]
+
+
+# Pola zapisane w aktywie (reszta odpowiedzi jest liczona).
+STORED_FIELDS = ("id", "name", "description", "asset_type", "classification", "location", "confidentiality",
+                 "integrity", "availability", "owner_id", "created_at", "archived_at")
+
+
+def present(asset: Asset, user: User, graph: links.Graph) -> AssetRead:
     """Odpowiedź API z polami `my_relation` i `can` liczonymi przez silnik uprawnień.
 
     `can` łączy uprawnienie ze stanem obiektu (np. zarchiwizowanego nie da się edytować), żeby UI
@@ -181,6 +252,19 @@ def present(asset: Asset, user: User) -> AssetRead:
         # Pakiety i podatności (OSV.dev) – tylko aktywa typu oprogramowanie w ewidencji.
         "manage_components": software and ok(Action.COMPONENT_ADD),
         "scan_vulnerabilities": software and ok(Action.VULN_SCAN),
+        "manage_dependencies": ok(Action.ASSET_LINK) and not archived,
     }
     relation = ["asset_owner"] if asset.owner_id == user.id else []
-    return AssetRead.model_validate(asset).model_copy(update={"can": can, "my_relation": relation})
+    effective = links.effective_of(graph, asset)
+
+    def refs(ids: set[int]) -> list[AssetRef]:
+        return sorted((AssetRef(id=i, name=graph.names[i]) for i in ids), key=lambda r: r.name.casefold())
+
+    stored = {name: getattr(asset, name) for name in STORED_FIELDS}
+    return AssetRead(
+        **stored, can=can, my_relation=relation,
+        effective_confidentiality=effective.confidentiality, effective_integrity=effective.integrity,
+        effective_availability=effective.availability, criticality=effective.criticality,
+        criticality_inherited=effective.criticality > asset.criticality,
+        supports=refs(graph.supports.get(asset.id, set())), supported_by=refs(graph.supported_by.get(asset.id, set())),
+    )

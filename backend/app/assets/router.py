@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.assets import components, service
 from app.assets.models import AssetType, Classification
 from app.assets.schemas import (
-    AssetCreate, AssetRead, AssetSort, AssetUpdate, ComponentCreate, ComponentRead, ComponentUpdate,
+    AssetCreate, AssetRead, AssetSort, AssetUpdate, ComponentCreate, ComponentRead, ComponentUpdate, DependencyCreate,
 )
 from app.core.database import get_db
 from app.core.listing import PAGED_RESPONSES, TOTAL_HEADER
@@ -22,7 +22,7 @@ Db = Annotated[Session, Depends(get_db)]
 
 @router.post("", response_model=AssetRead, status_code=status.HTTP_201_CREATED)
 def create_asset(payload: AssetCreate, user: Annotated[User, Depends(permit(Action.ASSET_CREATE))], db: Db):
-    return service.present(service.create_asset(db, user, payload), user)
+    return service.present_one(db, service.create_asset(db, user, payload), user)
 
 
 @router.get("", response_model=list[AssetRead], responses=PAGED_RESPONSES)
@@ -52,22 +52,43 @@ def list_assets(
 @router.get("/{asset_id}", response_model=AssetRead)
 def get_asset(asset_id: int, user: CurrentUser, db: Db):
     # Zarchiwizowane też zwracamy: historia ryzyk i audit log nadal się do nich odwołują.
-    return service.present(service.get_asset(db, user, asset_id), user)
+    return service.present_one(db, service.get_asset(db, user, asset_id), user)
 
 
 @router.patch("/{asset_id}", response_model=AssetRead)
 def update_asset(asset_id: int, payload: AssetUpdate, user: Annotated[User, Depends(permit(Action.ASSET_UPDATE))], db: Db):
-    return service.present(service.update_asset(db, user, asset_id, payload), user)
+    return service.present_one(db, service.update_asset(db, user, asset_id, payload), user)
 
 
 @router.post("/{asset_id}/archive", response_model=AssetRead)
 def archive_asset(asset_id: int, user: Annotated[User, Depends(permit(Action.ASSET_ARCHIVE))], db: Db):
-    return service.present(service.set_archived(db, user, asset_id, archived=True), user)
+    return service.present_one(db, service.set_archived(db, user, asset_id, archived=True), user)
 
 
 @router.post("/{asset_id}/restore", response_model=AssetRead)
 def restore_asset(asset_id: int, user: Annotated[User, Depends(permit(Action.ASSET_RESTORE))], db: Db):
-    return service.present(service.set_archived(db, user, asset_id, archived=False), user)
+    return service.present_one(db, service.set_archived(db, user, asset_id, archived=False), user)
+
+
+# ───────────────────────────── Zależności (aktywa podstawowe i wspierające) ─────────────────────────────
+@router.post("/{asset_id}/dependencies", response_model=AssetRead, status_code=status.HTTP_201_CREATED)
+def add_dependency(
+    asset_id: int, payload: DependencyCreate, user: Annotated[User, Depends(permit(Action.ASSET_LINK))], db: Db,
+):
+    """To aktywo (wspierające, np. serwer) wspiera aktywo podstawowe (np. bazę klientów).
+
+    Aktywo wspierające dziedziczy oceny CIA: efektywna ocena = max z własnej i ocen wspieranych aktywów,
+    także pośrednio. Zależność tworząca cykl – 409. Zwraca aktywo wspierające z nowymi ocenami efektywnymi.
+    """
+    return service.present_one(db, service.add_dependency(db, user, asset_id, payload.primary_asset_id), user)
+
+
+@router.delete("/{asset_id}/dependencies/{primary_asset_id}", response_model=AssetRead)
+def remove_dependency(
+    asset_id: int, primary_asset_id: int, user: Annotated[User, Depends(permit(Action.ASSET_UNLINK))], db: Db,
+):
+    """Usuwa zależność (wpis w audit logu zostaje). Zwraca aktywo wspierające z przeliczonymi ocenami."""
+    return service.present_one(db, service.remove_dependency(db, user, asset_id, primary_asset_id), user)
 
 
 # ───────────────────────────── Pakiety (komponenty) i podatności ─────────────────────────────

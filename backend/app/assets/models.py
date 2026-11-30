@@ -70,6 +70,27 @@ class Asset(Base):
         return scoring.asset_criticality(self.confidentiality, self.integrity, self.availability)
 
 
+class AssetDependency(Base):
+    """Aktywo wspierające (np. serwer) wspiera aktywo podstawowe (np. bazę klientów) i dziedziczy jego oceny CIA.
+
+    Cykle blokuje serwis (assets/inheritance.py), samo-zależność i duplikaty – także baza.
+    """
+    __tablename__ = "asset_dependencies"
+    __table_args__ = (
+        UniqueConstraint("supporting_asset_id", "primary_asset_id", name="uq_asset_dependency"),
+        CheckConstraint("supporting_asset_id <> primary_asset_id", name="ck_asset_dependency_not_self"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    supporting_asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True)
+    primary_asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True)
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    supporting: Mapped[Asset] = relationship(foreign_keys=[supporting_asset_id])
+    primary: Mapped[Asset] = relationship(foreign_keys=[primary_asset_id])
+
+
 # ───────────────────────────── Komponenty i podatności (OSV.dev) ─────────────────────────────
 # Ekosystemy pakietów obsługiwane przez OSV.dev (nazwy dokładnie jak w API OSV).
 ECOSYSTEMS = ("PyPI", "npm", "Maven", "Go", "NuGet", "crates.io", "RubyGems", "Packagist", "Pub", "Hex",

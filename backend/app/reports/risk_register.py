@@ -13,6 +13,7 @@ from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.permissions import Action
 from app.reports import labels
+from app.reports.csv_export import to_csv
 from app.reports.pdf import ReportMeta, render_pdf
 from app.reports.svg import Cell, risk_matrix_svg
 from app.risks import dashboard, plans
@@ -74,3 +75,31 @@ def build(db: Session, user: User) -> tuple[bytes, dict]:
         "audit_checkpoint_hash": checkpoint.chain_hash if checkpoint else None,
     }
     return pdf, details
+
+
+CSV_HEADER = (
+    "ID", "Aktywo", "Kod zagrożenia", "Zagrożenie", "Scenariusz", "Podatność",
+    "P", "S", "Wynik", "Poziom", "Ponad apetytem", "P szczątkowe", "S szczątkowy", "Wynik szczątkowy",
+    "Poziom szczątkowy", "Strategia", "Status", "Właściciel ryzyka", "Ostatnia ocena", "Następny przegląd",
+    "Akceptacja", "Akceptacja ważna do",
+)
+
+
+def build_csv(db: Session, user: User) -> tuple[bytes, dict]:
+    """Rejestr w CSV: te same ryzyka i ta sama kolejność co w raporcie PDF."""
+    register = _by_severity(risks.present_many(
+        db, risks.list_risks(db, user, asset_id=None, threat_id=None, status=None, level=None, risk_owner_id=None),
+        user,
+    ))
+    content = to_csv(CSV_HEADER, (
+        (r.id, r.asset_name, r.threat_code, r.threat_name, r.description, r.vulnerability,
+         r.likelihood, r.impact, r.score, labels.label(labels.LEVEL, r.level) if r.level else None, r.above_appetite,
+         r.residual_likelihood, r.residual_impact, r.residual_score,
+         labels.label(labels.LEVEL, r.residual_level) if r.residual_level else None,
+         labels.label(labels.TREATMENT, r.treatment) if r.treatment else None,
+         labels.label(labels.RISK_STATUS, r.status), r.risk_owner_name, r.assessed_at, r.next_review_on,
+         labels.label(labels.ACCEPTANCE_STATUS, r.acceptance_status) if r.acceptance_status else None,
+         r.acceptance_valid_until)
+        for r in register
+    ))
+    return content, {"risks": len(register), "settings_version": risk_settings.current(db).version}
