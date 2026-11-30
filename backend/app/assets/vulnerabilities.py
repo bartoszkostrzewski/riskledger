@@ -65,7 +65,7 @@ def scan(db: Session, components: list[AssetComponent], client: OsvClient) -> Sc
         return ScanSummary(len(components), 0, 0, error=str(exc))
 
     links = 0
-    for component, refs in zip(components, results):
+    for component, refs in zip(components, results, strict=True):
         found = {vulns[r.osv_id].id: vulns[r.osv_id] for r in refs}
         component.findings = [f for f in component.findings if f.vulnerability_id in found]   # naprawione znikają
         known = {f.vulnerability_id for f in component.findings}

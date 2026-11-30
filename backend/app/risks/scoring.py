@@ -46,7 +46,7 @@ def risk_score(likelihood: int, impact: int) -> int:
 
 def risk_level(score: int, thresholds: Thresholds = DEFAULT_THRESHOLDS) -> RiskLevel:
     _check_range("score", score, SCORE_MIN, SCORE_MAX)
-    for upper, level in zip(thresholds, ("low", "medium", "high")):
+    for upper, level in zip(thresholds, ("low", "medium", "high"), strict=True):
         if score <= upper:
             return level
     return "critical"

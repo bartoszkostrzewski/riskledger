@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.audit import service as audit
 from app.audit.models import AuditAction
-from app.core.errors import Conflict, ensure
+from app.core.errors import ensure
 from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.permissions import Action

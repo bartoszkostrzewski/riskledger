@@ -135,7 +135,10 @@ class OsvClient:
                 ]
                 body = self._request("POST", "/v1/querybatch", json={"queries": queries})
                 next_pending = {}
-                for index, result in zip(pending, body.get("results", [])):
+                results_page = body.get("results", [])
+                if len(results_page) != len(pending):
+                    raise OsvError("OSV.dev zwróciło inną liczbę wyników niż zapytań")
+                for index, result in zip(pending, results_page, strict=True):
                     results[index] += [VulnRef(v["id"], _timestamp(v.get("modified"))) for v in result.get("vulns", [])]
                     if result.get("next_page_token"):
                         next_pending[index] = result["next_page_token"]

@@ -29,7 +29,7 @@ def three_entries(client, make_user):
 def test_entries_are_linked(db, three_entries):
     entries = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
     assert entries[0].prev_hash == GENESIS_HASH
-    assert all(later.prev_hash == earlier.hash for earlier, later in zip(entries, entries[1:]))
+    assert all(later.prev_hash == earlier.hash for earlier, later in zip(entries, entries[1:], strict=False))
     assert all(e.hash_version == 1 and len(e.hash) == 64 for e in entries)
 
 

@@ -133,7 +133,7 @@ def test_keycloak_unavailable(client, monkeypatch):
 
 
 def test_password_endpoints_are_off(client, db, make_user):
-    admin = make_user(Role.ADMIN, email="admin@firma.pl")
+    make_user(Role.ADMIN, email="admin@firma.pl")
     emp = make_user(Role.EMPLOYEE, email="jan@firma.pl")
     admin_h = {"Authorization": f"Bearer {token(sub='kc-a', email='admin@firma.pl', amr=['pwd', 'otp'])}"}
 

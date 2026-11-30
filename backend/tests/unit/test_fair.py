@@ -58,7 +58,7 @@ def test_loss_exceedance_curve():
     probabilities = [p for _, p in result.lec]
     assert result.lec[0] == (0.0, result.probability_of_loss)               # szansa na jakąkolwiek stratę
     assert amounts == sorted(amounts)
-    assert all(a >= b for a, b in zip(probabilities, probabilities[1:]))     # krzywa nie rośnie
+    assert all(a >= b for a, b in zip(probabilities, probabilities[1:], strict=False))     # krzywa nie rośnie
     assert probabilities[-1] == 0                                            # największej straty nic nie przekracza
     # Punkt krzywej zgadza się z percentylem: P(strata > P90) ≈ 10%.
     losses = annual_losses(Estimate(0.5, 1, 3), Estimate(10_000, 40_000, 200_000), iterations=10_000, seed=9)

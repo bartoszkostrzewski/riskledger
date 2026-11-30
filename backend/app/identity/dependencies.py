@@ -39,7 +39,7 @@ def _unauthorized(detail: str = "Nieprawidłowe lub wygasłe dane uwierzytelniaj
     )
 
 
-PASSWORD_CHANGE_REQUIRED = "password_change_required"
+PASSWORD_CHANGE_REQUIRED = "password_change_required"  # noqa: S105 – kod błędu, nie hasło
 MFA_REQUIRED = "mfa_required"
 
 
@@ -49,7 +49,7 @@ def _user_from_local_token(db: Session, token: str) -> User | None:
         claims = security.decode_access_token(token, secret=settings.jwt_secret, algorithm=settings.jwt_algorithm)
         user_id = int(claims["sub"])
     except (security.InvalidTokenError, KeyError, ValueError):
-        raise _unauthorized()
+        raise _unauthorized() from None   # szczegóły błędu tokenu nie trafiają do odpowiedzi
     return db.get(User, user_id)
 
 
@@ -58,9 +58,10 @@ def _user_from_oidc(db: Session, token: str) -> User | None:
     try:
         claims = oidc.decode_token(token)
     except oidc.InvalidToken:
-        raise _unauthorized()
+        raise _unauthorized() from None
     except oidc.ProviderUnavailable:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        raise HTTPException(  # noqa: B904 – przyczyna jest w logu technicznym, nie w odpowiedzi
+                            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Usługa logowania (Keycloak) jest niedostępna – spróbuj za chwilę")
     # Import lokalny: serwis kont importuje ten moduł (subject_of).
     from app.identity.service import user_for_oidc_claims

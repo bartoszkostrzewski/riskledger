@@ -15,7 +15,7 @@ NormalizedEmail = Annotated[EmailStr, AfterValidator(str.lower)]
 
 class Token(BaseModel):
     access_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105 – typ tokenu OAuth2, nie sekret
     expires_in: int = Field(description="Ważność tokenu w sekundach")
 
 

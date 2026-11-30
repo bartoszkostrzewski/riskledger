@@ -27,9 +27,12 @@ Transport = Callable[[str, str, dict[str, str], bytes | None], tuple[int, Any]]
 
 
 def urllib_transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, Any]:
-    req = request.Request(url, data=body, headers=headers, method=method)
+    # Adres z konfiguracji (KEYCLOAK_ADMIN_URL), nie od użytkownika; dopuszczamy tylko http(s).
+    if not url.startswith(("http://", "https://")):
+        raise KeycloakAdminError(f"Nieobsługiwany adres Keycloaka: {url}")
+    req = request.Request(url, data=body, headers=headers, method=method)  # noqa: S310 – schemat sprawdzony wyżej
     try:
-        with request.urlopen(req, timeout=10) as resp:   # noqa: S310 – adres z konfiguracji, nie od użytkownika
+        with request.urlopen(req, timeout=10) as resp:  # noqa: S310
             raw = resp.read()
             return resp.status, json.loads(raw) if raw else None
     except HTTPError as exc:

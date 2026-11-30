@@ -102,7 +102,7 @@ def test_concurrent_assessments_keep_current_value_in_sync_with_history(setup):
         def run(rm_id, likelihood):
             with Session() as s:
                 user = s.get(User, rm_id)
-                barrier.wait()
+                barrier.wait()  # noqa: B023 – wątki kończą się w tej samej iteracji
                 service.assess_risk(s, user, risk_id, AssessmentCreate(likelihood=likelihood, impact=likelihood))
 
         threads = [threading.Thread(target=run, args=(rm_ids[0], 2)), threading.Thread(target=run, args=(rm_ids[1], 4))]

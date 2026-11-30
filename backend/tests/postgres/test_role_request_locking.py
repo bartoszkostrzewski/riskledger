@@ -46,7 +46,10 @@ def test_concurrent_approve_and_reject(migrate, pg_engine):
 
     t1 = threading.Thread(target=run, args=("approve", lambda s, a: approve(s, a, request_id, RoleRequestApprove())))
     t2 = threading.Thread(target=run, args=("reject", lambda s, a: reject(s, a, request_id, RoleRequestReject(note="Nie teraz"))))
-    t1.start(); t2.start(); t1.join(); t2.join()
+    for t in (t1, t2):
+        t.start()
+    for t in (t1, t2):
+        t.join()
 
     assert sorted(results.values()) == ["conflict", "ok"]
     with Session() as s:

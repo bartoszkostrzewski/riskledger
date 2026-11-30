@@ -4,7 +4,7 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Sekret wpisany w kod (i w docker-compose.yml) – zna go każdy, kto widział repozytorium.
-DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me"
+DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me"  # noqa: S105 – jawnie deweloperski, odrzucany w production
 
 
 class Settings(BaseSettings):

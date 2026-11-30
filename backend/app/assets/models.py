@@ -29,7 +29,7 @@ class Classification(str, enum.Enum):
     PUBLIC = "public"
     INTERNAL = "internal"
     CONFIDENTIAL = "confidential"
-    SECRET = "secret"
+    SECRET = "secret"   # noqa: S105 – klasyfikacja „Tajne”, nie hasło
 
 
 class Asset(Base):
