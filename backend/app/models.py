@@ -13,8 +13,8 @@ from app.assets.models import (
 from app.audit.models import AuditAction, AuditFinding, AuditLog, FindingClassification, FindingStatus
 from app.identity.models import Delegation, Role, RoleRequest, RoleRequestStatus, User
 from app.risks.models import (
-    AcceptanceStatus, CloseReason, MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskAcceptance, RiskAssessment,
-    RiskSettings, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy,
+    AcceptanceStatus, CloseReason, FairAssessment, MitigationPlan, PlanStatus, PlanSubmission, Risk, RiskAcceptance,
+    RiskAssessment, RiskSettings, RiskStatus, SettingsStatus, SubmissionDecision, TreatmentStrategy,
 )
 from app.soa.models import Implementation, SoaEntry, SoaStatus, SoaVersion
 from app.threats.models import Threat, ThreatSource
@@ -23,9 +23,9 @@ __all__ = [
     "Asset", "AssetComponent", "AssetType", "Classification", "ComponentVulnerability", "Vulnerability",
     "AuditAction", "AuditFinding", "AuditLog", "FindingClassification", "FindingStatus",
     "Delegation", "Role", "RoleRequest", "RoleRequestStatus", "User",
-    "AcceptanceStatus", "CloseReason", "MitigationPlan", "PlanStatus", "PlanSubmission", "Risk", "RiskAcceptance",
-    "RiskAssessment", "RiskSettings",
-    "RiskStatus", "SettingsStatus", "SubmissionDecision", "TreatmentStrategy",
+    "AcceptanceStatus", "CloseReason", "FairAssessment", "MitigationPlan", "PlanStatus", "PlanSubmission", "Risk",
+    "RiskAcceptance", "RiskAssessment", "RiskSettings", "RiskStatus", "SettingsStatus", "SubmissionDecision",
+    "TreatmentStrategy",
     "Implementation", "SoaEntry", "SoaStatus", "SoaVersion",
     "Threat", "ThreatSource",
 ]

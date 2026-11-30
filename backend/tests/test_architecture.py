@@ -26,6 +26,7 @@ PURE = [
     "reports/svg.py",
     "core/listing.py",
     "assets/cvss.py",
+    "risks/fair.py",
 ]
 FORBIDDEN = ("sqlalchemy", "fastapi", "starlette", "alembic")
 

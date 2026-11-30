@@ -45,7 +45,7 @@ def facts_for(sc: Scenario, me: int = ME, other: int = OTHER) -> Any:
                                other_board_members=0 if mine else 1)
     if sc.action in (Action.ACCEPTANCE_REQUEST, Action.ACCEPTANCE_HISTORY):
         return RiskFacts(asset_owner_id=other, risk_owner_id=me if sc.basis == "risk_owner" else None)
-    if name.startswith("RISK_") and name != "RISK_LIST":
+    if name.startswith(("RISK_", "FAIR_")) and name not in ("RISK_LIST", "FAIR_SUMMARY"):
         return RiskFacts(asset_owner_id=me if sc.basis == "asset_owner" else other,
                          risk_owner_id=me if sc.basis == "risk_owner" else other if sc.basis == "delegate" else None,
                          close_reason=CLOSE_REASON[sc.basis] if sc.action == Action.RISK_CLOSE else None)
@@ -178,6 +178,13 @@ ENDPOINTS: dict[Action, Any] = {
     Action.DASHBOARD_READ: lambda w: Call("GET", "/api/v1/dashboard/summary"),
     Action.RISK_READ: lambda w: Call("GET", "/api/v1/risks/{risk_id}"),
     Action.RISK_HISTORY: lambda w: Call("GET", "/api/v1/risks/{risk_id}/assessments"),
+    Action.FAIR_READ: lambda w: Call("GET", "/api/v1/risks/{risk_id}/fair"),
+    Action.FAIR_RUN: lambda w: Call("POST", "/api/v1/risks/{risk_id}/fair", {
+        "frequency_min": 0.5, "frequency_most_likely": 1, "frequency_max": 4,
+        "loss_min": 10000, "loss_most_likely": 50000, "loss_max": 300000,
+        "rationale": "Dane o incydentach z ostatnich 3 lat",
+    }),
+    Action.FAIR_SUMMARY: lambda w: Call("GET", "/api/v1/dashboard/fair"),
     Action.RISK_CREATE: lambda w: Call("POST", "/api/v1/risks", {"asset_id": w.asset_id, "threat_id": w.threat2_id}),
     Action.RISK_ASSESS: lambda w: Call("POST", "/api/v1/risks/{risk_id}/assessments", {"likelihood": 4, "impact": 3}),
     Action.RISK_UPDATE: lambda w: Call("PATCH", "/api/v1/risks/{risk_id}", {"vulnerability": "Brak kopii offline"}),
@@ -515,6 +522,7 @@ CAN_KEYS = {
     Action.PLAN_REJECT: ("reject", "/api/v1/plans/{}"),
     Action.PLAN_CANCEL: ("cancel", "/api/v1/plans/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
+    Action.FAIR_RUN: ("run_fair", "/api/v1/risks/{}"),
     Action.COMPONENT_ADD: ("manage_components", "/api/v1/assets/{}"),
     Action.VULN_SCAN: ("scan_vulnerabilities", "/api/v1/assets/{}"),
     Action.SOA_UPDATE_ENTRY: ("edit", "/api/v1/soa/versions/{}"),
@@ -532,7 +540,7 @@ def test_can_matches_endpoint(sc: Scenario, client, world):
                  else w.threat_id if sc.action.name.startswith("THREAT_")
                  else w.asset_id if sc.action == Action.RISK_CREATE
                  else w.risk_id if sc.action == Action.PLAN_CREATE
-                 else w.risk_id if sc.action.name.startswith("RISK_")
+                 else w.risk_id if sc.action.name.startswith(("RISK_", "FAIR_"))
                  else w.plan_id if sc.action.name.startswith("PLAN_")
                  else w.finding_id if sc.action.name.startswith("FINDING_")
                  else w.soa_id if sc.action.name.startswith("SOA_")

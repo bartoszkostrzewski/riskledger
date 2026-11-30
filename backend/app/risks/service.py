@@ -358,6 +358,7 @@ def present(risk: Risk, user: User, assessed_at: datetime | None, cfg: RiskSetti
         "assign_owner": ok(Action.RISK_UPDATE) and ok(Action.RISK_ASSIGN_OWNER) and open_,
         "choose_treatment": ok(Action.RISK_CHOOSE_TREATMENT) and open_ and risk.assessed,
         "add_plan": ok(Action.PLAN_CREATE) and open_,
+        "run_fair": ok(Action.FAIR_RUN) and open_,
     }
     acceptance = current_acceptance(risk)
     acc_status = acceptance_status(acceptance)

@@ -3,9 +3,10 @@ import enum
 from datetime import date, datetime
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, Text, UniqueConstraint,
-    func, text,
+    JSON, BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, Float, ForeignKey, Index, Integer, String,
+    Text, UniqueConstraint, func, text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.assets.models import Asset
@@ -384,3 +385,45 @@ class RiskAcceptance(Base):
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
     revoked_by: Mapped[User | None] = relationship(foreign_keys=[revoked_by_id])
     on_behalf_of: Mapped[User | None] = relationship(foreign_keys=[on_behalf_of_id])
+
+
+class FairAssessment(Base):
+    """Ilościowa analiza ryzyka (FAIR, Monte Carlo): szacunki w PLN, ziarno losowania i wynik.
+
+    Każde przeliczenie to nowy wpis (historia jak przy ocenach jakościowych); obowiązuje najnowszy. Zapisane
+    ziarno i liczba iteracji pozwalają odtworzyć dokładnie ten sam wynik (risks/fair.py).
+    """
+    __tablename__ = "fair_assessments"
+    __table_args__ = (
+        CheckConstraint("frequency_min >= 0 AND frequency_min <= frequency_most_likely "
+                        "AND frequency_most_likely <= frequency_max", name="ck_fair_frequency_order"),
+        CheckConstraint("loss_min >= 0 AND loss_min <= loss_most_likely AND loss_most_likely <= loss_max",
+                        name="ck_fair_loss_order"),
+        CheckConstraint("iterations > 0", name="ck_fair_iterations"),
+        CheckConstraint("probability_of_loss BETWEEN 0 AND 1", name="ck_fair_probability"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    risk_id: Mapped[int] = mapped_column(ForeignKey("risks.id", ondelete="RESTRICT"), index=True)
+    # Szacunki: zdarzenia straty na rok i strata z jednego zdarzenia w PLN (min / najbardziej prawdopodobna / max).
+    frequency_min: Mapped[float] = mapped_column(Float)
+    frequency_most_likely: Mapped[float] = mapped_column(Float)
+    frequency_max: Mapped[float] = mapped_column(Float)
+    loss_min: Mapped[float] = mapped_column(Float)
+    loss_most_likely: Mapped[float] = mapped_column(Float)
+    loss_max: Mapped[float] = mapped_column(Float)
+    rationale: Mapped[str] = mapped_column(Text)   # skąd szacunki (dane historyczne, branżowe, ekspert)
+    iterations: Mapped[int] = mapped_column(Integer)
+    seed: Mapped[int] = mapped_column(BigInteger)
+    # Wynik symulacji (PLN na rok)
+    ale: Mapped[float] = mapped_column(Float)
+    p10: Mapped[float] = mapped_column(Float)
+    p50: Mapped[float] = mapped_column(Float)
+    p90: Mapped[float] = mapped_column(Float)
+    p95: Mapped[float] = mapped_column(Float)
+    probability_of_loss: Mapped[float] = mapped_column(Float)
+    lec: Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))   # [[kwota, prawdopodobieństwo], …]
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    created_by: Mapped[User] = relationship()

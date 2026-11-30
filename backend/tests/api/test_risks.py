@@ -74,7 +74,7 @@ def test_asset_owner_reports_risk_without_assessment(client, h, people, asset, t
     assert body["suggested_impact"] == 5 and body["asset_criticality"] == 3
     assert body["can"] == {"assess": False, "edit": False, "assign_owner": False, "choose_treatment": False,
                            "add_plan": False, "close_no_longer_exists": False, "close_reduced": False,
-                           "close_accepted": False, "request_acceptance": False}
+                           "close_accepted": False, "request_acceptance": False, "run_fair": False}
 
 
 @pytest.mark.parametrize("extra", [

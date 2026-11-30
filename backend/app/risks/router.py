@@ -8,11 +8,11 @@ from app.core.listing import PAGED_RESPONSES, TOTAL_HEADER
 from app.identity.dependencies import CurrentUser, permit
 from app.identity.models import User
 from app.permissions import Action
-from app.risks import acceptances, annex_a, dashboard, plans, service, settings
+from app.risks import acceptances, annex_a, dashboard, fair_service, plans, service, settings
 from app.risks.models import AcceptanceStatus, PlanStatus, RiskStatus
 from app.risks.schemas import (
     AcceptanceApprove, AcceptanceRead, AcceptanceReject, AcceptanceRequest, AcceptanceRevoke,
-    DashboardSummary, MatrixRead,
+    DashboardSummary, FairCreate, FairRead, FairSummary, MatrixRead,
     AnnexAControlRead, AssessmentCreate, AssessmentRead, PlanCancel, PlanCreate, PlanRead, PlanSort, PlanUpdate,
     ReviewApprove, RiskSort,
     ReviewReject, RiskClose, RiskCreate, RiskRead, RiskUpdate, SettingsDecision, SettingsProposal, SettingsRead,
@@ -90,6 +90,22 @@ def get_risk(risk_id: int, user: CurrentUser, db: Db):
 def update_risk(risk_id: int, payload: RiskUpdate, user: Annotated[User, Depends(permit(Action.RISK_UPDATE))], db: Db):
     """Opis, podatność, proponowana strategia i właściciel ryzyka (Risk Manager)."""
     return service.present_one(db, service.update_risk(db, user, risk_id, payload), user)
+
+
+@router.get("/{risk_id}/fair", response_model=list[FairRead])
+def fair_history(risk_id: int, user: Annotated[User, Depends(permit(Action.FAIR_READ))], db: Db):
+    """Analizy FAIR ryzyka, najnowsza pierwsza (obowiązuje najnowsza)."""
+    return [fair_service.present(e) for e in fair_service.history(db, user, risk_id)]
+
+
+@router.post("/{risk_id}/fair", response_model=FairRead, status_code=status.HTTP_201_CREATED)
+def fair_run(risk_id: int, payload: FairCreate, user: Annotated[User, Depends(permit(Action.FAIR_RUN))], db: Db):
+    """Symulacja Monte Carlo (10 000 lat) dla szacunków częstości i straty w PLN (Risk Manager).
+
+    Wynik: średnia roczna strata (ALE), percentyle, szansa na stratę i krzywa przekroczenia strat. Ziarno
+    losowania jest zapisywane, więc wynik da się odtworzyć. Każda analiza zostaje w historii i audit logu.
+    """
+    return fair_service.present(fair_service.run(db, user, risk_id, payload))
 
 
 @router.get("/{risk_id}/assessments", response_model=list[AssessmentRead])
@@ -301,6 +317,12 @@ def revoke_acceptance(acceptance_id: int, payload: AcceptanceRevoke,
 
 # ───────────────────────────── Panele ─────────────────────────────
 dashboard_router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
+
+
+@dashboard_router.get("/fair", response_model=FairSummary)
+def dashboard_fair(user: Annotated[User, Depends(permit(Action.FAIR_SUMMARY))], db: Db):
+    """Łączna ekspozycja w PLN (suma ALE otwartych ryzyk z analizą FAIR) i 5 największych ryzyk."""
+    return fair_service.summary(db, user)
 
 
 @dashboard_router.get("/summary", response_model=DashboardSummary)

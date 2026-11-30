@@ -58,6 +58,11 @@ class Action(str, enum.Enum):
     RISK_MATRIX = "risk_matrix"                      # macierz 5×5 (liczy tylko widoczne ryzyka)
     DASHBOARD_READ = "dashboard_read"                # liczniki dla paneli (jw.)
 
+    # Analiza ilościowa FAIR (Monte Carlo, PLN)
+    FAIR_READ = "fair_read"          # historia analiz ryzyka (kto widzi ryzyko)
+    FAIR_RUN = "fair_run"            # nowa analiza (Risk Manager)
+    FAIR_SUMMARY = "fair_summary"    # łączna ekspozycja w PLN do paneli
+
     # Akceptacja ryzyka
     ACCEPTANCE_LIST = "acceptance_list"           # kolejki: wnioski do zarządu, przeglądy, wyjątki
     ACCEPTANCE_HISTORY = "acceptance_history"     # akceptacje konkretnego ryzyka

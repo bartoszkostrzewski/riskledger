@@ -422,6 +422,10 @@ POLICIES: dict[Action, Rule] = {
     Action.RISK_CLOSE: close_risk,
     Action.RISK_MATRIX: business(*BUSINESS),
     Action.DASHBOARD_READ: business(*BUSINESS),
+    # FAIR: szacunek strat to część oceny ryzyka – robi ją Risk Manager, czytają ci, którzy widzą ryzyko.
+    Action.FAIR_READ: read_risk,
+    Action.FAIR_RUN: business(RM),
+    Action.FAIR_SUMMARY: business(*BUSINESS),
 
     # ── Akceptacja: właściciel w apetycie, zarząd ponad apetytem; nikt nie akceptuje własnego wniosku. ──
     Action.ACCEPTANCE_LIST: business(*BUSINESS),

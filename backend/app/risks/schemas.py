@@ -381,3 +381,74 @@ RiskSort = Literal[
 PlanSort = Literal[
     "title", "-title", "asset", "-asset", "due_date", "-due_date", "status", "-status", "responsible", "-responsible",
 ]
+
+
+# ───────────────────────────── FAIR (Monte Carlo) ─────────────────────────────
+Frequency = Annotated[float, Field(ge=0, le=10_000, description="Zdarzenia straty na rok")]
+LossPln = Annotated[float, Field(ge=0, le=1_000_000_000_000, description="Strata z jednego zdarzenia w PLN")]
+
+
+class FairCreate(BaseModel):
+    """Szacunki trzypunktowe (minimum / najbardziej prawdopodobna / maksimum) dla częstości i straty."""
+    frequency_min: Frequency
+    frequency_most_likely: Frequency
+    frequency_max: Frequency
+    loss_min: LossPln
+    loss_most_likely: LossPln
+    loss_max: LossPln
+    rationale: Annotated[str, Field(min_length=10, max_length=4000,
+                                    description="Skąd szacunki: dane o incydentach, raporty branżowe, opinia ekspercka")]
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "FairCreate":
+        if not self.frequency_min <= self.frequency_most_likely <= self.frequency_max:
+            raise ValueError("Częstość: minimum ≤ najbardziej prawdopodobna ≤ maksimum")
+        if not self.loss_min <= self.loss_most_likely <= self.loss_max:
+            raise ValueError("Strata: minimum ≤ najbardziej prawdopodobna ≤ maksimum")
+        if self.frequency_max == 0 or self.loss_max == 0:
+            raise ValueError("Przy zerowej częstości albo stracie nie ma czego symulować")
+        return self
+
+
+class LecPoint(BaseModel):
+    loss: float = Field(description="Kwota straty w roku (PLN)")
+    probability: float = Field(description="Szansa, że strata w roku przekroczy tę kwotę")
+
+
+class FairRead(BaseModel):
+    id: int
+    risk_id: int
+    frequency_min: float
+    frequency_most_likely: float
+    frequency_max: float
+    loss_min: float
+    loss_most_likely: float
+    loss_max: float
+    rationale: str
+    iterations: int
+    seed: int = Field(description="Ziarno losowania – ten sam wynik da się odtworzyć")
+    ale: float = Field(description="Średnia roczna strata (PLN)")
+    p10: float
+    p50: float = Field(description="Mediana rocznej straty (PLN)")
+    p90: float
+    p95: float
+    probability_of_loss: float = Field(description="Odsetek lat z jakąkolwiek stratą")
+    lec: list[LecPoint] = Field(description="Krzywa przekroczenia strat (LEC)")
+    created_by_name: str
+    created_at: datetime
+
+
+class FairRiskItem(BaseModel):
+    risk_id: int
+    asset_name: str
+    threat_name: str
+    ale: float
+    p90: float
+    assessed_at: datetime
+
+
+class FairSummary(BaseModel):
+    total_ale: float = Field(description="Suma średnich rocznych strat otwartych ryzyk z analizą FAIR (PLN)")
+    risks_with_fair: int
+    open_risks: int
+    top: list[FairRiskItem] = Field(description="Największe ryzyka według ALE")

@@ -98,6 +98,12 @@ RULES: list[Rule] = [
     r(Action.RISK_LIST, *BUSINESS),
     r(Action.RISK_MATRIX, *BUSINESS),                         # liczby tylko z widocznych ryzyk
     r(Action.DASHBOARD_READ, *BUSINESS),
+    # ── FAIR: czyta ten, kto widzi ryzyko; analizuje Risk Manager (właściciel ryzyka tylko czyta) ──
+    r(Action.FAIR_READ, RM, B, AUD, hidden_from=(EMP,)),
+    r(Action.FAIR_READ, *BUSINESS, basis="risk_owner"),
+    r(Action.FAIR_RUN, RM),
+    r(Action.FAIR_RUN, RM, basis="risk_owner"),
+    r(Action.FAIR_SUMMARY, *BUSINESS),
     r(Action.RISK_READ, RM, B, AUD, hidden_from=(EMP,)),
     r(Action.RISK_READ, *BUSINESS, basis="asset_owner"),
     r(Action.RISK_READ, *BUSINESS, basis="risk_owner"),
