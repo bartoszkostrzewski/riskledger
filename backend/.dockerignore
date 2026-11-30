@@ -1,0 +1,7 @@
+# Do obrazu nie trafiają sekrety ani śmieci z hosta (kod w developmencie i tak jest montowany).
+.env
+.env.*
+**/__pycache__
+.pytest_cache
+.ruff_cache
+*.pdf

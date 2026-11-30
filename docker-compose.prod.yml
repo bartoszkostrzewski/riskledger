@@ -1,0 +1,124 @@
+# Produkcja: docker compose -f docker-compose.prod.yml up -d --build
+# Na zewnątrz wystawiony jest tylko reverse proxy (Caddy, porty 80 i 443); baza, backend i Keycloak są w sieci Dockera.
+# Sekrety pochodzą z pliku .env (wzór: .env.example) – brak wymaganej wartości zatrzymuje start z komunikatem.
+name: riskledger
+
+x-db-url: &db-url postgresql+psycopg://${POSTGRES_USER:-grc}:${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}@db:5432/${POSTGRES_DB:-grc}
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-grc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+      POSTGRES_DB: ${POSTGRES_DB:-grc}
+      # Osobna baza i konto dla Keycloaka (zakładane przy pierwszym starcie pustego wolumenu).
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?ustaw KEYCLOAK_DB_PASSWORD w .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-grc} -d ${POSTGRES_DB:-grc}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      target: prod
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      DATABASE_URL: *db-url
+      CORS_ORIGINS: '[]'          # aplikacja i API pod jednym adresem – CORS niepotrzebny
+      JWT_SECRET: ${JWT_SECRET:?ustaw JWT_SECRET w .env}
+      AUTH_MODE: ${AUTH_MODE:-oidc}
+      OIDC_ISSUER: https://${DOMAIN:?ustaw DOMAIN w .env}/idp/realms/riskledger
+      OIDC_JWKS_URL: http://keycloak:8080/idp/realms/riskledger/protocol/openid-connect/certs
+      OIDC_AUDIENCE: riskledger-api
+      OIDC_CLIENT_ID: riskledger-frontend
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080/idp
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?ustaw KEYCLOAK_ADMIN_PASSWORD w .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  osv_sync:
+    build:
+      context: ./backend
+      target: prod
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "app.jobs.osv_sync"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: *db-url
+      JWT_SECRET: ${JWT_SECRET:?ustaw JWT_SECRET w .env}
+      OSV_ENABLED: ${OSV_ENABLED:-true}
+      OSV_SYNC_INTERVAL_HOURS: ${OSV_SYNC_INTERVAL_HOURS:-24}
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?ustaw KEYCLOAK_DB_PASSWORD w .env}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?ustaw KEYCLOAK_ADMIN_PASSWORD w .env}
+      # Keycloak pod ścieżką /idp tej samej domeny; TLS kończy się na Caddy, do Keycloaka idzie HTTP w sieci Dockera.
+      KC_HTTP_RELATIVE_PATH: /idp
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      KC_HOSTNAME: https://${DOMAIN:?ustaw DOMAIN w .env}/idp
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"   # backend pobiera klucze przez http://keycloak:8080
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      # Adres aplikacji w realmie (dozwolone przekierowania po logowaniu i wylogowaniu).
+      RISKLEDGER_URL: https://${DOMAIN:?ustaw DOMAIN w .env}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Reverse proxy z HTTPS i zbudowany frontend (frontend/Caddyfile).
+  proxy:
+    build:
+      context: ./frontend
+      target: web
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?ustaw DOMAIN w .env}
+      TLS: ${TLS:-internal}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - caddy-data:/data         # certyfikaty i klucze – nie kasować przy aktualizacji
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  caddy-data:
+  caddy-config:

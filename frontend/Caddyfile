@@ -1,0 +1,61 @@
+# Reverse proxy produkcyjne (docker-compose.prod.yml): jedno źródło dla aplikacji, API i Keycloaka.
+#   /api/*, /health  → backend (FastAPI)
+#   /idp/*           → Keycloak (logowanie OIDC); konsola administracyjna nie jest wystawiona na zewnątrz
+#   wszystko inne    → aplikacja (pliki statyczne, trasy SPA na index.html)
+# Jedno źródło = brak CORS i ciasteczka Keycloaka „first-party” (ciche logowanie w ramce działa bez wyjątków).
+#
+# HTTPS: DOMAIN=localhost i TLS=internal (domyślnie) → certyfikat z wewnętrznego CA Caddy;
+# prawdziwa domena i TLS=adres@e-mail → certyfikat Let's Encrypt, odnawiany automatycznie. HTTP → HTTPS samo.
+
+{$DOMAIN:localhost} {
+	tls {$TLS:internal}
+	encode zstd gzip
+
+	# Nagłówki dla wszystkich odpowiedzi (także Keycloaka).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	handle /idp/* {
+		# Konsola, API administracyjne i realm master Keycloaka tylko z wewnątrz sieci Dockera
+		# (polecenie keycloak-provision łączy się z http://keycloak:8080 bezpośrednio).
+		@keycloak_admin path /idp/admin /idp/admin/* /idp/realms/master /idp/realms/master/*
+		respond @keycloak_admin "Not found" 404
+		# Keycloak ustawia własne CSP i X-Frame-Options dla swoich stron.
+		reverse_proxy keycloak:8080
+	}
+
+	handle /api/* {
+		header Cache-Control "no-store"
+		reverse_proxy backend:8000
+	}
+
+	handle /health {
+		reverse_proxy backend:8000
+	}
+
+	# Pliki aplikacji z hashem w nazwie – cache na długo; brakujący plik to 404, a nie strona aplikacji.
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		root * /srv
+		file_server
+	}
+
+	handle {
+		# Aplikacja: tylko własne skrypty; style inline potrzebne bibliotece wykresów (atrybuty style).
+		# frame-src 'self' – ukryta ramka cichego logowania (/auth/silent) i strona Keycloaka w niej (to samo źródło).
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+			X-Frame-Options "SAMEORIGIN"
+			# index.html (także dla tras SPA) zawsze sprawdzany – nowa wersja aplikacji widoczna od razu.
+			Cache-Control "no-cache"
+		}
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

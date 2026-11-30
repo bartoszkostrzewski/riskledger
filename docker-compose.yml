@@ -21,7 +21,9 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: dev
     container_name: grc_backend
     restart: unless-stopped
     environment:
@@ -47,7 +49,9 @@ services:
       - ./backend:/code   # hot reload w trybie dev
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: dev
     container_name: grc_frontend
     restart: unless-stopped
     environment:
@@ -63,7 +67,9 @@ services:
 
   # Codzienne sprawdzanie pakietów aktywów w OSV.dev. Ten sam obraz co backend, bez migracji (robi je backend).
   osv_sync:
-    build: ./backend
+    build:
+      context: ./backend
+      target: dev
     container_name: grc_osv_sync
     restart: unless-stopped
     entrypoint: ["python", "-m", "app.jobs.osv_sync"]

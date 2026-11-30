@@ -18,8 +18,14 @@ from app.threats import router as threats
 configure_logging()
 
 # Schemat bazy tworzą wyłącznie migracje Alembic (uruchamiane w entrypoincie kontenera).
+# Dokumentacja API (Swagger) tylko poza produkcją: na produkcji nie zdradzamy powierzchni ataku,
+# a strona Swaggera ładuje skrypty z CDN, czego nie dopuszcza polityka CSP (frontend/Caddyfile).
+DOCS = settings.app_env != "production"
+
 app = FastAPI(
     title=settings.app_name, version="0.1.0",
+    docs_url="/docs" if DOCS else None, redoc_url="/redoc" if DOCS else None,
+    openapi_url="/openapi.json" if DOCS else None,
     # Przycisk Authorize w Swaggerze przy logowaniu przez Keycloak: klient publiczny frontendu z PKCE.
     swagger_ui_init_oauth={"clientId": settings.oidc_client_id, "usePkceWithAuthorizationCodeGrant": True,
                            "scopes": "openid"} if settings.auth_mode == "oidc" else None,
