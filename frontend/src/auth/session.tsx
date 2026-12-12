@@ -58,9 +58,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const expiryTimer = useRef<number | undefined>(undefined);
   const manager = useRef<UserManager | null>(null);
   const forceLogin = useRef(false);
+  // Konto Keycloaka (sub), na które zalogowana jest ta karta – odnowiony token musi dotyczyć tej samej osoby.
+  const signedInSub = useRef<string | null>(null);
 
   const clear = useCallback((reason?: string) => {
     window.clearTimeout(expiryTimer.current);
+    signedInSub.current = null;
     setAccessToken(null);
     setUser(null);
     setExpiresAt(null);
@@ -84,6 +87,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(await apiGet<Me>("/api/v1/auth/me"));
       setNotice(null);
       forceLogin.current = false;
+      signedInSub.current = oidcUser.profile?.sub ?? null;
     } catch (err) {
       setAccessToken(null);
       void manager.current?.removeUser();
@@ -122,8 +126,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       const oidc = createUserManager({ issuer: config.issuer, clientId: config.client_id });
       manager.current = oidc;
-      // Odnowiony token (co kilka minut, w tle) od razu trafia do klienta API.
-      oidc.events.addUserLoaded((renewed) => setAccessToken(renewed.access_token));
+      // Odnowiony token (co kilka minut, w tle) od razu trafia do klienta API – ale tylko token tej samej osoby.
+      // Sesja Keycloaka jest wspólna dla całej przeglądarki: po zalogowaniu na inne konto w innej karcie ciche
+      // odnowienie przyniosłoby jego token, a ta karta dalej pokazywałaby poprzednie konto i zapisywała jako nowe.
+      oidc.events.addUserLoaded((renewed) => {
+        const current = signedInSub.current;
+        if (current === null) return;   // pierwsze logowanie: token przekazuje acceptOidcUser po sprawdzeniu konta
+        if (renewed.profile?.sub !== current) {
+          void oidc.removeUser();
+          clear("W tej przeglądarce zalogowano się na inne konto. Zaloguj się ponownie.");
+          return;
+        }
+        setAccessToken(renewed.access_token);
+      });
       oidc.events.addSilentRenewError(() => clear("Sesja w Keycloaku wygasła. Zaloguj się ponownie."));
       if (window.location.pathname !== CALLBACK_PATH) {
         try {

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,7 @@ vi.mock("./oidc", () => ({
 }));
 
 const OIDC_CONFIG = { mode: "oidc", issuer: "http://localhost:8080/realms/riskledger", client_id: "riskledger-frontend" };
-const oidcUser = (token = "kc-token", urlState?: string) => ({ access_token: token, url_state: urlState });
+const oidcUser = (token = "kc-token", urlState?: string, sub = "kc-1") => ({ access_token: token, url_state: urlState, profile: { sub } });
 
 function renderApp(path = "/") {
   return render(<MemoryRouter initialEntries={[path]}><SessionProvider><App /></SessionProvider></MemoryRouter>);
@@ -56,6 +56,26 @@ describe("logowanie przez Keycloak", () => {
     expect(await screen.findByRole("link", { name: "Panel: Zarząd" })).toBeInTheDocument();
     const me = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/api/v1/auth/me"))!;
     expect((me[1]?.headers as Record<string, string>).Authorization).toBe("Bearer kc-token-1");
+  });
+
+  it("odnowiony token innego konta (logowanie w innej karcie) wylogowuje kartę zamiast podmienić osobę", async () => {
+    keycloak.signinSilent.mockResolvedValue(oidcUser("kc-token-1", undefined, "kc-pracownik"));
+    mockApi({
+      "GET /api/v1/auth/config": { body: OIDC_CONFIG },
+      "GET /api/v1/auth/me": { body: makeMe({ role: "board" }) },
+    });
+    renderApp("/board");
+    expect(await screen.findByRole("link", { name: "Panel: Zarząd" })).toBeInTheDocument();
+    const onRenewed = keycloak.events.addUserLoaded.mock.calls[0][0];
+
+    // Ta sama osoba: zwykłe odnowienie, sesja trwa.
+    act(() => onRenewed(oidcUser("kc-token-2", undefined, "kc-pracownik")));
+    expect(screen.getByRole("link", { name: "Panel: Zarząd" })).toBeInTheDocument();
+
+    act(() => onRenewed(oidcUser("kc-token-3", undefined, "kc-risk-manager")));
+    expect(await screen.findByText(/zalogowano się na inne konto/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zaloguj się przez Keycloak" })).toBeInTheDocument();
+    expect(keycloak.removeUser).toHaveBeenCalled();
   });
 
   it("administrator bez kodu TOTP: komunikat i ponowne logowanie z wymuszonym pytaniem", async () => {
