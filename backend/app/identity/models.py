@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, UniqueConstraint, func,
+    BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, UniqueConstraint, func,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -14,7 +14,7 @@ from app.identity.roles import Role
 if TYPE_CHECKING:
     from app.assets.models import Asset
 
-__all__ = ["Delegation", "Role", "RoleRequest", "RoleRequestStatus", "User"]
+__all__ = ["Delegation", "MfaSession", "Role", "RoleRequest", "RoleRequestStatus", "User"]
 
 # Jeden typ ENUM w Postgresie dla roli konta i roli we wniosku.
 role_enum = SAEnum(Role, name="user_role")
@@ -141,3 +141,20 @@ class Delegation(Base):
         """Odpowiedzialności objęte zastępstwem (wartości jak Responsibility)."""
         return [name for name, on in (("asset_owner", self.covers_assets), ("risk_owner", self.covers_risks),
                                       ("assignee", self.covers_tasks)) if on]
+
+
+class MfaSession(Base):
+    """Sesja Keycloaka potwierdzona drugim składnikiem (identity/mfa.py).
+
+    Keycloak wpisuje `otp` do claimu `amr` tylko w pierwszym tokenie po logowaniu; tokeny odnowione w tle i z cichego
+    logowania mają pusty `amr`. Sesję i chwilę logowania (`sid`, `auth_time`) niosą jednak wszystkie tokeny tej
+    sesji, więc zapamiętujemy, że to logowanie było z kodem. Nowe logowanie ma nowe `sid` i znów wymaga kodu.
+    """
+    __tablename__ = "mfa_sessions"
+    __table_args__ = (UniqueConstraint("session_id", "user_id", name="uq_mfa_session"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(255))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    auth_time: Mapped[int] = mapped_column(BigInteger)
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

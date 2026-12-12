@@ -12,9 +12,10 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.audit.models import AuditAction, AuditLog
+from app.identity.models import MfaSession
 from app.core.config import settings
 from app.identity import oidc
 from app.models import Role
@@ -123,6 +124,39 @@ def test_admin_needs_second_factor(client, make_user, amr, status):
     assert r.status_code == status
     if status == 403:
         assert r.json()["code"] == "mfa_required"
+
+
+def test_admin_renewed_token_from_verified_session(client, db, make_user):
+    """Keycloak wpisuje `otp` tylko do pierwszego tokenu; odnowione tokeny tej samej sesji mają pusty `amr`."""
+    make_user(Role.ADMIN, email="admin@firma.pl")
+    session = {"email": "admin@firma.pl", "sid": "sesja-1", "auth_time": 1_797_000_000}
+    # Odnowiony token sesji, której jeszcze nie potwierdzono kodem: odmowa.
+    assert get_me(client, token(amr=[], **session)).status_code == 403
+    assert get_me(client, token(amr=["pwd", "otp"], **session)).status_code == 200
+    assert get_me(client, token(amr=[], **session)).status_code == 200            # odnowienie po logowaniu z kodem
+    assert get_me(client, token(amr=["pwd", "otp"], **session)).status_code == 200   # bez duplikatu wpisu
+    assert db.scalar(select(func.count()).select_from(MfaSession)) == 1
+
+
+@pytest.mark.parametrize("other", [
+    {"sid": "sesja-2"},                       # inna sesja (nowe logowanie)
+    {"auth_time": 1_797_000_999},             # ta sama sesja, ale ponowne uwierzytelnienie bez kodu
+    {"sid": None},                            # token bez identyfikatora sesji
+])
+def test_renewed_token_from_other_session_needs_second_factor(client, make_user, other):
+    make_user(Role.ADMIN, email="admin@firma.pl")
+    session = {"email": "admin@firma.pl", "sid": "sesja-1", "auth_time": 1_797_000_000}
+    assert get_me(client, token(amr=["pwd", "otp"], **session)).status_code == 200
+    r = get_me(client, token(amr=[], **{**session, **other}))
+    assert r.status_code == 403 and r.json()["code"] == "mfa_required"
+
+
+def test_verified_session_belongs_to_one_account(client, make_user):
+    make_user(Role.ADMIN, email="admin@firma.pl")
+    make_user(Role.ADMIN, email="drugi@firma.pl")
+    session = {"sid": "sesja-1", "auth_time": 1_797_000_000}
+    assert get_me(client, token(email="admin@firma.pl", amr=["pwd", "otp"], **session)).status_code == 200
+    assert get_me(client, token(sub="kc-2", email="drugi@firma.pl", amr=[], **session)).status_code == 403
 
 
 def test_keycloak_unavailable(client, monkeypatch):

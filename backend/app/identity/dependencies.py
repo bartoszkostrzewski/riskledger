@@ -65,8 +65,9 @@ def _user_from_oidc(db: Session, token: str) -> User | None:
                             detail="Usługa logowania (Keycloak) jest niedostępna – spróbuj za chwilę")
     # Import lokalny: serwis kont importuje ten moduł (subject_of).
     from app.identity.service import user_for_oidc_claims
+    from app.identity.mfa_sessions import session_verified
     user = user_for_oidc_claims(db, claims)
-    if user.is_active and not mfa.mfa_satisfied(user.role, claims.get("amr")):
+    if user.is_active and user.role in mfa.MFA_REQUIRED_ROLES and not session_verified(db, user, claims):
         raise Forbidden(mfa.MFA_REQUIRED_MESSAGE, code=MFA_REQUIRED)
     return user
 

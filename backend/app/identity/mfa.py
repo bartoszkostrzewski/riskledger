@@ -4,6 +4,10 @@ Rola jest w bazie aplikacji, więc Keycloak nie wie, kto jest administratorem �
 potwierdza drugi składnik. Keycloak wpisuje do `amr` wartości referencyjne kroków logowania (realm:
 „pwd” przy haśle, „otp” przy kodzie TOTP). Logowanie, w którym TOTP był dopiero konfigurowany, daje pusty
 `amr` – wtedy trzeba zalogować się ponownie, już z kodem.
+
+`amr` jest tylko w pierwszym tokenie po logowaniu: tokeny odnowione (refresh_token) i z cichego logowania
+(prompt=none) mają go pustym. Dlatego potwierdzenie zapamiętujemy dla sesji Keycloaka (`sid` + `auth_time`,
+identity/mfa_sessions.py) – kolejne tokeny tej samej sesji są potwierdzone tym samym logowaniem z kodem.
 """
 from collections.abc import Iterable
 
@@ -19,5 +23,6 @@ MFA_REQUIRED_MESSAGE = (
 )
 
 
-def mfa_satisfied(role: Role, amr: Iterable[str] | None) -> bool:
-    return role not in MFA_REQUIRED_ROLES or bool(SECOND_FACTORS.intersection(amr or ()))
+def has_second_factor(amr: Iterable[str] | None) -> bool:
+    return bool(SECOND_FACTORS.intersection(amr or ()))
+
