@@ -56,14 +56,51 @@ function PasswordResetForm({ user, onDone, onCancel }: { user: User; onDone: (pa
   );
 }
 
+/** Zmiana imienia i nazwiska (np. literówka przy zakładaniu). E-mail wiąże konto z Keycloakiem, więc tu się nie zmienia. */
+function NameForm({ user, onDone, onCancel }: { user: User; onDone: () => void; onCancel: () => void }) {
+  const [fullName, setFullName] = useState(user.full_name);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await apiPatch<User>(`/api/v1/users/${user.id}`, { full_name: fullName.trim() });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
+      <label className="min-w-64 flex-1 text-sm">
+        <span className="block text-slate-600">Imię i nazwisko ({user.email})</span>
+        <input className={inputClass} required minLength={2} maxLength={120} autoComplete="off"
+          value={fullName} onChange={(e) => setFullName(e.target.value)} />
+      </label>
+      <button type="submit" disabled={saving || fullName.trim() === user.full_name} className={buttonClass}>
+        {saving ? "Zapisywanie…" : "Zapisz"}
+      </button>
+      <button type="button" className={smallButtonClass} onClick={onCancel}>Anuluj</button>
+      {error && <p role="alert" className="w-full text-sm text-red-700">{error}</p>}
+    </form>
+  );
+}
+
 /**
- * Lista kont z edycją roli, (de)aktywacją i resetem hasła. Co wolno, mówi pole `can` z API
+ * Lista kont z edycją imienia i nazwiska, roli, (de)aktywacją i resetem hasła. Co wolno, mówi pole `can` z API
  * (np. własnego konta admin nie zablokuje) – tabela nie powtarza tych reguł.
  */
 export function UserTable({ users, onChanged }: { users: User[]; onChanged: () => void }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetFor, setResetFor] = useState<number | null>(null);
+  const [renameFor, setRenameFor] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const update = async (user: User, change: UserUpdate) => {
@@ -135,13 +172,23 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
               </td>
               <td className={`${td} whitespace-nowrap text-right`}>
                 <ActionButton
+                  allowed={can.edit}
+                  deniedReason="Brak uprawnień do edycji konta"
+                  busy={busy}
+                  className={`${smallButtonClass} mr-2`}
+                  aria-label={`Zmień imię i nazwisko: ${u.full_name}`}
+                  onClick={() => { setRenameFor(renameFor === u.id ? null : u.id); setResetFor(null); setNotice(null); }}
+                >
+                  Zmień nazwę
+                </ActionButton>
+                <ActionButton
                   allowed={can.reset_password}
                   deniedReason={self ? "Własne hasło zmienisz w ustawieniach konta (z podaniem obecnego)"
                     : !u.is_active ? "Najpierw aktywuj konto" : "Brak uprawnień do resetu hasła"}
                   busy={busy}
                   className={`${smallButtonClass} mr-2`}
                   title="Nowe hasło trzeba będzie zmienić przy logowaniu. Reset zdejmuje też blokadę konta."
-                  onClick={() => { setResetFor(resetFor === u.id ? null : u.id); setNotice(null); }}
+                  onClick={() => { setResetFor(resetFor === u.id ? null : u.id); setRenameFor(null); setNotice(null); }}
                 >
                   Resetuj hasło
                 </ActionButton>
@@ -156,6 +203,13 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
                 </ActionButton>
               </td>
             </tr>
+            {renameFor === u.id && (
+              <tr>
+                <td colSpan={5} className="bg-slate-50 px-5 py-3">
+                  <NameForm user={u} onCancel={() => setRenameFor(null)} onDone={() => { setRenameFor(null); onChanged(); }} />
+                </td>
+              </tr>
+            )}
             {resetFor === u.id && (
               <tr>
                 <td colSpan={5} className="bg-slate-50 px-5 py-3">
