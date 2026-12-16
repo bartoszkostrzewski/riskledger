@@ -53,7 +53,7 @@ def make_client() -> TsaClient:
 def statement_of(checkpoint: AuditCheckpoint) -> bytes:
     return chain.checkpoint_statement(
         created_at=checkpoint.created_at, last_entry_id=checkpoint.last_entry_id, chain_hash=checkpoint.chain_hash,
-        entries=checkpoint.entries, hash_version=checkpoint.hash_version,
+        entries=checkpoint.entries, hash_version=checkpoint.hash_version, writer_version=checkpoint.writer_version,
     )
 
 
@@ -78,7 +78,7 @@ def create(db: Session, client_factory: Callable[[], TsaClient] | None = None,
     checkpoint = AuditCheckpoint(
         created_at=(now or datetime.now(timezone.utc)), last_entry_id=result.last_entry_id,
         chain_hash=result.chain_hash, entries=result.entries_checked, hash_version=last_version or chain.HASH_VERSION,
-        tsa_url=settings.tsa_url,
+        writer_version=chain.HASH_VERSION, tsa_url=settings.tsa_url,
     )
     digest = hashlib.sha256(statement_of(checkpoint)).digest()
     try:
@@ -174,6 +174,24 @@ def _chain_check(last_entry_id: int | None, chain_hash: str, hashes: dict[int, s
     return None
 
 
+def _downgrade_after(db: Session, last_entry_id: int | None, version: int) -> str | None:
+    """Dolna granica wersji: punkt potwierdzony tokenem TSA zapisał, że od tej chwili wpisy powstają w wersji
+    `version` (`writer_version`, a dla starszych punktów – wersja ostatniego wpisu).
+
+    Każdy późniejszy wpis musi być co najmniej w tej wersji. Bez tego napastnik z samym dostępem do bazy
+    przeliczyłby wpisy po punkcie, którego ostatni wpis był jeszcze w wersji 1, zwykłym SHA-256 i oznaczył je
+    jako wersję 1 – sam łańcuch (bez żadnego wpisu v2) nie miałby jak wykryć obniżenia wersji.
+    """
+    if version < 2 or last_entry_id is None:
+        return None
+    downgraded = db.scalar(select(AuditLog.id).where(AuditLog.id > last_entry_id, AuditLog.hash_version < version)
+                           .order_by(AuditLog.id).limit(1))
+    if downgraded is None:
+        return None
+    return (f"Wpis #{downgraded} po punkcie kontrolnym ma niższą wersję algorytmu niż potwierdzona w punkcie "
+            f"(v{version}) – łańcuch przeliczono bez klucza")
+
+
 def _files(directory: Path) -> dict[str, Path]:
     try:
         return {p.name: p for p in directory.glob("checkpoint-*.json")}
@@ -229,6 +247,8 @@ def verify_all(db: Session) -> list[CheckpointCheck]:
             problem = f"Znacznik czasu TSA nie potwierdza tego punktu: {token_note}"
         if problem is None and c.id not in logged:
             problem = "Brak wpisu w dzienniku o utworzeniu tego punktu – usunięto wpisy po punkcie kontrolnym"
+        if problem is None and token_valid:
+            problem = _downgrade_after(db, c.last_entry_id, max(c.hash_version, c.writer_version or 0))
         results.append(CheckpointCheck(
             "database", c.id, c.created_at, c.last_entry_id, c.chain_hash, c.status.value, c.gen_time, c.tsa_name,
             chain_matches=_chain_check(c.last_entry_id, c.chain_hash, hashes) is None, token_valid=token_valid,
@@ -244,6 +264,9 @@ def verify_all(db: Session) -> list[CheckpointCheck]:
         response = response_path.read_bytes() if response_path.is_file() else None
         token_valid, token_note = _token_check(response, file_statements[name], trusted)
         chain_problem = _chain_check(last_entry_id, chain_hash, hashes) if data else "Plik punktu jest nieczytelny"
+        floor = max(v for v in (data.get("hash_version"), data.get("writer_version"), 0) if isinstance(v, int))
+        if chain_problem is None and token_valid:
+            chain_problem = _downgrade_after(db, last_entry_id, floor)
         results.append(CheckpointCheck(
             "file", None, None, last_entry_id, chain_hash, "timestamped" if response else "tsa_failed",
             None, None, chain_matches=chain_problem is None, token_valid=token_valid, logged=None, file_present=True,

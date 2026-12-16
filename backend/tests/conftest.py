@@ -145,3 +145,10 @@ class NoNetworkTsa:
 def no_network_tsa(monkeypatch):
     from app.audit import checkpoints
     monkeypatch.setattr(checkpoints, "make_client", NoNetworkTsa)
+
+
+@pytest.fixture(autouse=True)
+def isolated_checkpoint_dir(tmp_path, monkeypatch):
+    """Katalog punktów kontrolnych tylko dla testu – nie prawdziwy wolumen kontenera (tam mogą leżeć pliki z pracy)."""
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "audit_checkpoint_dir", str(tmp_path / "audit-checkpoints"))

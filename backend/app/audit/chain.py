@@ -77,7 +77,7 @@ def entry_hash(content: Mapping[str, Any], prev_hash: str, version: int = HASH_V
 
 
 def checkpoint_statement(*, created_at: datetime, last_entry_id: int | None, chain_hash: str, entries: int,
-                         hash_version: int) -> bytes:
+                         hash_version: int, writer_version: int | None = None) -> bytes:
     """Treść punktu kontrolnego (plik checkpoint-….json). Jej skrót SHA-256 podpisuje TSA (RFC 3161).
 
     Kanoniczny JSON (posortowane klucze, bez spacji): z wiersza w bazie zawsze powstaje ten sam plik, więc
@@ -88,6 +88,10 @@ def checkpoint_statement(*, created_at: datetime, last_entry_id: int | None, cha
         "last_entry_id": last_entry_id, "chain_hash": chain_hash, "entries": entries,
         "hash_version": hash_version, "algorithm": ALGORITHMS.get(hash_version, "unknown"),
     }
+    if writer_version is not None:
+        # Wersja nowych wpisów: po punkcie żaden wpis nie może mieć niższej (obniżenie = przeliczenie bez klucza).
+        # Pole tylko w nowszych punktach – treść starszych (i ich tokenów TSA) się nie zmienia.
+        payload["writer_version"] = writer_version
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 

@@ -259,3 +259,43 @@ def test_auditor_report_shows_last_timestamped_checkpoint(client, db, tsa, entri
     text = text_of(client.get("/api/v1/reports/risk-register.pdf", headers=auditor).content)
     assert "Ostatni punkt kontrolny ze znacznikiem czasu" in text
     assert f"#{checkpoint.id}" in text and "Testowy TSA" in text and checkpoint.chain_hash[:16] in text
+
+
+def _as_v1(db, after_id: int = 0):
+    """Przelicza wpisy o id > after_id zwykłym SHA-256 jako wersję 1 (dziennik sprzed HMAC albo napastnik bez K)."""
+    from app.audit.chain import GENESIS_HASH, entry_hash
+    from app.audit.service import content_of
+    entries = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
+    prev = next((e.hash for e in reversed(entries) if e.id <= after_id), GENESIS_HASH)
+    for e in (e for e in entries if e.id > after_id):
+        e.hash_version, e.prev_hash = 1, prev
+        e.hash = entry_hash(content_of(e), prev, 1)
+        db.flush()
+        prev = e.hash
+    db.commit()
+
+
+def test_v1_relabelling_after_the_first_checkpoint_past_hmac_is_detected(client, db, tsa, entries, auditor,
+                                                                        make_user):
+    """Scenariusz z testu ręcznego: dziennik sprzed HMAC (v1), punkt, nowe wpisy już w v2 – napastnik bez klucza
+    przelicza wpisy po punkcie jako v1. Łańcuch i hash punktu się zgadzają; wykrywa to granica writer_version."""
+    _as_v1(db)                                            # stary dziennik w wersji 1
+    checkpoint, _ = checkpoints.create(db, client_for(tsa))
+    assert (checkpoint.hash_version, checkpoint.writer_version) == (1, 2)
+    client.post("/api/v1/assets", json={**ASSET, "name": "Serwer C"}, headers=headers_for(make_user(Role.RISK_MANAGER)))
+    assert {e.hash_version for e in db.scalars(select(AuditLog).where(AuditLog.id > checkpoint.last_entry_id))} == {2}
+
+    _as_v1(db, after_id=checkpoint.last_entry_id)          # napastnik bez klucza K
+    body = client.get(VERIFY, headers=auditor).json()
+    assert body["chain_valid"] is True and body["checkpoints"][0]["chain_matches"] is True
+    assert body["valid"] is False and "niższą wersję algorytmu" in body["first_problem"]
+
+
+def test_checkpoint_without_writer_version_keeps_its_old_statement(db, tsa, entries):
+    """Punkty sprzed kolumny writer_version: treść bez tego pola, więc ich tokeny TSA nadal się zgadzają."""
+    from app.audit.chain import checkpoint_statement
+    checkpoint, _ = checkpoints.create(db, client_for(tsa))
+    old = checkpoint_statement(created_at=checkpoint.created_at, last_entry_id=checkpoint.last_entry_id,
+                               chain_hash=checkpoint.chain_hash, entries=checkpoint.entries,
+                               hash_version=checkpoint.hash_version)
+    assert b"writer_version" not in old and b"writer_version" in checkpoints.statement_of(checkpoint)

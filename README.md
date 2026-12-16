@@ -124,7 +124,9 @@ trigger wyłączyć, ale taką ingerencję wykrywają trzy niezależne zabezpiec
   w punkcie;
 - usunięcie wpisów po punkcie: znika wpis `audit_checkpoint_created`, a wiersz punktu zostaje;
 - podmieniony token TSA;
-- usunięcie wierszy albo całej tabeli punktów: zostają pliki `.json`/`.tsr`, których w bazie już nie ma.
+- usunięcie wierszy albo całej tabeli punktów: zostają pliki `.json`/`.tsr`, których w bazie już nie ma;
+- przeliczenie wpisów po punkcie bez klucza K jako wersji 1: punkt zapisuje (w treści podpisanej przez TSA)
+  wersję, w której od tej chwili powstają wpisy, i żaden późniejszy wpis nie może mieć niższej.
 
 Każda weryfikacja zostaje w dzienniku jako `integrity_verified`, z wynikiem dla łańcucha i punktów.
 
@@ -139,9 +141,12 @@ openssl ts -verify -data checkpoint.json -in checkpoint.tsr -CAfile deploy\tsa\t
 (`openssl ts -reply -in checkpoint.tsr -text`).
 
 **Ograniczenia:**
-- Wpisy dopisane po ostatnim punkcie kontrolnym chroni tylko łańcuch, aż do kolejnego punktu (przy
-  ustawieniach domyślnych najwyżej dobę). Jeśli ktoś usunie końcówkę dziennika razem ze wszystkimi plikami
-  punktów, wykryje to dopiero checkpoint audytora albo kopia katalogu punktów spoza serwera.
+- Wpisy dopisane po ostatnim punkcie kontrolnym chroni łańcuch (z kluczem K) i granica wersji z punktu, ale
+  nie znacznik czasu – ten obejmie je dopiero kolejny punkt (przy ustawieniach domyślnych najwyżej po dobie).
+  Jeśli ktoś usunie końcówkę dziennika razem ze wszystkimi plikami punktów, wykryje to dopiero checkpoint
+  audytora albo kopia katalogu punktów spoza serwera.
+- Dziennik sprzed wdrożenia HMAC: do pierwszego punktu kontrolnego po wdrożeniu wpisy w wersji 1 można
+  przeliczyć bez klucza. Po wdrożeniu utwórz od razu punkt na żądanie (`audit-checkpoint --timestamp`).
 - Klucz K musi znać backend, który zapisuje wpisy. Kto przejmie serwer aplikacji razem ze zmiennymi
   środowiskowymi, a nie tylko bazę, może przeliczyć łańcuch. Wtedy zmianę wpisów sprzed punktu nadal wykryją
   punkty kontrolne z tokenem TSA i ich pliki.

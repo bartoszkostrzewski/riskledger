@@ -89,6 +89,9 @@ class AuditCheckpoint(Base):
     chain_hash: Mapped[str] = mapped_column(String(64))
     entries: Mapped[int] = mapped_column(Integer)
     hash_version: Mapped[int] = mapped_column(SmallInteger)
+    # Wersja, w której od tej chwili powstają nowe wpisy – dolna granica dla wpisów po punkcie (null: punkty sprzed tej
+    # kolumny; ich treść i token zostają bez zmian).
+    writer_version: Mapped[int | None] = mapped_column(SmallInteger)
     status: Mapped[CheckpointStatus] = mapped_column(
         SAEnum(CheckpointStatus, name="checkpoint_status", native_enum=False, length=20)
     )
