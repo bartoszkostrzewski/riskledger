@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     # dostęp do bazy, nie przeliczy łańcucha po zmianie wpisu. Utrata klucza = wpisów v2 nie da się sprawdzić.
     audit_hmac_key: str = Field(default=DEV_AUDIT_HMAC_KEY, min_length=32, repr=False)
 
+    # Codzienny punkt kontrolny łańcucha ze znacznikiem czasu RFC 3161 (zadanie app.jobs.audit_checkpoint).
+    # Do TSA trafia wyłącznie skrót. TSA_CERT_FILE: certyfikat(y) PEM urzędu do weryfikacji podpisu tokenu.
+    audit_checkpoint_enabled: bool = True
+    audit_checkpoint_interval_hours: int = Field(default=24, ge=1)
+    audit_checkpoint_dir: str = "/var/lib/riskledger/checkpoints"   # kopia poza bazą (osobny wolumen)
+    tsa_url: str = "https://freetsa.org/tsr"
+    tsa_cert_file: str | None = None
+
     # Ochrona przed zgadywaniem haseł: tyle nieudanych prób blokuje konto na tyle minut.
     login_max_failed_attempts: int = Field(default=10, ge=1)
     login_lockout_minutes: int = Field(default=15, ge=1)

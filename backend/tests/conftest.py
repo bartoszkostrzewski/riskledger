@@ -133,3 +133,15 @@ class NoNetworkOsv:
 def no_network_osv(monkeypatch):
     from app.assets import vulnerabilities
     monkeypatch.setattr(vulnerabilities, "make_client", NoNetworkOsv)
+
+
+class NoNetworkTsa:
+    """Testy nie łączą się z prawdziwym urzędem znacznika czasu – test sam podaje klienta (FakeTsa)."""
+    def __init__(self, *_a, **_kw):
+        raise AssertionError("Test próbował połączyć się z prawdziwym TSA – podaj client_factory z FakeTsa")
+
+
+@pytest.fixture(autouse=True)
+def no_network_tsa(monkeypatch):
+    from app.audit import checkpoints
+    monkeypatch.setattr(checkpoints, "make_client", NoNetworkTsa)

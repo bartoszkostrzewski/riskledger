@@ -3,7 +3,7 @@
     docker compose exec backend python -m app.cli create-admin --email admin@firma.pl --name "Anna Nowak"
     docker compose exec backend python -m app.cli create-board-member --email prezes@firma.pl --name "Jan Kowalski"
     docker compose exec backend python -m app.cli seed-threats
-    docker compose exec backend python -m app.cli audit-checkpoint
+    docker compose exec backend python -m app.cli audit-checkpoint [--timestamp]
     docker compose exec backend python -m app.cli restore-board-member --email prezes@firma.pl
     docker compose exec backend python -m app.cli keycloak-provision [--dry-run]
 
@@ -38,7 +38,10 @@ def main(argv: list[str] | None = None) -> int:
                              help="Awaryjnie nadaj rolę Zarząd istniejącemu kontu, gdy w systemie nie ma zarządu")
     restore.add_argument("--email", required=True)
     sub.add_parser("seed-threats", help="Wgraj startowy katalog zagrożeń (ISO 27005)")
-    sub.add_parser("audit-checkpoint", help="Sprawdź łańcuch audit logu i wypisz checkpoint (JSON) do zapisania poza systemem")
+    checkpoint_cmd = sub.add_parser("audit-checkpoint",
+                                    help="Sprawdź łańcuch audit logu i wypisz checkpoint (JSON) do zapisania poza systemem")
+    checkpoint_cmd.add_argument("--timestamp", action="store_true",
+                                help="Zapisz też punkt kontrolny ze znacznikiem czasu TSA (jak zadanie w tle)")
     provision = sub.add_parser("keycloak-provision",
                                help="Załóż w Keycloaku konta dla aktywnych użytkowników aplikacji (hasła tymczasowe)")
     provision.add_argument("--dry-run", action="store_true", help="Tylko pokaż, co zostałoby zrobione")
@@ -53,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"Nadano rolę Zarząd: {user.email} (id={user.id})")
         return 0
+
+    if args.command == "audit-checkpoint" and args.timestamp:
+        return _timestamped_checkpoint()
 
     if args.command == "audit-checkpoint":
         with SessionLocal() as db:
@@ -111,6 +117,27 @@ def _keycloak_provision(dry_run: bool) -> int:
         print()
         print("Przekaż hasła tymczasowe bezpiecznym kanałem; przy pierwszym logowaniu trzeba je zmienić.")
     return 0
+
+
+def _timestamped_checkpoint() -> int:
+    """Punkt kontrolny ze znacznikiem czasu na żądanie. Kod 1: łańcuch uszkodzony, 2: TSA nie potwierdził."""
+    from app import models  # noqa: F401  (rejestruje modele – relacje między modułami)
+    from app.audit import checkpoints
+    from app.audit.models import CheckpointStatus
+    try:
+        with SessionLocal() as db:
+            checkpoint, files = checkpoints.create(db)
+    except checkpoints.ChainBroken as exc:
+        print(f"Błąd: łańcuch audit logu jest uszkodzony – punkt kontrolny nie powstał ({exc})", file=sys.stderr)
+        return 1
+    print(json.dumps({
+        "checkpoint_id": checkpoint.id, "status": checkpoint.status.value, "last_entry_id": checkpoint.last_entry_id,
+        "chain_hash": checkpoint.chain_hash, "entries": checkpoint.entries,
+        "gen_time": checkpoint.gen_time.isoformat() if checkpoint.gen_time else None,
+        "tsa_name": checkpoint.tsa_name, "error": checkpoint.error,
+        "files": [str(f) for f in (files.statement, files.response) if f] if files else None,
+    }, ensure_ascii=False, indent=2))
+    return 0 if checkpoint.status == CheckpointStatus.TIMESTAMPED else 2
 
 
 if __name__ == "__main__":

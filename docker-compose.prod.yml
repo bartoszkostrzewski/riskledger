@@ -43,6 +43,11 @@ services:
       OIDC_CLIENT_ID: riskledger-frontend
       KEYCLOAK_ADMIN_URL: http://keycloak:8080/idp
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?ustaw KEYCLOAK_ADMIN_PASSWORD w .env}
+      TSA_URL: ${TSA_URL:-https://freetsa.org/tsr}
+      TSA_CERT_FILE: ${TSA_CERT_FILE:-/etc/riskledger/tsa/tsa-ca.pem}
+    volumes:
+      - audit-checkpoints:/var/lib/riskledger/checkpoints
+      - ./deploy/tsa:/etc/riskledger/tsa:ro
     depends_on:
       db:
         condition: service_healthy
@@ -60,6 +65,31 @@ services:
       AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?ustaw AUDIT_HMAC_KEY w .env}   # klucz łańcucha audit logu, poza bazą
       OSV_ENABLED: ${OSV_ENABLED:-true}
       OSV_SYNC_INTERVAL_HOURS: ${OSV_SYNC_INTERVAL_HOURS:-24}
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
+  # Codzienny punkt kontrolny audit logu ze znacznikiem czasu RFC 3161 (ten sam obraz co backend).
+  audit_checkpoint:
+    build:
+      context: ./backend
+      target: prod
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "app.jobs.audit_checkpoint"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: *db-url
+      JWT_SECRET: ${JWT_SECRET:?ustaw JWT_SECRET w .env}
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?ustaw AUDIT_HMAC_KEY w .env}
+      AUDIT_CHECKPOINT_ENABLED: ${AUDIT_CHECKPOINT_ENABLED:-true}
+      AUDIT_CHECKPOINT_INTERVAL_HOURS: ${AUDIT_CHECKPOINT_INTERVAL_HOURS:-24}
+      TSA_URL: ${TSA_URL:-https://freetsa.org/tsr}
+      TSA_CERT_FILE: ${TSA_CERT_FILE:-/etc/riskledger/tsa/tsa-ca.pem}
+    volumes:
+      - audit-checkpoints:/var/lib/riskledger/checkpoints   # kopiować regularnie poza serwer
+      - ./deploy/tsa:/etc/riskledger/tsa:ro
     depends_on:
       db:
         condition: service_healthy
@@ -122,5 +152,6 @@ services:
 
 volumes:
   pgdata:
+  audit-checkpoints:   # pliki punktów kontrolnych (.json + .tsr) – kopia stanu dziennika poza bazą
   caddy-data:
   caddy-config:
