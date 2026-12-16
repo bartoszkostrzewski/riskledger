@@ -94,13 +94,59 @@ w audit logu. **Ograniczenie:** osoba z uprawnieniami superusera bazy danych mo�
 
 **Audit log jest tylko do dopisywania także w bazie:** trigger w PostgreSQL odrzuca `UPDATE`, `DELETE`
 i `TRUNCATE` na tabeli `audit_log`, a konta z wpisami w dzienniku nie da się usunąć. Superuser bazy może
-trigger wyłączyć, ale taką ingerencję wykryje łańcuch hashy: każdy wpis zawiera hash poprzedniego.
+trigger wyłączyć, ale taką ingerencję wykrywają trzy niezależne zabezpieczenia:
 
-- Audytor sprawdza łańcuch przez `GET /api/v1/audit-log/verify`.
-- Checkpoint (hash ostatniego wpisu) do zapisania poza systemem, np. w raporcie audytora:
-  `docker compose exec backend python -m app.cli audit-checkpoint`. Kod wyjścia 1 oznacza uszkodzony łańcuch.
-- Przy kolejnym audycie podaj go do weryfikacji (`?checkpoint_entry_id=...&checkpoint_hash=...`): wykryje to
-  także usunięcie ostatnich wpisów albo przeliczenie całego łańcucha od nowa.
+1. **Łańcuch hashy.** Każdy wpis zawiera hash poprzedniego.
+   - Wersja 1 (starsze wpisy): SHA-256 bez sekretu. Po zmianie wpisu da się przeliczyć cały dalszy łańcuch.
+   - **Wersja 2** (nowe wpisy): **HMAC-SHA-256 kluczem K** (`AUDIT_HMAC_KEY`), trzymanym tylko w zmiennych
+     środowiskowych serwera, nigdy w bazie. Kto ma dostęp wyłącznie do bazy, nie policzy poprawnego hasha.
+   - Starych wpisów nie przelicza się na nową wersję (przepisanie historii przeczyłoby celowi dziennika). Wpis
+     w wersji 1 po wpisie w wersji 2 to błąd „obniżenie wersji algorytmu”.
+2. **Codzienne punkty kontrolne ze znacznikiem czasu RFC 3161** (usługa `audit_checkpoint`). Raz na
+   `AUDIT_CHECKPOINT_INTERVAL_HOURS` godzin zapisuje stan łańcucha (ostatni wpis, jego hash, liczba wpisów)
+   i pobiera dla niego znacznik czasu z zewnętrznego urzędu (`TSA_URL`, domyślnie FreeTSA). Do urzędu trafia
+   wyłącznie skrót SHA-256 treści punktu. Punkt ląduje w trzech miejscach:
+   - w tabeli `audit_checkpoints` (tylko do dopisywania, jak `audit_log`);
+   - w plikach `checkpoint-<data>-<id>.json` i `.tsr` na osobnym wolumenie (`audit-checkpoints`,
+     w kontenerze `/var/lib/riskledger/checkpoints`). **Kopiuj ten katalog regularnie poza serwer**;
+   - jako wpis `audit_checkpoint_created` w dzienniku (autor „system”).
+
+   Niedostępny urząd nie blokuje aplikacji: punkt zapisuje się ze statusem `tsa_failed` i przyczyną, a następny
+   przebieg próbuje znowu. Przy uszkodzonym łańcuchu punkt nie powstaje. Punkt na żądanie:
+   `docker compose exec backend python -m app.cli audit-checkpoint --timestamp`.
+3. **Checkpoint audytora** spoza systemu (zapamiętany w przeglądarce audytora, plik JSON, raport PDF):
+   `docker compose exec backend python -m app.cli audit-checkpoint` albo przycisk w panelu audytora.
+
+**Weryfikacja** (`GET /api/v1/audit-log/verify`, karta „Integralność audit logu” w panelu audytora) sprawdza
+łańcuch, każdy punkt kontrolny z bazy, każdy plik punktu poza bazą i opcjonalny checkpoint audytora
+(`?checkpoint_entry_id=...&checkpoint_hash=...`). Wykrywa:
+- zmianę wpisu sprzed punktu, także gdy ktoś przeliczył łańcuch kluczem K: hash wpisu różni się od zapisanego
+  w punkcie;
+- usunięcie wpisów po punkcie: znika wpis `audit_checkpoint_created`, a wiersz punktu zostaje;
+- podmieniony token TSA;
+- usunięcie wierszy albo całej tabeli punktów: zostają pliki `.json`/`.tsr`, których w bazie już nie ma.
+
+Każda weryfikacja zostaje w dzienniku jako `integrity_verified`, z wynikiem dla łańcucha i punktów.
+
+**Niezależne sprawdzenie tokenu** (bez aplikacji): pobierz w panelu audytora pliki `.json` i `.tsr` punktu
+(albo weź je z kopii katalogu) i uruchom:
+
+```powershell
+openssl ts -verify -data checkpoint.json -in checkpoint.tsr -CAfile deploy\tsa\tsa-ca.pem
+```
+
+`Verification: OK` oznacza, że urząd potwierdził dokładnie tę treść punktu w czasie zapisanym w tokenie
+(`openssl ts -reply -in checkpoint.tsr -text`).
+
+**Ograniczenia:**
+- Wpisy dopisane po ostatnim punkcie kontrolnym chroni tylko łańcuch, aż do kolejnego punktu (przy
+  ustawieniach domyślnych najwyżej dobę). Jeśli ktoś usunie końcówkę dziennika razem ze wszystkimi plikami
+  punktów, wykryje to dopiero checkpoint audytora albo kopia katalogu punktów spoza serwera.
+- Klucz K musi znać backend, który zapisuje wpisy. Kto przejmie serwer aplikacji razem ze zmiennymi
+  środowiskowymi, a nie tylko bazę, może przeliczyć łańcuch. Wtedy zmianę wpisów sprzed punktu nadal wykryją
+  punkty kontrolne z tokenem TSA i ich pliki.
+- Certyfikaty urzędu do sprawdzania tokenów leżą w `deploy/tsa/tsa-ca.pem` (zobacz [deploy/tsa/README.md](deploy/tsa/README.md)).
+  Bez nich punkty zapisują się jako `tsa_failed`.
 
 **Log techniczny** (`docker compose logs backend`) to JSON z samymi metadanymi: metoda, szablon ścieżki, status,
 czas, id użytkownika i id żądania (nagłówek `X-Request-ID`). Nie zawiera treści żądań, query stringów, haseł,
@@ -271,7 +317,8 @@ jest tylko Caddy (porty 80 i 443): serwuje zbudowany frontend i kieruje `/api` d
 Wszystko jest pod jednym adresem, więc CORS nie jest potrzebny. Baza, backend i Keycloak nie mają portów na hoście.
 
 1. Skopiuj `.env.example` do `.env` i ustaw: `DOMAIN`, `TLS`, `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`,
-   `KEYCLOAK_ADMIN_PASSWORD` i `JWT_SECRET`. Każde hasło i sekret generuj osobno, np.:
+   `KEYCLOAK_ADMIN_PASSWORD`, `JWT_SECRET` i `AUDIT_HMAC_KEY` (klucz łańcucha audit logu; zapisz go też
+   w bezpiecznym miejscu poza serwerem – bez niego nie sprawdzisz nowych wpisów dziennika). Każde hasło i sekret generuj osobno, np.:
    `docker run --rm python:3.12-slim python -c "import secrets; print(secrets.token_urlsafe(48))"`.
    Brak wymaganej wartości zatrzymuje start z komunikatem.
 2. Uruchom:
@@ -316,10 +363,18 @@ Skrypt zapisuje do `backups\` zrzuty `pg_dump -Fc` bazy aplikacji i bazy Keycloa
 Na serwerze Linux to samo robi `scripts/backup-db.sh`, który można dodać do crona. Zrzut zawiera wszystkie dane,
 także audit log, więc przechowuj go zaszyfrowany i poza serwerem.
 
-Odtworzenie (zatrzymaj backend, żeby nikt nie zapisywał w trakcie):
+Zrzut bazy nie obejmuje **klucza `AUDIT_HMAC_KEY`** ani **plików punktów kontrolnych**. Przechowuj je osobno
+od zrzutu: kto ma zrzut, klucz i pliki naraz, może sfałszować dziennik razem z jego dowodami. Pliki punktów
+skopiujesz z wolumenu tak:
 
 ```powershell
-docker compose -f docker-compose.prod.yml stop backend osv_sync
+docker compose -f docker-compose.prod.yml cp audit_checkpoint:/var/lib/riskledger/checkpoints backups\checkpoints
+```
+
+Odtworzenie (zatrzymaj usługi, które zapisują do bazy):
+
+```powershell
+docker compose -f docker-compose.prod.yml stop backend osv_sync audit_checkpoint
 ```
 
 ```powershell
@@ -331,11 +386,13 @@ docker compose -f docker-compose.prod.yml exec db pg_restore -U grc -d grc --cle
 ```
 
 ```powershell
-docker compose -f docker-compose.prod.yml start backend osv_sync
+docker compose -f docker-compose.prod.yml start backend osv_sync audit_checkpoint
 ```
 
 Bazę Keycloaka odtwarza się tak samo (`-U keycloak -d keycloak`, przy zatrzymanym kontenerze `keycloak`). Po
-odtworzeniu sprawdź spójność audit logu: audytor ma do tego weryfikację łańcucha hashy w aplikacji.
+odtworzeniu sprawdź spójność audit logu weryfikacją w panelu audytora. Punkty kontrolne utworzone **po** dacie
+zrzutu pokażą się jako pliki, których nie ma w bazie – po odtworzeniu ze starszej kopii to oczekiwane; zapisz
+w ustaleniach audytowych, z jakiej kopii odtworzono bazę.
 
 ### Sekrety i ich zmiana
 
@@ -345,6 +402,12 @@ odtworzeniu sprawdź spójność audit logu: audytor ma do tego weryfikację ła
   do `.env` i uruchom `docker compose -f docker-compose.prod.yml up -d backend`. Wszystkie wydane tokeny lokalne
   tracą ważność, więc użytkownicy logują się ponownie. Zmień go od razu, jeśli mógł wyciec. W trybie `oidc`
   tokeny podpisuje Keycloak, a klucze realmu zmienia się w Keycloaku (Realm settings → Keys).
+- **`AUDIT_HMAC_KEY`** (klucz K łańcucha audit logu): **zmiana klucza nie jest obsługiwana.** Wpisy w wersji 2
+  sprawdza się tym samym kluczem, którym je policzono, więc nowy klucz unieważniłby weryfikację całej
+  dotychczasowej historii. Klucz ustaw raz, przed pierwszym uruchomieniem produkcji, i trzymaj kopię poza serwerem.
+  Utrata klucza oznacza, że wpisów v2 nie da się już sprawdzić (zostają punkty kontrolne z tokenem TSA). Jeśli
+  klucz mógł wyciec, zgłoś to jako incydent: napastnik z kluczem i dostępem do bazy może przeliczyć łańcuch, ale
+  zmianę wpisów sprzed ostatniego punktu kontrolnego nadal wykryje weryfikacja.
 - **`POSTGRES_PASSWORD`** i **`KEYCLOAK_DB_PASSWORD`** obowiązują tylko przy pierwszym starcie pustej bazy. Później
   zmień najpierw hasło w samej bazie, np.
   `docker compose -f docker-compose.prod.yml exec db psql -U grc -d grc -c "ALTER ROLE keycloak PASSWORD 'nowe'"`,
