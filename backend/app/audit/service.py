@@ -108,17 +108,25 @@ def verify_chain(db: Session, checkpoint: chain.Checkpoint | None = None) -> cha
     return chain.verify(_chain_entries(db), checkpoint, settings.audit_key)
 
 
-def verify_for(db: Session, user: User, checkpoint: chain.Checkpoint | None = None) -> chain.VerifyResult:
-    """Weryfikacja przez audytora. Każde sprawdzenie (także nieudane) zostaje w dzienniku."""
+def last_hash_version(db: Session) -> int | None:
+    """Wersja algorytmu ostatniego wpisu (checkpoint opisuje stan łańcucha, a nie wersję przyszłych wpisów)."""
+    return db.scalar(select(AuditLog.hash_version).order_by(AuditLog.id.desc()).limit(1))
+
+
+def verify_for(db: Session, user: User, checkpoint: chain.Checkpoint | None = None):
+    """Weryfikacja przez audytora: łańcuch, zapisane punkty kontrolne (baza i pliki) i opcjonalny checkpoint
+    audytora. Każde sprawdzenie (także nieudane) zostaje w dzienniku."""
+    from app.audit import checkpoints   # lokalnie: moduł punktów importuje ten serwis
     ensure(subject_of(user), Action.AUDIT_VERIFY)
     result = verify_chain(db, checkpoint)
-    _record_verification(db, user, result, checkpoint)
+    checks = checkpoints.verify_all(db)
+    _record_verification(db, user, result, checkpoint, checks)
     db.commit()
-    return result
+    return result, checks
 
 
 def _record_verification(
-    db: Session, user: User, result: chain.VerifyResult, checkpoint: chain.Checkpoint | None,
+    db: Session, user: User, result: chain.VerifyResult, checkpoint: chain.Checkpoint | None, checks: list,
 ) -> None:
     """Wpis wskazuje ostatni sprawdzony wpis (0 przy pustym dzienniku). Sam też trafia do łańcucha,
     więc późniejsze usunięcie śladu kontroli wyjdzie przy następnej weryfikacji."""
@@ -129,6 +137,9 @@ def _record_verification(
         "first_broken_id": result.first_broken_id,
         "checkpoint_entry_id": checkpoint.last_entry_id if checkpoint else None,
         "checkpoint_matches": result.checkpoint_matches,
+        "checkpoints_checked": len(checks),
+        "checkpoints_valid": all(c.ok for c in checks),
+        "first_checkpoint_problem": next((c.problem for c in checks if not c.ok), None),
     }
     _append(db, AuditLog(
         occurred_at=datetime.now(timezone.utc),

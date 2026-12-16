@@ -110,6 +110,8 @@ class Action(str, enum.Enum):
     AUDIT_READ = "audit_read"          # cały dziennik (audytor)
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
     AUDIT_VERIFY = "audit_verify"       # sprawdzenie łańcucha hashy (audytor)
+    AUDIT_CHECKPOINT_LIST = "audit_checkpoint_list"           # zapisane punkty kontrolne ze znacznikiem czasu
+    AUDIT_CHECKPOINT_DOWNLOAD = "audit_checkpoint_download"   # plik punktu (.json) i odpowiedź TSA (.tsr)
 
     # Komponenty aktywów (pakiety oprogramowania) i ich podatności z OSV.dev
     COMPONENT_LIST = "component_list"        # pakiety aktywa z wykrytymi podatnościami

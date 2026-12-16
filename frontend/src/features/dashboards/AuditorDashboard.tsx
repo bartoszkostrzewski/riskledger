@@ -23,6 +23,7 @@ const ACTION_LABEL: Record<AuditAction, string> = {
   account_locked: "Blokada konta",
   integrity_verified: "Weryfikacja integralności",
   report_generated: "Wygenerowanie raportu",
+  audit_checkpoint_created: "Punkt kontrolny",
 };
 
 const ENTITY_LABEL: Record<string, string> = {

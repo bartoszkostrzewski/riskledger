@@ -87,3 +87,26 @@ def test_downgrade_removes_table_and_upgrade_restores_protection(migrate, pg_eng
             "SELECT tgname FROM pg_trigger WHERE tgrelid = 'audit_checkpoints'::regclass AND NOT tgisinternal"
         )).scalars().all()
     assert set(triggers) == {"audit_checkpoints_append_only", "audit_checkpoints_no_truncate"}
+
+
+def test_superuser_tampering_is_detected_by_checkpoints(migrate, pg_engine, tmp_path, monkeypatch):
+    """Napastnik z uprawnieniami superużytkownika bazy wyłącza triggery: zmienia wpis sprzed punktu, usuwa wpisy
+    po punkcie i całą tabelę punktów. Zostają pliki poza bazą – weryfikacja wskazuje każdy z tych śladów."""
+    migrate("head")
+    Session, checkpoint = _checkpoint(pg_engine, tmp_path, monkeypatch)
+    with pg_engine.begin() as conn:
+        conn.execute(text("ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only"))
+        conn.execute(text("UPDATE audit_log SET hash = repeat('f', 64) WHERE id = :id"), {"id": checkpoint.last_entry_id})
+        conn.execute(text("DELETE FROM audit_log WHERE id > :id"), {"id": checkpoint.last_entry_id})
+        conn.execute(text("ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only"))
+    with Session() as s:
+        [check] = checkpoints.verify_all(s)
+        assert check.source == "database" and not check.chain_matches and "inny hash" in check.problem
+
+    with pg_engine.begin() as conn:
+        conn.execute(text("ALTER TABLE audit_checkpoints DISABLE TRIGGER audit_checkpoints_append_only"))
+        conn.execute(text("DELETE FROM audit_checkpoints"))
+        conn.execute(text("ALTER TABLE audit_checkpoints ENABLE TRIGGER audit_checkpoints_append_only"))
+    with Session() as s:
+        [orphan] = checkpoints.verify_all(s)
+        assert orphan.source == "file" and "nie istnieje w bazie" in orphan.problem and orphan.token_valid is True

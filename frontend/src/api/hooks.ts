@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiGet, apiGetPage, type Paged } from "./client";
 import type {
-  Acceptance, AnnexAControl, Asset, AssetComponent, Assessment, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry,
+  Acceptance, AnnexAControl, Asset, AssetComponent, Assessment, AuditCheckpoint, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry,
   FairAssessment, FairSummary, Finding,
   MitigationPlan, Risk, RiskMatrix, RiskSettings, RoleRequest, SoaVersion, SoaVersionDetail, Submission, Threat, User,
 } from "./types";
@@ -57,6 +57,7 @@ function useLoader<T>(path: string, initial: T, load: (signal: AbortSignal) => P
 
 const NO_USERS: User[] = [];
 const NO_ENTRIES: AuditLogEntry[] = [];
+const NO_CHECKPOINTS: AuditCheckpoint[] = [];
 const NO_REQUESTS: RoleRequest[] = [];
 const NO_ASSETS: Asset[] = [];
 const NO_DIRECTORY: DirectoryEntry[] = [];
@@ -79,6 +80,9 @@ const NO_SOA_VERSIONS: SoaVersion[] = [];
 export const useManagedUsers = () => useApi<User[]>("/api/v1/users", NO_USERS);
 
 /** Audit log. Audytor widzi całość, pracownik tylko własne działania (API zawęża samo). */
+/** Zapisane punkty kontrolne audit logu (tylko audytor), najnowsze pierwsze. */
+export const useAuditCheckpoints = () => useApi<AuditCheckpoint[]>("/api/v1/audit-log/checkpoints", NO_CHECKPOINTS);
+
 export const useAuditLog = (query = "") =>
   useApi<AuditLogEntry[]>(`/api/v1/audit-log${query ? `?${query}` : ""}`, NO_ENTRIES);
 

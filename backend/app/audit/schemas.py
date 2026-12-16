@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,9 +29,49 @@ class AuditLogRead(BaseModel):
     hash_version: int
 
 
+class CheckpointCheckRead(BaseModel):
+    """Wynik sprawdzenia punktu kontrolnego z bazy albo z pliku poza bazą."""
+    source: Literal["database", "file"]
+    id: int | None
+    created_at: datetime | None
+    last_entry_id: int | None
+    chain_hash: str
+    status: Literal["timestamped", "tsa_failed"]
+    gen_time: datetime | None
+    tsa_name: str | None
+    chain_matches: bool = Field(description="Wpis z punktu istnieje i ma ten sam hash co w chwili punktu")
+    token_valid: bool | None = Field(description="Token TSA potwierdza punkt; null: brak tokenu albo nie sprawdzono")
+    logged: bool | None = Field(description="W dzienniku jest wpis o utworzeniu punktu (null dla punktu z pliku)")
+    file_present: bool | None = Field(description="Plik punktu leży w katalogu poza bazą; null: katalogu brak")
+    problem: str | None = Field(description="Wykryte naruszenie; null – punkt zgodny")
+    note: str | None = None
+    ok: bool
+
+
+class CheckpointRead(BaseModel):
+    """Zapisany punkt kontrolny (tylko audytor)."""
+    id: int
+    created_at: datetime
+    last_entry_id: int | None
+    chain_hash: str
+    entries: int
+    hash_version: int
+    status: Literal["timestamped", "tsa_failed"]
+    gen_time: datetime | None
+    tsa_name: str | None
+    tsa_url: str
+    error: str | None
+    can: dict[str, bool] = Field(default_factory=dict, description="download_statement, download_token")
+
+
 class AuditVerifyRead(BaseModel):
-    """Wynik przeliczenia łańcucha hashy od pierwszego wpisu."""
-    valid: bool
+    """Wynik przeliczenia łańcucha hashy od pierwszego wpisu i sprawdzenia punktów kontrolnych."""
+    valid: bool = Field(description="Łańcuch spójny i wszystkie punkty kontrolne zgodne")
+    chain_valid: bool
+    checkpoints_valid: bool
+    first_problem: str | None = Field(default=None, description="Pierwszy niezgodny element (łańcuch albo punkt)")
+    checkpoints: list[CheckpointCheckRead] = Field(default_factory=list)
+    last_hash_version: int | None = Field(default=None, description="Wersja algorytmu ostatniego wpisu")
     entries_checked: int
     last_entry_id: int | None
     chain_hash: str = Field(description="Hash ostatniego poprawnego wpisu – zapisz go jako checkpoint poza systemem")

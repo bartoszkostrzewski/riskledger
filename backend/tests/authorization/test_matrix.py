@@ -9,6 +9,7 @@ from fastapi.routing import APIRoute
 
 from app import permissions
 from app.assets.models import Asset, AssetComponent, AssetDependency, AssetType
+from app.audit.models import AuditCheckpoint, CheckpointStatus
 from app.audit.models import AuditFinding, FindingClassification, FindingStatus
 from app.identity.models import Delegation, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import Role
@@ -130,6 +131,7 @@ class World:
     component_id: int = 0     # pakiet w aktywie (aktywo typu oprogramowanie)
     link_target_id: int = 0   # aktywo podstawowe, którego aktywo jeszcze nie wspiera
     linked_id: int = 0        # aktywo podstawowe, które aktywo już wspiera
+    checkpoint_id: int = 0    # zapisany punkt kontrolny audit logu
 
 
 _emails = count(1)
@@ -255,6 +257,8 @@ ENDPOINTS: dict[Action, Any] = {
     Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
     Action.AUDIT_VERIFY: lambda w: Call("GET", "/api/v1/audit-log/verify"),
+    Action.AUDIT_CHECKPOINT_LIST: lambda w: Call("GET", "/api/v1/audit-log/checkpoints"),
+    Action.AUDIT_CHECKPOINT_DOWNLOAD: lambda w: Call("GET", "/api/v1/audit-log/checkpoints/{checkpoint_id}/json"),
     Action.REPORT_RISK_REGISTER: lambda w: Call("GET", "/api/v1/reports/risk-register.pdf"),
     Action.REPORT_ASSET_REGISTER: lambda w: Call("GET", "/api/v1/reports/asset-register.pdf"),
     Action.ASSET_LINK: lambda w: Call("POST", "/api/v1/assets/{asset_id}/dependencies", {"primary_asset_id": w.link_target_id}),
@@ -456,11 +460,15 @@ def world(db, make_user):
         db.add_all([component, link_target, linked])
         db.flush()
         db.add(AssetDependency(supporting_asset_id=asset.id, primary_asset_id=linked.id, created_by_id=other.id))
+        checkpoint = AuditCheckpoint(created_at=datetime.now(timezone.utc), last_entry_id=None, chain_hash="0" * 64,
+                                     entries=0, hash_version=2, status=CheckpointStatus.TSA_FAILED,
+                                     tsa_url="https://tsa.test", error="TSA niedostępny (test)")
+        db.add(checkpoint)
         db.flush()
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
                      request.id, plan.id, settings_id, acceptance_id, delegation_id,
-                     finding_id, soa_id, component.id, link_target.id, linked.id)
+                     finding_id, soa_id, component.id, link_target.id, linked.id, checkpoint.id)
     return build
 
 
@@ -469,7 +477,8 @@ def _url(call: Call, w: World) -> str:
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
                             settings_id=w.settings_id, acceptance_id=w.acceptance_id,
                             delegation_id=w.delegation_id, finding_id=w.finding_id, soa_id=w.soa_id,
-                            component_id=w.component_id, link_target_id=w.link_target_id, linked_id=w.linked_id)
+                            component_id=w.component_id, link_target_id=w.link_target_id, linked_id=w.linked_id,
+                            checkpoint_id=w.checkpoint_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)

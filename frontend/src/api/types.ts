@@ -41,6 +41,9 @@ export type Threat = Schemas["ThreatRead"];
 export type AuditLogEntry = Schemas["AuditLogRead"];
 /** Wynik GET /api/v1/audit-log/verify: przeliczenie łańcucha hashy od pierwszego wpisu. */
 export type AuditVerifyResult = Schemas["AuditVerifyRead"];
+export type CheckpointCheck = Schemas["CheckpointCheckRead"];
+/** Punkt kontrolny audit logu ze znacznikiem czasu RFC 3161 (lista dla audytora). */
+export type AuditCheckpoint = Schemas["CheckpointRead"];
 
 /** Wniosek o rolę uprzywilejowaną: składa admin, rozpatruje członek zarządu. */
 export type RoleRequest = Schemas["RoleRequestRead"];

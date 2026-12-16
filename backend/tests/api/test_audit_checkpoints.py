@@ -144,3 +144,118 @@ def test_job_and_cli(db, tsa, entries, monkeypatch, capsys):
     assert out["status"] == "timestamped" and len(out["files"]) == 2
     monkeypatch.setattr(checkpoints, "make_client", client_for(tsa, status="rejection"))
     assert cli.main(["audit-checkpoint", "--timestamp"]) == 2
+
+
+# ───────────────────────────── Weryfikacja i API ─────────────────────────────
+VERIFY = "/api/v1/audit-log/verify"
+CHECKPOINTS = "/api/v1/audit-log/checkpoints"
+
+
+@pytest.fixture
+def auditor(make_user):
+    return headers_for(make_user(Role.AUDITOR))
+
+
+def _recompute_chain(db):
+    """Fałszerz ZNAJĄCY klucz K przelicza cały łańcuch po zmianie wpisu – łańcuch jest wtedy spójny."""
+    from app.audit.chain import GENESIS_HASH, entry_hash
+    from app.audit.service import content_of
+    prev = GENESIS_HASH
+    for e in db.scalars(select(AuditLog).order_by(AuditLog.id)).all():
+        e.prev_hash, e.hash = prev, entry_hash(content_of(e), prev, e.hash_version, settings.audit_key)
+        db.flush()
+        prev = e.hash
+    db.commit()
+
+
+def test_untouched_log_and_checkpoint_verify(client, db, tsa, entries, auditor):
+    checkpoints.create(db, client_for(tsa))
+    body = client.get(VERIFY, headers=auditor).json()
+    assert body["valid"] and body["chain_valid"] and body["checkpoints_valid"] and body["first_problem"] is None
+    [check] = body["checkpoints"]
+    assert check["source"] == "database" and check["ok"] and check["chain_matches"]
+    assert check["token_valid"] is True and check["logged"] is True and check["file_present"] is True
+    assert body["last_hash_version"] == 2
+    entry = db.scalars(select(AuditLog).where(AuditLog.action == AuditAction.INTEGRITY_VERIFIED)).first()
+    assert entry.changes["checkpoints_checked"]["new"] == 1 and entry.changes["checkpoints_valid"]["new"] is True
+
+
+def test_changed_entry_before_checkpoint_is_detected_even_with_recomputed_chain(client, db, tsa, entries, auditor):
+    checkpoints.create(db, client_for(tsa))
+    first = db.scalars(select(AuditLog).order_by(AuditLog.id)).first()
+    first.changes = {"name": {"old": None, "new": "Podmienione"}}
+    _recompute_chain(db)
+    body = client.get(VERIFY, headers=auditor).json()
+    assert body["chain_valid"] is True                         # łańcuch przeliczony kluczem – sam w sobie spójny
+    assert body["valid"] is False and body["checkpoints_valid"] is False
+    assert "inny hash" in body["first_problem"] and body["checkpoints"][0]["chain_matches"] is False
+
+
+def test_deleted_entries_after_checkpoint_are_detected(client, db, tsa, entries, auditor):
+    checkpoint, _ = checkpoints.create(db, client_for(tsa))
+    db.execute(AuditLog.__table__.delete().where(AuditLog.id > checkpoint.last_entry_id))   # wpis o utworzeniu też
+    db.commit()
+    body = client.get(VERIFY, headers=auditor).json()
+    assert body["chain_valid"] is True and body["checkpoints_valid"] is False
+    assert "usunięto wpisy po punkcie" in body["first_problem"]
+
+
+def test_deleted_checkpoint_table_is_detected_from_files(client, db, tsa, entries, auditor):
+    checkpoints.create(db, client_for(tsa))
+    db.execute(AuditCheckpoint.__table__.delete())
+    db.commit()
+    body = client.get(VERIFY, headers=auditor).json()
+    [orphan] = body["checkpoints"]
+    assert orphan["source"] == "file" and orphan["ok"] is False and orphan["token_valid"] is True
+    assert "nie istnieje w bazie" in orphan["problem"] and body["valid"] is False
+
+
+def test_replaced_tsa_token_is_detected(client, db, tsa, entries, auditor):
+    first, _ = checkpoints.create(db, client_for(tsa))
+    second, _ = checkpoints.create(db, client_for(tsa))
+    db.execute(AuditCheckpoint.__table__.update().where(AuditCheckpoint.id == first.id)
+               .values(tsa_response=second.tsa_response))
+    db.commit()
+    db.expire_all()   # zmiana „z zewnątrz” (bezpośrednio w bazie) – sesja testu nie może trzymać starej wartości
+    body = client.get(VERIFY, headers=auditor).json()
+    bad = next(c for c in body["checkpoints"] if c["id"] == first.id)
+    assert bad["token_valid"] is False and "innego skrótu" in bad["problem"]
+
+
+def test_tsa_failed_checkpoint_and_missing_certificate_are_not_violations(client, db, tsa, entries, auditor,
+                                                                          monkeypatch):
+    checkpoints.create(db, client_for(tsa, status="rejection"))
+    checkpoints.create(db, client_for(tsa))
+    monkeypatch.setattr(settings, "tsa_cert_file", None)
+    body = client.get(VERIFY, headers=auditor).json()
+    assert body["valid"] is True
+    failed, timestamped = body["checkpoints"]
+    assert failed["status"] == "tsa_failed" and failed["token_valid"] is None and failed["ok"]
+    assert timestamped["token_valid"] is None and "TSA_CERT_FILE" in timestamped["note"]
+
+
+def test_list_and_download_checkpoint_files(client, db, tsa, entries, auditor):
+    timestamped, files = checkpoints.create(db, client_for(tsa))
+    failed, _ = checkpoints.create(db, client_for(tsa, status="rejection"))
+    listed = client.get(CHECKPOINTS, headers=auditor).json()
+    assert [c["id"] for c in listed] == [failed.id, timestamped.id]           # najnowsze pierwsze
+    assert listed[1]["can"] == {"download_statement": True, "download_token": True}
+    assert listed[0]["can"]["download_token"] is False and listed[0]["error"]
+
+    statement = client.get(f"{CHECKPOINTS}/{timestamped.id}/json", headers=auditor)
+    assert statement.status_code == 200 and statement.content == files.statement.read_bytes()
+    assert statement.headers["content-disposition"].endswith('.json"')
+    token = client.get(f"{CHECKPOINTS}/{timestamped.id}/tsr", headers=auditor)
+    assert token.content == files.response.read_bytes()
+    assert token.headers["content-type"] == "application/timestamp-reply"
+    assert client.get(f"{CHECKPOINTS}/{failed.id}/tsr", headers=auditor).status_code == 404
+    assert client.get(f"{CHECKPOINTS}/9999/json", headers=auditor).status_code == 404
+    assert client.get(f"{CHECKPOINTS}/{timestamped.id}/pdf", headers=auditor).status_code == 422
+
+
+def test_auditor_report_shows_last_timestamped_checkpoint(client, db, tsa, entries, auditor):
+    from tests.api.test_reports import text_of
+    checkpoint, _ = checkpoints.create(db, client_for(tsa))
+    text = text_of(client.get("/api/v1/reports/risk-register.pdf", headers=auditor).content)
+    assert "Ostatni punkt kontrolny ze znacznikiem czasu" in text
+    assert f"#{checkpoint.id}" in text and "Testowy TSA" in text and checkpoint.chain_hash[:16] in text

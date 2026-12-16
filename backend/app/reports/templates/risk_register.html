@@ -125,5 +125,20 @@
     <tr><td>Hash łańcucha (checkpoint_hash)</td><td class="mono">{{ checkpoint.chain_hash }}</td></tr>
   </tbody>
 </table>
+<h3>Ostatni punkt kontrolny ze znacznikiem czasu (RFC 3161)</h3>
+{% if timestamped %}
+<table class="kpi">
+  <tbody>
+    <tr><td>Punkt kontrolny</td><td>#{{ timestamped.id }}, utworzony {{ timestamped.created_at | datetime }}</td></tr>
+    <tr><td>Czas z urzędu znacznika czasu</td><td>{{ timestamped.gen_time | datetime }}</td></tr>
+    <tr><td>Urząd (TSA)</td><td>{{ timestamped.tsa_name or timestamped.tsa_url }}</td></tr>
+    <tr><td>Ostatni wpis i hash łańcucha</td><td>#{{ timestamped.last_entry_id or "—" }}<br><span class="mono">{{ timestamped.chain_hash }}</span></td></tr>
+  </tbody>
+</table>
+<p class="muted small">Token TSA i treść punktu pobierzesz w panelu audytora; sprawdzisz je niezależnie poleceniem
+  openssl ts -verify.</p>
+{% else %}
+<p>Brak punktu kontrolnego potwierdzonego znacznikiem czasu.</p>
+{% endif %}
 {% endif %}
 {% endblock %}

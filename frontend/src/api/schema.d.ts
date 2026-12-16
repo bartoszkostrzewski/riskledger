@@ -1148,6 +1148,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-log/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Checkpoints
+         * @description Zapisane punkty kontrolne łańcucha (najnowsze pierwsze), ze statusem znacznika czasu TSA. Tylko audytor.
+         */
+        get: operations["list_checkpoints_api_v1_audit_log_checkpoints_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-log/checkpoints/{checkpoint_id}/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Checkpoint
+         * @description Treść punktu (.json) albo odpowiedź TSA (.tsr) do niezależnej weryfikacji, np.
+         *     `openssl ts -verify -data checkpoint.json -in checkpoint.tsr -CAfile tsa-ca.pem`.
+         */
+        get: operations["download_checkpoint_api_v1_audit_log_checkpoints__checkpoint_id___kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/findings": {
         parameters: {
             query?: never;
@@ -1876,7 +1917,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "create" | "update" | "archive" | "restore" | "delete" | "approve" | "reject" | "login" | "login_failed" | "account_locked" | "integrity_verified" | "report_generated";
+        AuditAction: "create" | "update" | "archive" | "restore" | "delete" | "approve" | "reject" | "login" | "login_failed" | "account_locked" | "integrity_verified" | "report_generated" | "audit_checkpoint_created";
         /** AuditLogRead */
         AuditLogRead: {
             /** Id */
@@ -1908,11 +1949,30 @@ export interface components {
         };
         /**
          * AuditVerifyRead
-         * @description Wynik przeliczenia łańcucha hashy od pierwszego wpisu.
+         * @description Wynik przeliczenia łańcucha hashy od pierwszego wpisu i sprawdzenia punktów kontrolnych.
          */
         AuditVerifyRead: {
-            /** Valid */
+            /**
+             * Valid
+             * @description Łańcuch spójny i wszystkie punkty kontrolne zgodne
+             */
             valid: boolean;
+            /** Chain Valid */
+            chain_valid: boolean;
+            /** Checkpoints Valid */
+            checkpoints_valid: boolean;
+            /**
+             * First Problem
+             * @description Pierwszy niezgodny element (łańcuch albo punkt)
+             */
+            first_problem?: string | null;
+            /** Checkpoints */
+            checkpoints?: components["schemas"]["CheckpointCheckRead"][];
+            /**
+             * Last Hash Version
+             * @description Wersja algorytmu ostatniego wpisu
+             */
+            last_hash_version?: number | null;
             /** Entries Checked */
             entries_checked: number;
             /** Last Entry Id */
@@ -1985,6 +2045,104 @@ export interface components {
              * Format: password
              */
             client_secret?: string | null;
+        };
+        /**
+         * CheckpointCheckRead
+         * @description Wynik sprawdzenia punktu kontrolnego z bazy albo z pliku poza bazą.
+         */
+        CheckpointCheckRead: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "database" | "file";
+            /** Id */
+            id: number | null;
+            /** Created At */
+            created_at: string | null;
+            /** Last Entry Id */
+            last_entry_id: number | null;
+            /** Chain Hash */
+            chain_hash: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "timestamped" | "tsa_failed";
+            /** Gen Time */
+            gen_time: string | null;
+            /** Tsa Name */
+            tsa_name: string | null;
+            /**
+             * Chain Matches
+             * @description Wpis z punktu istnieje i ma ten sam hash co w chwili punktu
+             */
+            chain_matches: boolean;
+            /**
+             * Token Valid
+             * @description Token TSA potwierdza punkt; null: brak tokenu albo nie sprawdzono
+             */
+            token_valid: boolean | null;
+            /**
+             * Logged
+             * @description W dzienniku jest wpis o utworzeniu punktu (null dla punktu z pliku)
+             */
+            logged: boolean | null;
+            /**
+             * File Present
+             * @description Plik punktu leży w katalogu poza bazą; null: katalogu brak
+             */
+            file_present: boolean | null;
+            /**
+             * Problem
+             * @description Wykryte naruszenie; null – punkt zgodny
+             */
+            problem: string | null;
+            /** Note */
+            note?: string | null;
+            /** Ok */
+            ok: boolean;
+        };
+        /**
+         * CheckpointRead
+         * @description Zapisany punkt kontrolny (tylko audytor).
+         */
+        CheckpointRead: {
+            /** Id */
+            id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Entry Id */
+            last_entry_id: number | null;
+            /** Chain Hash */
+            chain_hash: string;
+            /** Entries */
+            entries: number;
+            /** Hash Version */
+            hash_version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "timestamped" | "tsa_failed";
+            /** Gen Time */
+            gen_time: string | null;
+            /** Tsa Name */
+            tsa_name: string | null;
+            /** Tsa Url */
+            tsa_url: string;
+            /** Error */
+            error: string | null;
+            /**
+             * Can
+             * @description download_statement, download_token
+             */
+            can?: {
+                [key: string]: boolean;
+            };
         };
         /**
          * Classification
@@ -5907,6 +6065,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditVerifyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_checkpoints_api_v1_audit_log_checkpoints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckpointRead"][];
+                };
+            };
+        };
+    };
+    download_checkpoint_api_v1_audit_log_checkpoints__checkpoint_id___kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpoint_id: number;
+                kind: "json" | "tsr";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/timestamp-reply": unknown;
                 };
             };
             /** @description Validation Error */
