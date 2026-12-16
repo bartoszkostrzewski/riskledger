@@ -35,6 +35,7 @@ services:
       DATABASE_URL: *db-url
       CORS_ORIGINS: '[]'          # aplikacja i API pod jednym adresem – CORS niepotrzebny
       JWT_SECRET: ${JWT_SECRET:?ustaw JWT_SECRET w .env}
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?ustaw AUDIT_HMAC_KEY w .env}   # klucz łańcucha audit logu, poza bazą
       AUTH_MODE: ${AUTH_MODE:-oidc}
       OIDC_ISSUER: https://${DOMAIN:?ustaw DOMAIN w .env}/idp/realms/riskledger
       OIDC_JWKS_URL: http://keycloak:8080/idp/realms/riskledger/protocol/openid-connect/certs
@@ -56,6 +57,7 @@ services:
       APP_ENV: production
       DATABASE_URL: *db-url
       JWT_SECRET: ${JWT_SECRET:?ustaw JWT_SECRET w .env}
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?ustaw AUDIT_HMAC_KEY w .env}   # klucz łańcucha audit logu, poza bazą
       OSV_ENABLED: ${OSV_ENABLED:-true}
       OSV_SYNC_INTERVAL_HOURS: ${OSV_SYNC_INTERVAL_HOURS:-24}
     depends_on:

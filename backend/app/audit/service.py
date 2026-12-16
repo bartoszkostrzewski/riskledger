@@ -14,6 +14,7 @@ from app import permissions
 from app.audit import chain
 from app.audit import diff as audit_diff
 from app.audit.models import AuditAction, AuditLog
+from app.core.config import settings
 from app.core.database import Base
 from app.core.errors import Forbidden, ensure
 from app.identity.dependencies import subject_of
@@ -85,7 +86,7 @@ def _link(db: Session, entry: AuditLog) -> None:
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": CHAIN_LOCK_KEY})
     entry.prev_hash = db.scalar(select(AuditLog.hash).order_by(AuditLog.id.desc()).limit(1)) or chain.GENESIS_HASH
     entry.hash_version = chain.HASH_VERSION
-    entry.hash = chain.entry_hash(content_of(entry), entry.prev_hash, entry.hash_version)
+    entry.hash = chain.entry_hash(content_of(entry), entry.prev_hash, entry.hash_version, settings.audit_key)
 
 
 def content_of(entry: AuditLog) -> dict[str, Any]:
@@ -104,7 +105,7 @@ def _chain_entries(db: Session) -> Iterator[chain.ChainEntry]:
 
 def verify_chain(db: Session, checkpoint: chain.Checkpoint | None = None) -> chain.VerifyResult:
     """Przelicza cały łańcuch od początku. Bez sprawdzania uprawnień – używa go też CLI."""
-    return chain.verify(_chain_entries(db), checkpoint)
+    return chain.verify(_chain_entries(db), checkpoint, settings.audit_key)
 
 
 def verify_for(db: Session, user: User, checkpoint: chain.Checkpoint | None = None) -> chain.VerifyResult:
