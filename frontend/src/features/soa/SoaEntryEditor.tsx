@@ -18,6 +18,11 @@ export function SoaEntryEditor({ versionId, entry, onSaved, onCancel }: {
   const [justification, setJustification] = useState(entry.justification ?? "");
   const submit = useSubmit();
   const err = submit.fieldError;
+  // Zapis tylko kompletnej pozycji – tak samo liczy kompletność API przy wysyłce do zarządu.
+  const missing = [
+    ...(applicable && !implementation ? ["stan wdrożenia"] : []),
+    ...(!justification.trim() ? [applicable ? "uzasadnienie włączenia" : "uzasadnienie wyłączenia"] : []),
+  ];
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -50,7 +55,7 @@ export function SoaEntryEditor({ versionId, entry, onSaved, onCancel }: {
         <Field label="Stan wdrożenia" error={err("implementation")}
           hint={applicable ? undefined : "Kontrola wyłączona nie ma stanu wdrożenia."}>
           {(c) => (
-            <select {...c} value={applicable ? implementation : ""} disabled={!applicable}
+            <select {...c} required={applicable} value={applicable ? implementation : ""} disabled={!applicable}
               onChange={(e) => setImplementation(e.target.value as Implementation | "")}>
               <option value="">— wybierz —</option>
               {Object.entries(IMPLEMENTATION_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -61,12 +66,19 @@ export function SoaEntryEditor({ versionId, entry, onSaved, onCancel }: {
           className="md:col-span-3"
           hint="Norma wymaga uzasadnienia dla każdej kontroli – także włączonej (np. wynik oceny ryzyka, wymaganie prawne, umowa).">
           {(c) => (
-            <textarea {...c} rows={3} maxLength={4000} value={justification}
+            <textarea {...c} required rows={3} maxLength={4000} value={justification}
               onChange={(e) => { setJustification(e.target.value); submit.clearField("justification"); }} />
           )}
         </Field>
       </div>
-      <FormActions busy={submit.busy} label="Zapisz pozycję" onCancel={onCancel} />
+      <div className="flex flex-wrap items-center gap-3">
+        <FormActions busy={submit.busy} label="Zapisz pozycję" onCancel={onCancel} disabled={missing.length > 0} />
+        {missing.length > 0 && (
+          <p role="status" className="rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-800">
+            Aby zapisać, uzupełnij: {missing.join(", ")}.
+          </p>
+        )}
+      </div>
     </form>
   );
 }

@@ -74,6 +74,9 @@ describe("SoaPage", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Edytuj A.8.13" }));
+    // Niekompletnej pozycji nie da się zapisać – widać, czego brakuje.
+    expect(screen.getByRole("button", { name: "Zapisz pozycję" })).toBeDisabled();
+    expect(screen.getByText("Aby zapisać, uzupełnij: stan wdrożenia, uzasadnienie włączenia.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Stan wdrożenia"), "partially_implemented");
     await user.type(screen.getByLabelText("Uzasadnienie włączenia"), "Kopie wymagane dla baz klientów");
     await user.click(screen.getByRole("button", { name: "Zapisz pozycję" }));

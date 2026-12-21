@@ -38,7 +38,7 @@ export function Field({ label, error, hint, className = "", children }: {
         "aria-invalid": error ? true : undefined,
         "aria-describedby": describedBy || undefined,
       })}
-      {error && <p id={errorId} className="mt-1 text-xs text-red-700">{error}</p>}
+      {error && <p id={errorId} className="mt-1 text-xs font-medium text-red-700">{error}</p>}
       {hint && <p id={hintId} className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );
