@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { useAsset, useUserDirectory } from "../../api/hooks";
+import { useCurrentUser } from "../../auth/session";
 import { ASSET_TYPE_LABEL, CIA_LABEL, CLASSIFICATION_LABEL, formatDate } from "../../shared/lib/labels";
 import { byId } from "../../shared/lib/lookup";
+import { markSeen } from "../../shared/lib/seenAssets";
 import { Badge, Card, PageHeader, RelationBadge } from "../../shared/ui";
 import { RiskCreateForm, type RiskDraft } from "../risks/RiskCreateForm";
 import { ComponentsCard } from "./ComponentsCard";
@@ -22,6 +24,10 @@ export default function AssetDetailPage() {
   const people = byId(useUserDirectory().data);
   const navigate = useNavigate();
   const [draft, setDraft] = useState<RiskDraft | null>(null);
+  const userId = useCurrentUser().id;
+  const loaded = asset.data?.id;
+  // Otwarte = przeczytane: w rejestrze znika znaczek „nowe”. Tylko gdy aktywo faktycznie się wczytało.
+  useEffect(() => { if (loaded != null) markSeen(userId, loaded); }, [userId, loaded]);
 
   if (asset.error) {
     return (

@@ -4249,7 +4249,7 @@ export interface operations {
                 q?: string | null;
                 /** @description Tylko aktywa, których jestem właścicielem */
                 mine?: boolean;
-                sort?: "name" | "-name" | "asset_type" | "-asset_type" | "classification" | "-classification" | "criticality" | "-criticality";
+                sort?: "name" | "-name" | "asset_type" | "-asset_type" | "classification" | "-classification" | "criticality" | "-criticality" | "created_at" | "-created_at";
                 skip?: number;
                 limit?: number;
             };

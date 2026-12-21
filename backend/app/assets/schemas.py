@@ -84,6 +84,7 @@ class AssetRead(AssetBase):
 
 AssetSort = Literal[
     "name", "-name", "asset_type", "-asset_type", "classification", "-classification", "criticality", "-criticality",
+    "created_at", "-created_at",
 ]
 
 
