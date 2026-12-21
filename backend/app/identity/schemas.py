@@ -58,8 +58,8 @@ class UserDirectoryEntry(BaseModel):
     is_active: bool
     email: str | None = Field(
         default=None,
-        description="Tylko dla osób, które wyznaczają właścicieli (np. Risk Manager): unikalny klucz, żeby nie "
-                    "pomylić osób o tym samym imieniu i nazwisku. Dla pozostałych null",
+        description="Tylko dla osób, które przekazują odpowiedzialności (wyznaczają właścicieli albo zastępcę): "
+                    "unikalny klucz, żeby nie pomylić osób o tym samym imieniu i nazwisku. Dla pozostałych null",
     )
 
     @computed_field(description="Odpowiedzialności, które ta osoba może pełnić (np. asset_owner)")

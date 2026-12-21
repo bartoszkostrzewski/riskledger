@@ -3641,7 +3641,7 @@ export interface components {
             is_active: boolean;
             /**
              * Email
-             * @description Tylko dla osób, które wyznaczają właścicieli (np. Risk Manager): unikalny klucz, żeby nie pomylić osób o tym samym imieniu i nazwisku. Dla pozostałych null
+             * @description Tylko dla osób, które przekazują odpowiedzialności (wyznaczają właścicieli albo zastępcę): unikalny klucz, żeby nie pomylić osób o tym samym imieniu i nazwisku. Dla pozostałych null
              */
             email?: string | null;
             /**
