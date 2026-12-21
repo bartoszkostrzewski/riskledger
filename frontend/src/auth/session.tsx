@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   ApiError, apiGet, apiPost, apiPostForm, setAccessToken, setPasswordChangeHandler, setUnauthorizedHandler,
 } from "../api/client";
+import { useLiveRefresh } from "../api/liveRefresh";
 import type { Me } from "../api/types";
 import { CALLBACK_PATH, createUserManager, type OidcUser, type UserManager } from "./oidc";
 
@@ -105,6 +106,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setPasswordChangeHandler(null);
     };
   }, [logout]);
+
+  // Rola i uprawnienia mogą się zmienić w trakcie sesji (np. administrator odebrał rolę), więc /auth/me
+  // odświeżamy tak jak dane widoków. Bez zmian zostawiamy ten sam obiekt, żeby nie przerysowywać całej aplikacji.
+  useLiveRefresh(useCallback(() => {
+    apiGet<Me>("/api/v1/auth/me")
+      .then((me) => setUser((u) => (u && JSON.stringify(u) !== JSON.stringify(me) ? me : u)))
+      .catch(() => {});   // 401 (np. konto zablokowane) wylogowuje przez setUnauthorizedHandler; resztę pokażą widoki
+  }, []), user !== null);
 
   // Start: jak się logujemy? Przy Keycloaku próbujemy od razu przywrócić sesję (F5 nie wylogowuje).
   useEffect(() => {

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiGet, apiGetPage, type Paged } from "./client";
+import { useLiveRefresh } from "./liveRefresh";
 import type {
   Acceptance, AnnexAControl, Asset, AssetComponent, Assessment, AuditCheckpoint, AuditLogEntry, DashboardSummary, Delegation, DirectoryEntry,
   FairAssessment, FairSummary, Finding,
@@ -25,9 +26,13 @@ function usePagedApi<T>(path: string) {
  *
  * `loading` nie jest osobnym stanem ustawianym w efekcie: wynika z porównania, dla jakiego żądania
  * (ścieżka + numer przeładowania) mamy już odpowiedź. Dzięki temu efekt tylko pobiera dane.
+ *
+ * Odświeżenie w tle (`useLiveRefresh`: powrót do okna, co minutę) zmienia tylko `tick`, a nie `request`,
+ * więc nie włącza `loading` – widok niczego nie chowa, a nowe dane po prostu podmieniają stare.
  */
 function useLoader<T>(path: string, initial: T, load: (signal: AbortSignal) => Promise<T>) {
   const [version, setVersion] = useState(0);
+  const [tick, setTick] = useState(0);
   const request = `${version}:${path}`;
   const [state, setState] = useState<{ request: string | null; data: T; error: string | null }>({
     request: null,
@@ -48,8 +53,9 @@ function useLoader<T>(path: string, initial: T, load: (signal: AbortSignal) => P
         if (e.name !== "AbortError") setState((s) => ({ ...s, request, error: e.message }));
       });
     return () => ctrl.abort();
-  }, [request]);
+  }, [request, tick]);
 
+  useLiveRefresh(useCallback(() => setTick((t) => t + 1), []), path !== "");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const loading = state.request !== request;
   return { data: state.data, loading, error: loading ? null : state.error, reload };
