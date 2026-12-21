@@ -14,7 +14,8 @@ import {
 } from "../../shared/lib/labels";
 import { useSubmit } from "../../shared/lib/useSubmit";
 import { useRiskSettings } from "../../shared/RiskSettingsContext";
-import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
+import { ListTable } from "../../shared/ListView";
+import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, td } from "../../shared/ui";
 import { FairCard } from "../fair/FairCard";
 import { ReviewDate } from "./ReviewDate";
 import { RiskTrendChart } from "./RiskTrendChart";
@@ -172,8 +173,9 @@ function AssessmentHistory({ riskId }: { riskId: number }) {
   return (
     <>
     <RiskTrendChart history={history.data} />
-    <Table head={["Data", "Oceniający", "P × S", "Poziom", "Szczątkowe", "Przegląd do", "Uzasadnienie"]} empty={!history.loading && history.data.length === 0}>
-      {history.data.map((a) => (
+    <ListTable items={history.data} text={(a) => [a.assessed_by_name, a.rationale]} placeholder="Oceniający lub uzasadnienie" loading={history.loading}
+        head={["Data", "Oceniający", "P × S", "Poziom", "Szczątkowe", "Przegląd do", "Uzasadnienie"]}
+        row={(a) => (
         <tr key={a.id} className="align-top">
           <td className={`${td} whitespace-nowrap`}>{formatDateTime(a.assessed_at)}</td>
           <td className={td}>{a.assessed_by_name}</td>
@@ -183,8 +185,7 @@ function AssessmentHistory({ riskId }: { riskId: number }) {
           <td className={`${td} whitespace-nowrap tabular-nums`}>{formatDate(a.next_review_on)}</td>
           <td className={`${td} max-w-sm text-slate-600`}>{a.rationale ?? "—"}</td>
         </tr>
-      ))}
-    </Table>
+      )} />
     </>
   );
 }
@@ -306,7 +307,7 @@ function RiskPlans({ risk }: { risk: Risk }) {
   return (
     <Card title={`Plany mitygacji (${done}/${counted} zweryfikowanych)`} className="lg:col-span-3"
       action={risk.can?.add_plan && !adding && (
-        <button type="button" className={smallButtonClass} onClick={() => setAdding(true)}>Dodaj zadanie</button>
+        <button type="button" className={buttonClass} onClick={() => setAdding(true)}>Dodaj zadanie</button>
       )}>
       {adding && (
         <div className="mb-4 rounded-lg border border-slate-200 p-4">
@@ -410,15 +411,24 @@ export default function RiskDetailPage() {
                 {r.acceptance_valid_until && r.acceptance_status === "valid" && ` do ${formatDate(r.acceptance_valid_until)}`}
               </Badge>
             )}
-            {r.treatment === "accept" && !r.acceptance_status && (
-              <span className="mt-1 block text-xs text-amber-700">Akceptacja wymaga osobnej decyzji (w granicach apetytu – właściciel, ponad apetytem – zarząd) – sekcja „Akceptacja ryzyka” niżej.</span>
-            )}
           </p>
+          {r.treatment === "accept" && r.acceptance_status !== "pending" && r.acceptance_status !== "valid" && (
+            <p role="status" className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <strong>Ryzyko nie jest jeszcze zaakceptowane.</strong>{" "}
+              {can.request_acceptance
+                ? "Wypełnij wniosek w karcie „Akceptacja ryzyka” poniżej"
+                : "Wniosek o akceptację składa właściciel ryzyka"}
+              {" "}(w granicach apetytu decyduje właściciel, ponad apetytem – zarząd).
+            </p>
+          )}
           {can.choose_treatment ? <TreatmentForm key={`${r.treatment}-${r.proposed_treatment}`} risk={r} onSaved={refresh} />
             : r.my_relation?.includes("risk_owner") && !r.score
               ? <p className="text-sm text-slate-500">Strategię wybierzesz po ocenie ryzyka przez Risk Managera.</p>
               : <p className="text-sm text-slate-500">Strategię wybiera właściciel ryzyka.</p>}
         </Card>
+
+        {/* Zaraz pod strategią: wybór „Akceptacja” to dopiero połowa – wniosek składa się tutaj. */}
+        <RiskAcceptance risk={r} onSaved={refresh} />
 
         {can.assess && (
           <Card title={r.score != null ? "Nowa ocena" : "Oceń ryzyko"} className="lg:col-span-3">
@@ -429,8 +439,6 @@ export default function RiskDetailPage() {
         <RiskPlans risk={r} />
 
         <div className="lg:col-span-3"><FairCard risk={r} /></div>
-
-        <RiskAcceptance risk={r} onSaved={refresh} />
 
         <RiskClosure risk={r} onSaved={refresh} />
 
