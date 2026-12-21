@@ -383,6 +383,7 @@ POLICIES: dict[Action, Rule] = {
     Action.USER_UPDATE: roles(A),
     Action.USER_DIRECTORY: roles(*ALL_ROLES),
     Action.USER_GRANT_ROLE: grant_role,
+    Action.USER_RESET_CREDENTIALS: roles(A),
 
     # ── Wnioski o role: składa admin, rozpatruje zarząd (nie admin), czyta też audytor ──
     Action.ROLE_REQUEST_CREATE: request_role,

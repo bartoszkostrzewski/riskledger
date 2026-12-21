@@ -33,7 +33,7 @@ class UserRead(BaseModel):
     )
     created_at: datetime
     my_relation: list[str] = Field(default_factory=list, description="self, gdy to Twoje konto")
-    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, change_role, change_active, reset_password, request_role)")
+    can: dict[str, bool] = Field(default_factory=dict, description="Wskazówka dla UI (edit, change_role, change_active, reset_password, reset_keycloak_password, request_role)")
 
 
 class MeRead(UserRead):
@@ -88,6 +88,16 @@ class UserUpdate(BaseModel):
     role: Role | None = None
     is_active: bool | None = None
     password: Password | None = None
+
+
+class PasswordResetRequest(BaseModel):
+    reset_otp: bool = Field(default=False, description="Także nowe urządzenie TOTP (zgubiony telefon): usuwa obecne")
+
+
+class PasswordResetResult(BaseModel):
+    email: str
+    temporary_password: str = Field(description="Pokazywane raz; Keycloak wymusi zmianę przy pierwszym logowaniu")
+    otp_reset: bool
 
 
 # ───────────────────────────── Wnioski o role ─────────────────────────────

@@ -163,6 +163,28 @@ export interface paths {
         patch: operations["update_user_api_v1_users__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/users/{user_id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Keycloak Password
+         * @description Hasło tymczasowe w Keycloaku (opcjonalnie też usunięcie TOTP); zmiana wymagana przy pierwszym logowaniu.
+         *
+         *     Hasło jest w odpowiedzi tylko raz i nigdzie nie jest zapisywane. Sesje osoby są kończone, zlecenie trafia do audit logu.
+         */
+        post: operations["reset_keycloak_password_api_v1_users__user_id__password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/role-requests": {
         parameters: {
             query?: never;
@@ -2809,7 +2831,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (edit, change_role, change_active, reset_password, request_role)
+             * @description Wskazówka dla UI (edit, change_role, change_active, reset_password, reset_keycloak_password, request_role)
              */
             can?: {
                 [key: string]: boolean;
@@ -2828,6 +2850,27 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** PasswordResetRequest */
+        PasswordResetRequest: {
+            /**
+             * Reset Otp
+             * @description Także nowe urządzenie TOTP (zgubiony telefon): usuwa obecne
+             * @default false
+             */
+            reset_otp: boolean;
+        };
+        /** PasswordResetResult */
+        PasswordResetResult: {
+            /** Email */
+            email: string;
+            /**
+             * Temporary Password
+             * @description Pokazywane raz; Keycloak wymusi zmianę przy pierwszym logowaniu
+             */
+            temporary_password: string;
+            /** Otp Reset */
+            otp_reset: boolean;
         };
         /** PlanCancel */
         PlanCancel: {
@@ -3683,7 +3726,7 @@ export interface components {
             my_relation?: string[];
             /**
              * Can
-             * @description Wskazówka dla UI (edit, change_role, change_active, reset_password, request_role)
+             * @description Wskazówka dla UI (edit, change_role, change_active, reset_password, reset_keycloak_password, request_role)
              */
             can?: {
                 [key: string]: boolean;
@@ -4008,6 +4051,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_keycloak_password_api_v1_users__user_id__password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetResult"];
                 };
             };
             /** @description Validation Error */

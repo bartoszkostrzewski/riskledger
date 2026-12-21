@@ -48,3 +48,57 @@ describe("edycja imienia i nazwiska", () => {
     expect(screen.getByRole("button", { name: "Zmień imię i nazwisko: Jan Kowalsky" })).toBeDisabled();
   });
 });
+
+describe("odebranie roli", () => {
+  const auditor = user({ role: "auditor", email: "jan@mail.pl" });
+
+  it("pyta z e-mailem konta; po anulowaniu nic nie wysyła", async () => {
+    const fetchMock = mockApi({});
+    render(<UserTable users={[auditor]} onChanged={() => {}} />);
+    const ui = userEvent.setup();
+    await ui.selectOptions(screen.getByRole("combobox", { name: "Rola: Jan Kowalsky" }), "employee");
+
+    const dialog = screen.getByRole("dialog", { name: "Na pewno odebrać rolę Audytor?" });
+    expect(dialog).toHaveTextContent("jan@mail.pl");
+    await ui.click(screen.getByRole("button", { name: "Anuluj" }));
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+    expect(screen.getByRole("combobox", { name: "Rola: Jan Kowalsky" })).toHaveValue("auditor");
+  });
+
+  it("po potwierdzeniu zmienia rolę na Pracownik", async () => {
+    const fetchMock = mockApi({ "PATCH /api/v1/users/3": { body: user() } });
+    const onChanged = vi.fn();
+    render(<UserTable users={[auditor]} onChanged={onChanged} />);
+    const ui = userEvent.setup();
+    await ui.selectOptions(screen.getByRole("combobox", { name: "Rola: Jan Kowalsky" }), "employee");
+    await ui.click(screen.getByRole("button", { name: "Odbierz rolę" }));
+
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ role: "employee" });
+    expect(onChanged).toHaveBeenCalled();
+  });
+});
+
+describe("hasło tymczasowe (Keycloak)", () => {
+  it("nie pyta o hasło, wysyła opcję nowego TOTP i pokazuje wylosowane hasło raz", async () => {
+    let sent: unknown = null;
+    mockApi({
+      "POST /api/v1/users/3/password-reset": ({ init }) => {
+        sent = JSON.parse(String(init.body));
+        return { body: { email: "jan@firma.pl", temporary_password: "Tmp-haslo-123-Aa1", otp_reset: true } };
+      },
+    });
+    render(<UserTable users={[user({ can: { edit: true, change_active: true, reset_keycloak_password: true } })]}
+      onChanged={() => {}} keycloak />);
+    const ui = userEvent.setup();
+
+    await ui.click(screen.getByRole("button", { name: "Resetuj hasło" }));
+    expect(screen.queryByRole("textbox", { name: /Nowe hasło/ })).not.toBeInTheDocument();
+    await ui.click(screen.getByRole("checkbox", { name: /Zgubiony telefon/ }));
+    await ui.click(screen.getByRole("button", { name: "Ustaw hasło tymczasowe" }));
+
+    expect(sent).toEqual({ reset_otp: true });
+    expect(await screen.findByText(/Hasło tymczasowe dla jan@firma.pl: Tmp-haslo-123-Aa1/)).toBeInTheDocument();
+    expect(screen.getByText(/skonfiguruje nowe urządzenie TOTP/)).toBeInTheDocument();
+  });
+});

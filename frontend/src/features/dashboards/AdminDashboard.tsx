@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useHealth, useManagedUsers, useRoleRequests } from "../../api/hooks";
 import type { Role } from "../../api/types";
 import { MAX_RECOMMENDED_ADMINS } from "../../auth/roles";
+import { useSession } from "../../auth/session";
 import { CreateUserForm } from "../users/CreateUserForm";
 import { UserTable } from "../users/UserTable";
 import { RoleRequestForm } from "../role-requests/RoleRequestForm";
@@ -15,6 +16,8 @@ import { ROLE_LABEL } from "../../shared/lib/labels";
  * te widzi odpowiednio Risk Manager i Audytor (rozdział obowiązków).
  */
 export default function AdminDashboard() {
+  // Tryb logowania z /auth/config: przy Keycloaku zamiast nadawania hasła – link do zmiany wysyłany e-mailem.
+  const { mode } = useSession();
   const users = useManagedUsers();
   const requests = useRoleRequests();
   const health = useHealth();
@@ -50,7 +53,7 @@ export default function AdminDashboard() {
           {users.error ? (
             <p className="text-sm text-red-700">Nie udało się pobrać listy kont: {users.error}</p>
           ) : (
-            <UserTable users={users.data} onChanged={users.reload} />
+            <UserTable users={users.data} onChanged={users.reload} keycloak={mode === "oidc"} />
           )}
         </Card>
 

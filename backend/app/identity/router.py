@@ -1,18 +1,18 @@
 """Endpointy modułu tożsamości: logowanie, konta i wnioski o role (trzy routery, jeden plik)."""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.identity import delegations, role_requests, security, service
+from app.identity import delegations, password_reset, role_requests, security, service
 from app.identity.dependencies import AuthenticatedUser, CurrentUser, permit
 from app.identity.models import RoleRequestStatus, User
 from app.identity.schemas import (
     AuthConfig, DelegationCreate, DelegationRead,
-    PasswordChange, ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
+    PasswordChange, PasswordResetRequest, PasswordResetResult, ResponsibilitiesRead, RoleRequestApprove, RoleRequestCreate, RoleRequestRead, RoleRequestReject, Token,
     MeRead, UserCreate, UserDirectoryEntry, UserRead, UserUpdate,
 )
 from app.permissions import Action
@@ -114,6 +114,17 @@ def get_user(user_id: int, user: Annotated[User, Depends(permit(Action.USER_READ
 @users_router.patch("/{user_id}", response_model=UserRead)
 def update_user(user_id: int, payload: UserUpdate, user: Annotated[User, Depends(permit(Action.USER_UPDATE))], db: Db):
     return service.present(service.update_user(db, user, user_id, payload), user)
+
+
+@users_router.post("/{user_id}/password-reset", response_model=PasswordResetResult)
+def reset_keycloak_password(user_id: int, payload: PasswordResetRequest, response: Response,
+                            user: Annotated[User, Depends(permit(Action.USER_RESET_CREDENTIALS))], db: Db):
+    """Hasło tymczasowe w Keycloaku (opcjonalnie też usunięcie TOTP); zmiana wymagana przy pierwszym logowaniu.
+
+    Hasło jest w odpowiedzi tylko raz i nigdzie nie jest zapisywane. Sesje osoby są kończone, zlecenie trafia do audit logu.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    return password_reset.reset_password(db, user, user_id, payload)
 
 
 # ───────────────────────────── Wnioski o role ─────────────────────────────

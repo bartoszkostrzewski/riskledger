@@ -19,6 +19,7 @@ class Action(str, enum.Enum):
     USER_UPDATE = "user_update"
     USER_DIRECTORY = "user_directory"   # imię, nazwisko i rola – do wyboru właściciela lub wykonawcy
     USER_GRANT_ROLE = "user_grant_role"   # nadanie roli bezpośrednio (bez wniosku)
+    USER_RESET_CREDENTIALS = "user_reset_credentials"   # link do zmiany hasła / nowe TOTP (Keycloak)
 
     # Wnioski o role uprzywilejowane
     ROLE_REQUEST_CREATE = "role_request_create"

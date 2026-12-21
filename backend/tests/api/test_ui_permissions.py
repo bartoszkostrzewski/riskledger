@@ -16,7 +16,7 @@ def test_admin_can_manage_other_accounts(client, make_user):
     admin, other = make_user(Role.ADMIN), make_user(Role.EMPLOYEE)
     entry = _user_entry(client, admin, other.id)
     assert entry["can"] == {"edit": True, "change_role": True, "change_active": True,
-                            "reset_password": True, "request_role": True}
+                            "reset_password": True, "reset_keycloak_password": False, "request_role": True}
     assert entry["my_relation"] == []
 
 
@@ -25,7 +25,7 @@ def test_admin_own_row_blocks_lockout_actions(client, make_user):
     entry = _user_entry(client, admin, admin.id)
     assert entry["my_relation"] == ["self"]
     assert entry["can"]["edit"] is True   # np. zmiana imienia
-    assert not any(entry["can"][k] for k in ("change_role", "change_active", "reset_password", "request_role"))
+    assert not any(entry["can"][k] for k in ("change_role", "change_active", "reset_password", "reset_keycloak_password", "request_role"))
 
 
 def test_inactive_account_offers_reactivation_but_not_reset_or_request(client, make_user):

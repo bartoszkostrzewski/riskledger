@@ -144,6 +144,7 @@ ENDPOINTS: dict[Action, Any] = {
         "role": OWNER_ROLE.value, "password": "dlugie-haslo-123",
     }),
     Action.USER_UPDATE: lambda w: Call("PATCH", "/api/v1/users/{user_id}", {"full_name": "Zmienione Nazwisko"}),
+    Action.USER_RESET_CREDENTIALS: lambda w: Call("POST", "/api/v1/users/{user_id}/password-reset", {}),
     Action.USER_DIRECTORY: lambda w: Call("GET", "/api/v1/users/directory"),
     Action.USER_GRANT_ROLE: lambda w: Call("PATCH", "/api/v1/users/{colleague_id}", {
         "role": "admin" if w.basis == "privileged_role" else "employee",
@@ -405,6 +406,33 @@ PLAN_STATUS_FOR = {
 }
 
 
+
+class _QuietKeycloak:
+    """Keycloak, który przyjmuje każde zlecenie – macierz sprawdza tylko autoryzację endpointu resetu."""
+    def find_user(self, email):
+        return {"id": "kc-1", "email": email}
+
+    def set_temporary_password(self, user_id, password):
+        pass
+
+    def remove_otp(self, user_id):
+        return 0
+
+    def require_actions(self, *args):
+        pass
+
+    def logout(self, user_id):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def keycloak_credentials(monkeypatch):
+    # Reset hasła działa tylko z Keycloakiem; logowanie w testach zostaje lokalne (tokeny z headers_for).
+    from app.identity import password_reset, service
+    monkeypatch.setattr(service, "credentials_in_keycloak", lambda: True)
+    monkeypatch.setattr(password_reset, "connect", _QuietKeycloak)
+
+
 @pytest.fixture
 def world(db, make_user):
     def build(sc: Scenario) -> World:
@@ -557,6 +585,7 @@ CAN_KEYS = {
     Action.PLAN_REJECT: ("reject", "/api/v1/plans/{}"),
     Action.PLAN_CANCEL: ("cancel", "/api/v1/plans/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
+    Action.USER_RESET_CREDENTIALS: ("reset_keycloak_password", "/api/v1/users/{}"),
     Action.FAIR_RUN: ("run_fair", "/api/v1/risks/{}"),
     Action.COMPONENT_ADD: ("manage_components", "/api/v1/assets/{}"),
     Action.VULN_SCAN: ("scan_vulnerabilities", "/api/v1/assets/{}"),
@@ -572,7 +601,7 @@ CAN_KEYS = {
 def test_can_matches_endpoint(sc: Scenario, client, world):
     w = world(sc)
     key, read_path = CAN_KEYS[sc.action]
-    object_id = (w.user_id if sc.action == Action.USER_UPDATE
+    object_id = (w.user_id if sc.action in (Action.USER_UPDATE, Action.USER_RESET_CREDENTIALS)
                  else w.threat_id if sc.action.name.startswith("THREAT_")
                  else w.asset_id if sc.action == Action.RISK_CREATE
                  else w.risk_id if sc.action == Action.PLAN_CREATE

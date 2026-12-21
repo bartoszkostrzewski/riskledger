@@ -312,6 +312,11 @@ def change_own_password(db: Session, user: User, payload: PasswordChange) -> Non
     db.commit()
 
 
+def credentials_in_keycloak() -> bool:
+    """Hasła i TOTP w Keycloaku (AUTH_MODE=oidc). Funkcja, żeby testy (zawsze w trybie local) mogły ją podmienić."""
+    return settings.auth_mode == "oidc"
+
+
 def present(target: User, actor: User) -> UserRead:
     """Konto z polami `can` i `my_relation`: frontend włącza przyciski według nich, a nie według własnych warunków."""
     subject = subject_of(actor)
@@ -324,6 +329,9 @@ def present(target: User, actor: User) -> UserRead:
         "change_active": edit and not is_self,
         # Własne hasło zmienia się przez /auth/change-password, z podaniem obecnego.
         "reset_password": edit and not is_self and target.is_active and settings.auth_mode == "local",
+        # W trybie Keycloaka: hasło tymczasowe losuje backend (admin nie wpisuje go sam).
+        "reset_keycloak_password": permissions.authorize(subject, Action.USER_RESET_CREDENTIALS, facts_of(target)).allowed
+        and not is_self and target.is_active and credentials_in_keycloak(),
         "request_role": permissions.authorize(
             subject, Action.ROLE_REQUEST_CREATE, RoleRequestFacts(target_id=target.id, requested_role=target.role),
         ).allowed and target.is_active,

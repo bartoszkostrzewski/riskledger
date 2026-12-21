@@ -1,4 +1,4 @@
-"""Zakładanie kont w Keycloaku dla użytkowników aplikacji (polecenie CLI `keycloak-provision`).
+"""API administracyjne Keycloaka: zakładanie kont (CLI `keycloak-provision`) i reset dostępu z panelu admina.
 
 Źródłem kont jest aplikacja: administrator zakłada konto w RiskLedger, a to polecenie tworzy odpowiadające
 mu konto w Keycloaku z hasłem tymczasowym (do zmiany przy pierwszym logowaniu). Administratorom aplikacji
@@ -88,6 +88,33 @@ class KeycloakAdmin:
         status, body = self._call("PUT", f"/users/{keycloak_user['id']}", {"requiredActions": merged})
         if status != 204:
             raise KeycloakAdminError(f"Nie udało się ustawić wymaganych akcji ({status}): {body}")
+
+    def set_temporary_password(self, user_id: str, password: str) -> None:
+        """Hasło tymczasowe: Keycloak wymusi jego zmianę przy najbliższym logowaniu."""
+        status, body = self._call("PUT", f"/users/{user_id}/reset-password",
+                                  {"type": "password", "value": password, "temporary": True})
+        if status != 204:
+            raise KeycloakAdminError(f"Nie udało się ustawić hasła tymczasowego ({status}): {body}")
+
+    def remove_otp(self, user_id: str) -> int:
+        """Usuwa urządzenia TOTP (zgubiony telefon). Zwraca, ile usunięto."""
+        status, body = self._call("GET", f"/users/{user_id}/credentials")
+        if status != 200:
+            raise KeycloakAdminError(f"Nie udało się odczytać poświadczeń ({status})")
+        removed = 0
+        for credential in body or []:
+            if credential.get("type") == "otp":
+                status, body = self._call("DELETE", f"/users/{user_id}/credentials/{credential['id']}")
+                if status != 204:
+                    raise KeycloakAdminError(f"Nie udało się usunąć TOTP ({status}): {body}")
+                removed += 1
+        return removed
+
+    def logout(self, user_id: str) -> None:
+        """Kończy wszystkie sesje użytkownika w Keycloaku (odświeżenie tokenu przestaje działać)."""
+        status, body = self._call("POST", f"/users/{user_id}/logout")
+        if status != 204:
+            raise KeycloakAdminError(f"Nie udało się zakończyć sesji ({status}): {body}")
 
 
 @dataclass(frozen=True)
