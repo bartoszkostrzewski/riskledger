@@ -6,6 +6,7 @@ import type { Delegation, DelegationCreate, Responsibility } from "../../api/typ
 import { useCurrentUser } from "../../auth/session";
 import { formatDate, formatDateTime, personLabel } from "../../shared/lib/labels";
 import { Field, FormActions, FormError, useConfirm } from "../../shared/form";
+import { ListView, useListView } from "../../shared/ListView";
 import { useSubmit } from "../../shared/lib/useSubmit";
 import { Badge, buttonClass, Card, PageHeader, smallButtonClass, Table, td } from "../../shared/ui";
 
@@ -129,6 +130,7 @@ export default function DelegationsPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
+  const view = useListView(delegations.data, (d) => [d.delegator_name, d.delegate_name, d.reason, STATUS[d.status].label]);
 
   const revoke = async (d: Delegation) => {
     const ok = await confirm({
@@ -163,8 +165,9 @@ export default function DelegationsPage() {
           <button type="button" className={buttonClass} onClick={() => setCreating(true)}>Ustaw zastępstwo</button>
         )}>
         {error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-        <Table head={["Zastępowany", "Zastępca", "Zakres", "Okres", "Status", ""]} empty={delegations.data.length === 0}>
-          {delegations.data.map((d) => (
+        <ListView view={view} placeholder="Zastępowany, zastępca, powód lub status">
+        <Table head={["Zastępowany", "Zastępca", "Zakres", "Okres", "Status", ""]} empty={view.visible.length === 0}>
+          {view.visible.map((d) => (
             <tr key={d.id} className="align-top">
               <td className={td}>
                 {d.delegator_name}{d.my_relation?.includes("delegator") && <Badge className="ml-2">Ty</Badge>}
@@ -189,6 +192,7 @@ export default function DelegationsPage() {
             </tr>
           ))}
         </Table>
+        </ListView>
       </Card>
     </>
   );

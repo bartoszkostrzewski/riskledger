@@ -4,6 +4,7 @@ import { apiPost } from "../../api/client";
 import type { RoleRequest } from "../../api/types";
 import { formatDateTime, ROLE_LABEL, ROLE_REQUEST_STATUS_LABEL } from "../../shared/lib/labels";
 import { Badge, buttonClass, inputClass, RelationBadge, Table, td } from "../../shared/ui";
+import { ListView, useListView } from "../../shared/ListView";
 
 const STATUS_STYLE = {
   pending: "bg-amber-50 text-amber-800 ring-amber-600/20",
@@ -65,9 +66,11 @@ export function RoleRequestTable({ requests, decide, onChanged }: {
   decide?: boolean;
   onChanged?: () => void;
 }) {
+  const view = useListView(requests, (r) => [r.user_name, r.user_email, ROLE_LABEL[r.requested_role], r.justification]);
   return (
-    <Table head={["Osoba", "Zmiana roli", "Uzasadnienie", "Status", decide ? "Decyzja" : "Rozpatrzył"]} empty={requests.length === 0}>
-      {requests.map((r) => (
+    <ListView view={view} placeholder="Osoba, e-mail, rola lub uzasadnienie">
+    <Table head={["Osoba", "Zmiana roli", "Uzasadnienie", "Status", decide ? "Decyzja" : "Rozpatrzył"]} empty={view.visible.length === 0}>
+      {view.visible.map((r) => (
         <tr key={r.id} className="align-top">
           <td className={td}>
             {r.user_name}
@@ -111,5 +114,6 @@ export function RoleRequestTable({ requests, decide, onChanged }: {
         </tr>
       ))}
     </Table>
+    </ListView>
   );
 }

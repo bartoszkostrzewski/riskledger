@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { apiPost } from "../../api/client";
 import type { Acceptance } from "../../api/types";
 import { ACCEPTANCE_STATUS_LABEL, ACCEPTANCE_STATUS_STYLE, formatDate, formatDateTime } from "../../shared/lib/labels";
+import { ListView, useListView } from "../../shared/ListView";
 import { Badge, buttonClass, inputClass, smallButtonClass } from "../../shared/ui";
 
 /** Decyzja zarządu albo cofnięcie – wyłącznie według `can` z API (także wyjątek governance). */
@@ -82,10 +83,14 @@ export function AcceptanceList({ items, onChanged, showRisk = false, empty = "Br
   showRisk?: boolean;
   empty?: string;
 }) {
+  // Karty są wysokie – na start pięć.
+  const view = useListView(items, (a) => [a.asset_name, a.threat_name, a.justification, ACCEPTANCE_STATUS_LABEL[a.status]], 5);
   if (items.length === 0) return <p className="py-3 text-center text-sm text-slate-500">{empty}</p>;
   return (
+    <ListView view={view} placeholder="Aktywo, zagrożenie lub uzasadnienie">
     <ul className="space-y-3">
-      {items.map((a) => (
+      {view.visible.length === 0 && <li className="py-3 text-center text-sm text-slate-500">Brak pozycji</li>}
+      {view.visible.map((a) => (
         <li key={a.id} className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={ACCEPTANCE_STATUS_STYLE[a.status]}>{ACCEPTANCE_STATUS_LABEL[a.status]}</Badge>
@@ -116,5 +121,6 @@ export function AcceptanceList({ items, onChanged, showRisk = false, empty = "Br
         </li>
       ))}
     </ul>
+    </ListView>
   );
 }

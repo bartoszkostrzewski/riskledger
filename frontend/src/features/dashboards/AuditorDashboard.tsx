@@ -7,6 +7,7 @@ import { IntegrityCheck } from "../audit/IntegrityCheck";
 import { RoleRequestTable } from "../role-requests/RoleRequestTable";
 import type { AuditAction, AuditLogEntry } from "../../api/types";
 import { ReportsCard } from "../../shared/ReportDownloads";
+import { ListView, useListView } from "../../shared/ListView";
 import { Badge, Card, ExpandButton, inputClass, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
 import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
 
@@ -83,6 +84,10 @@ export default function AuditorDashboard() {
   const active = users.data.filter((u) => u.is_active);
   const admins = active.filter((u) => u.role === "admin");
   const accountChanges = log.data.filter((e) => e.entity_type === "users").length;
+  // Domyślnie kilka najnowszych wpisów; zmiana filtra znów zwija listę.
+  const logView = useListView(log.data, (e) => [e.actor_email, ACTION_LABEL[e.action], ENTITY_LABEL[e.entity_type], `${e.entity_type}#${e.entity_id}`, ...Object.keys(e.changes)]);
+  const filter = (set: (v: string) => void) => (v: string) => { set(v); logView.collapse(); };
+  const usersView = useListView(users.data, (u) => [u.full_name, u.email, ROLE_LABEL[u.role]]);
 
   return (
     <>
@@ -119,14 +124,14 @@ export default function AuditorDashboard() {
           <div className="mb-4 flex flex-wrap gap-3">
             <label className="text-sm">
               <span className="mr-2 text-slate-600">Obiekt</span>
-              <select className={`${inputClass} w-auto`} value={entityType} onChange={(e) => setEntityType(e.target.value)}>
+              <select className={`${inputClass} w-auto`} value={entityType} onChange={(e) => filter(setEntityType)(e.target.value)}>
                 <option value="">Wszystkie</option>
                 {Object.entries(ENTITY_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
             <label className="text-sm">
               <span className="mr-2 text-slate-600">Kto</span>
-              <select className={`${inputClass} w-auto`} value={actorId} onChange={(e) => setActorId(e.target.value)}>
+              <select className={`${inputClass} w-auto`} value={actorId} onChange={(e) => filter(setActorId)(e.target.value)}>
                 <option value="">Wszyscy</option>
                 {users.data.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
               </select>
@@ -135,8 +140,9 @@ export default function AuditorDashboard() {
           {log.error ? (
             <p className="text-sm text-red-700">Nie udało się pobrać audit logu: {log.error}</p>
           ) : (
-            <Table head={["Kiedy", "Kto", "Akcja", "Obiekt", "Zmienione pola"]} empty={!log.loading && log.data.length === 0}>
-              {log.data.map((e) => (
+            <ListView view={logView} placeholder="Kto, akcja, obiekt lub zmienione pole" onCollapse={() => setExpanded(null)}>
+            <Table head={["Kiedy", "Kto", "Akcja", "Obiekt", "Zmienione pola"]} empty={!log.loading && logView.visible.length === 0}>
+              {logView.visible.map((e) => (
                 <Fragment key={e.id}>
                   <tr className="hover:bg-slate-50">
                     <td className={`${td} whitespace-nowrap text-slate-500`}>{formatDateTime(e.occurred_at)}</td>
@@ -155,12 +161,14 @@ export default function AuditorDashboard() {
                 </Fragment>
               ))}
             </Table>
+            </ListView>
           )}
         </Card>
 
         <Card title="Konta i role" className="lg:col-span-2">
-          <Table head={["Imię i nazwisko", "E-mail", "Rola", "Status"]} empty={users.data.length === 0}>
-            {users.data.map((u) => (
+          <ListView view={usersView} placeholder="Imię, e-mail lub rola">
+          <Table head={["Imię i nazwisko", "E-mail", "Rola", "Status"]} empty={usersView.visible.length === 0}>
+            {usersView.visible.map((u) => (
               <tr key={u.id} className={u.is_active ? "" : "text-slate-500"}>
                 <td className={td}>{u.full_name}</td>
                 <td className={`${td} text-slate-500`}>{u.email}</td>
@@ -169,6 +177,7 @@ export default function AuditorDashboard() {
               </tr>
             ))}
           </Table>
+          </ListView>
         </Card>
 
         <Card title="Wnioski o role" className="lg:col-span-3">

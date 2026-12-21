@@ -2,16 +2,19 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { Link } from "react-router";
 
 import { useAcceptances, useAssets, useDashboardSummary, usePlans, useRisks } from "../../api/hooks";
-import type { PlanStatus } from "../../api/types";
+import type { PlanStatus, Risk } from "../../api/types";
 import { AcceptanceList } from "../acceptances/AcceptanceList";
 import { PlanList } from "../plans/PlanList";
 import { RiskHeatmap } from "../../shared/RiskHeatmap";
 import { ReportsCard } from "../../shared/ReportDownloads";
 import { FairExposureCard } from "../fair/FairExposureCard";
-import { Card, LevelBadge, PageHeader, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { ListTable } from "../../shared/ListView";
+import { Card, LevelBadge, PageHeader, StatCard, StatGrid, td } from "../../shared/ui";
 import { ASSET_TYPE_LABEL, PLAN_STATUS_LABEL } from "../../shared/lib/labels";
 
 const OPEN_PLAN_STATUSES: PlanStatus[] = ["assigned", "in_progress", "submitted", "rejected"];
+
+const riskText = (r: Risk) => [r.asset_name, r.threat_name, r.reported_by_name, r.risk_owner_name];
 
 /** Widok Risk Managera: kolejka pracy (ocena, postępowanie z ryzykiem, nadzór nad planami). */
 export default function RiskManagerDashboard() {
@@ -73,16 +76,15 @@ export default function RiskManagerDashboard() {
 
         <Card title="Kolejka: ryzyka do oceny" className="lg:col-span-2"
           action={<Link to="/risks" className="text-xs text-slate-600 hover:underline">Rejestr →</Link>}>
-          <Table head={["Aktywo", "Zagrożenie", "Zgłosił", "Podpowiedź skutku"]} empty={toAssess.length === 0}>
-            {toAssess.map((r) => (
+          <ListTable items={toAssess} text={riskText} placeholder="Aktywo, zagrożenie lub osoba" head={["Aktywo", "Zagrożenie", "Zgłosił", "Podpowiedź skutku"]}
+              row={(r) => (
               <tr key={r.id}>
                 <td className={td}><Link to={`/risks/${r.id}`} className="hover:underline">{r.asset_name}</Link></td>
                 <td className={td}>{r.threat_name}</td>
                 <td className={`${td} text-slate-600`}>{r.reported_by_name ?? "—"}</td>
                 <td className={`${td} tabular-nums`}>{r.suggested_impact}</td>
               </tr>
-            ))}
-          </Table>
+            )} />
         </Card>
 
         <Card title={`Akceptacje do przeglądu (${acceptancesToReview.length})`} className="lg:col-span-3">
@@ -95,8 +97,8 @@ export default function RiskManagerDashboard() {
         </Card>
 
         <Card title="Ponad apetytem, właściciel nie wybrał strategii" className="lg:col-span-2">
-          <Table head={["Aktywo", "Zagrożenie", "Wynik", "Poziom", "Właściciel ryzyka"]} empty={missingTreatment.length === 0}>
-            {missingTreatment.map((r) => (
+          <ListTable items={missingTreatment} text={riskText} placeholder="Aktywo, zagrożenie lub osoba" head={["Aktywo", "Zagrożenie", "Wynik", "Poziom", "Właściciel ryzyka"]}
+              row={(r) => (
               <tr key={r.id}>
                 <td className={td}><Link to={`/risks/${r.id}`} className="hover:underline">{r.asset_name}</Link></td>
                 <td className={td}>{r.threat_name}</td>
@@ -104,8 +106,7 @@ export default function RiskManagerDashboard() {
                 <td className={td}>{r.level && <LevelBadge level={r.level} />}</td>
                 <td className={td}>{r.risk_owner_name ?? <span className="text-amber-700">brak</span>}</td>
               </tr>
-            ))}
-          </Table>
+            )} />
         </Card>
 
         <Card title="Zadania wg statusu">
@@ -127,16 +128,15 @@ export default function RiskManagerDashboard() {
         </Card>
 
         <Card title="Redukcja bez planu" className="lg:col-span-2">
-          <Table head={["Aktywo", "Zagrożenie", "Wynik", "Właściciel ryzyka"]} empty={mitigateWithoutPlan.length === 0}>
-            {mitigateWithoutPlan.map((r) => (
+          <ListTable items={mitigateWithoutPlan} text={riskText} placeholder="Aktywo, zagrożenie lub osoba" head={["Aktywo", "Zagrożenie", "Wynik", "Właściciel ryzyka"]}
+              row={(r) => (
               <tr key={r.id}>
                 <td className={td}><Link to={`/risks/${r.id}`} className="hover:underline">{r.asset_name}</Link></td>
                 <td className={td}>{r.threat_name}</td>
                 <td className={`${td} tabular-nums`}>{r.score ?? "—"}</td>
                 <td className={td}>{r.risk_owner_name ?? "—"}</td>
               </tr>
-            ))}
-          </Table>
+            )} />
         </Card>
 
         <Card title="Aktywa bez właściciela" action={<Link to="/assets" className="text-xs text-slate-600 hover:underline">Ewidencja →</Link>}>

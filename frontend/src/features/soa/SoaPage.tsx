@@ -12,6 +12,7 @@ import {
 import {
   ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, SearchInput, smallButtonClass, Table, td,
 } from "../../shared/ui";
+import { ListTable } from "../../shared/ListView";
 import { SoaEntryEditor } from "./SoaEntryEditor";
 import { DecisionPanel, SubmitPanel } from "./SoaWorkflow";
 
@@ -80,8 +81,9 @@ export default function SoaPage() {
                 : " Przygotowuje ją Risk Manager, zatwierdza zarząd."}
             </p>
           ) : (
-            <Table head={["Wersja", "Status", "Przygotowane przez", "Decyzja"]} empty={versions.data.length === 0}>
-              {versions.data.map((v) => (
+            <ListTable items={versions.data} text={(v) => [v.version, v.status, v.submitted_by_name]} placeholder="Wersja, status lub osoba"
+                head={["Wersja", "Status", "Przygotowane przez", "Decyzja"]}
+                row={(v) => (
                 <tr key={v.id} className={v.id === selectedId ? "bg-slate-50" : undefined}>
                   <td className={td}>
                     <button type="button" className="font-medium hover:underline" aria-current={v.id === selectedId || undefined}
@@ -97,8 +99,7 @@ export default function SoaPage() {
                     {v.decision_note && <span className="block text-xs">„{v.decision_note}”</span>}
                   </td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           )}
         </Card>
       </div>

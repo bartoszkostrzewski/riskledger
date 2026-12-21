@@ -7,6 +7,7 @@ import { Field, FormActions, FormError, useConfirm } from "../../shared/form";
 import { formatDateTime } from "../../shared/lib/labels";
 import { LEVEL_STYLE } from "../../shared/lib/risk";
 import { useSubmit } from "../../shared/lib/useSubmit";
+import { ListView, useListView } from "../../shared/ListView";
 import { ActionButton, Badge, Card, ExpandButton, smallButtonClass, Table, td } from "../../shared/ui";
 import type { RiskDraft } from "../risks/RiskCreateForm";
 
@@ -137,6 +138,7 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
   };
 
   const vulnerable = components.data.filter((c) => c.vulnerabilities.length > 0).length;
+  const view = useListView(components.data, (c) => [c.name, c.ecosystem, c.version]);
 
   return (
     <Card title={`Pakiety i podatności (${components.data.length})`}
@@ -157,8 +159,9 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
         </p>
       )}
 
-      <Table head={["Pakiet", "Wersja", "Podatności", "Sprawdzono", ""]} empty={!components.loading && components.data.length === 0}>
-        {components.data.map((c) => (
+      <ListView view={view} placeholder="Nazwa pakietu, ekosystem lub wersja" onCollapse={() => setOpen(null)}>
+      <Table head={["Pakiet", "Wersja", "Podatności", "Sprawdzono", ""]} empty={!components.loading && view.visible.length === 0}>
+        {view.visible.map((c) => (
           <Fragment key={c.id}>
             <tr>
               <td className={td}>
@@ -219,6 +222,7 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
           </Fragment>
         ))}
       </Table>
+      </ListView>
 
       {asset.can?.manage_components && (
         <div className="mt-5 border-t border-slate-100 pt-4">

@@ -7,7 +7,8 @@ import { useCurrentUser } from "../../auth/session";
 import { formatDateTime, LEVEL_LABEL } from "../../shared/lib/labels";
 import { LEVELS, LEVEL_STYLE, riskLevel, type Thresholds } from "../../shared/lib/risk";
 import { useRiskSettings } from "../../shared/RiskSettingsContext";
-import { Badge, buttonClass, Card, inputClass, PageHeader, Table, td } from "../../shared/ui";
+import { ListTable } from "../../shared/ListView";
+import { Badge, buttonClass, Card, inputClass, PageHeader, td } from "../../shared/ui";
 
 const SCALE = [1, 2, 3, 4, 5];
 const STATUS = {
@@ -212,8 +213,9 @@ export default function RiskSettingsPage() {
         )}
 
         <Card title="Historia wersji" className="lg:col-span-3">
-          <Table head={["Wersja", "Apetyt", "Progi (niskie / średnie / wysokie)", "Status", "Wniosek", "Decyzja"]} empty={versions.data.length === 0}>
-            {versions.data.map((v) => (
+          <ListTable items={versions.data} text={(v) => [v.version, v.justification, v.status]} placeholder="Wersja, uzasadnienie lub status"
+              head={["Wersja", "Apetyt", "Progi (niskie / średnie / wysokie)", "Status", "Wniosek", "Decyzja"]}
+              row={(v) => (
               <tr key={v.id} className="align-top">
                 <td className={`${td} tabular-nums`}>{v.version ?? "—"}{v.current && <Badge className="ml-2">obowiązuje</Badge>}</td>
                 <td className={`${td} tabular-nums`}>{v.appetite}</td>
@@ -228,8 +230,7 @@ export default function RiskSettingsPage() {
                   {v.decision_note && <span className="block">„{v.decision_note}”</span>}
                 </td>
               </tr>
-            ))}
-          </Table>
+            )} />
         </Card>
       </div>
     </>

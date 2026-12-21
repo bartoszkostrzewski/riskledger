@@ -3,7 +3,8 @@ import { useState } from "react";
 import { apiDownload, ApiError } from "../../api/client";
 import type { AuditCheckpoint, CheckpointCheck } from "../../api/types";
 import { formatDateTime } from "../../shared/lib/labels";
-import { ActionButton, Badge, Table, td } from "../../shared/ui";
+import { ListTable } from "../../shared/ListView";
+import { ActionButton, Badge, td } from "../../shared/ui";
 
 const STATUS: Record<AuditCheckpoint["status"], { label: string; className: string }> = {
   timestamped: { label: "znacznik czasu TSA", className: "bg-emerald-50 text-emerald-800 ring-emerald-600/20" },
@@ -54,9 +55,9 @@ export function CheckpointList({ checkpoints, checks, loading }: {
           <ul className="mt-1 list-disc pl-5">{orphans.map((o) => <li key={o.problem}>{o.problem}</li>)}</ul>
         </div>
       )}
-      <Table head={["Utworzony", "Stan łańcucha", "Znacznik czasu", "Wynik weryfikacji", ""]}
-        empty={!loading && checkpoints.length === 0}>
-        {checkpoints.map((c) => (
+      <ListTable items={checkpoints} text={(c) => [c.id, formatDateTime(c.created_at), c.tsa_name]} placeholder="Numer, data lub urząd znacznika czasu" loading={loading}
+          head={["Utworzony", "Stan łańcucha", "Znacznik czasu", "Wynik weryfikacji", ""]}
+          row={(c) => (
           <tr key={c.id} className="align-top">
             <td className={`${td} whitespace-nowrap`}>#{c.id}<span className="block text-xs text-slate-500">{formatDateTime(c.created_at)}</span></td>
             <td className={td}>
@@ -80,8 +81,7 @@ export function CheckpointList({ checkpoints, checks, loading }: {
               </ActionButton>
             </td>
           </tr>
-        ))}
-      </Table>
+        )} />
     </div>
   );
 }

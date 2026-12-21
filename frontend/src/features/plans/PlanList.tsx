@@ -8,6 +8,7 @@ import { formatDate, formatDateTime, PLAN_STATUS_LABEL, PLAN_STATUS_STYLE } from
 import {
   Badge, buttonClass, type Column, ExpandButton, inputClass, RelationBadge, smallButtonClass, Table, td,
 } from "../../shared/ui";
+import { LIST_PAGE, ListView, useListView } from "../../shared/ListView";
 import { PlanForm } from "./PlanForm";
 
 /** Zadanie niezakończone: ani zweryfikowane, ani anulowane. */
@@ -151,11 +152,15 @@ export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zad
     setEditing(null);
     onChanged();
   };
+  // Lista wszystkich planów (z `onSort`) ma stronicowanie w API – tu zwijamy tylko krótsze listy w panelach.
+  const view = useListView(plans, (p) => [p.title, p.asset_name, p.threat_name, p.annex_a_control, p.responsible_name,
+    PLAN_STATUS_LABEL[p.status]], onSort ? Number.MAX_SAFE_INTEGER : LIST_PAGE);
 
   if (plans.length === 0) return <p className="py-4 text-center text-sm text-slate-500">{empty}</p>;
   return (
-    <Table head={head} sort={sort} onSort={onSort && ((s) => onSort(s as PlanSort))}>
-      {plans.map((p) => (
+    <ListView view={view} placeholder="Zadanie, aktywo, kontrola lub wykonawca" onCollapse={() => setOpen(null)}>
+    <Table head={head} sort={sort} onSort={onSort && ((s) => onSort(s as PlanSort))} empty={view.visible.length === 0}>
+      {view.visible.map((p) => (
         <Fragment key={p.id}>
           <tr className="hover:bg-slate-50">
             <td className={td}>
@@ -216,5 +221,6 @@ export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zad
         </Fragment>
       ))}
     </Table>
+    </ListView>
   );
 }
