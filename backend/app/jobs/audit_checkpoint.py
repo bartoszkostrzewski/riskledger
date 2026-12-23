@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         status = None
         try:
             status = run_once()
-        except Exception:   # noqa: BLE001 – pojedynczy nieudany przebieg nie może zatrzymać zadania
+        except Exception:   # pojedynczy nieudany przebieg nie może zatrzymać zadania
             log.exception("audit_checkpoint_failed")
             if args.once:
                 return 1

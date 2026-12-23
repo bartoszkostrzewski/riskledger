@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Sekret wpisany w kod (i w docker-compose.yml) – zna go każdy, kto widział repozytorium.
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me"  # noqa: S105 – jawnie deweloperski, odrzucany w production
 # Klucz K łańcucha audit logu (HMAC, audit/chain.py) – jawny tylko do pracy lokalnej, odrzucany w production.
-DEV_AUDIT_HMAC_KEY = "dev-only-insecure-audit-hmac-key-change-me"  # noqa: S105 – jawnie deweloperski
+DEV_AUDIT_HMAC_KEY = "dev-only-insecure-audit-hmac-key-change-me"  # jawnie deweloperski, produkcja go odrzuca
 
 
 class Settings(BaseSettings):

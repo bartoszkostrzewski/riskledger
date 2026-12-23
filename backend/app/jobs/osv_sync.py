@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     while True:
         try:
             run_once()
-        except Exception:   # noqa: BLE001 – pojedynczy nieudany przebieg nie może zatrzymać zadania
+        except Exception:   # pojedynczy nieudany przebieg nie może zatrzymać zadania
             log.exception("osv_sync_failed")
             if args.once:
                 return 1
