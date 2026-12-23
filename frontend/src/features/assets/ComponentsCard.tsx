@@ -8,7 +8,7 @@ import { formatDateTime } from "../../shared/lib/labels";
 import { LEVEL_STYLE } from "../../shared/lib/risk";
 import { useSubmit } from "../../shared/lib/useSubmit";
 import { ListView, useListView } from "../../shared/ListView";
-import { ActionButton, Badge, Card, ExpandButton, smallButtonClass, Table, td } from "../../shared/ui";
+import { ErrorAlert, ActionButton, Badge, Card, ExpandButton, smallButtonClass, Table, td } from "../../shared/ui";
 import type { RiskDraft } from "../risks/RiskCreateForm";
 
 const ECOSYSTEMS: Ecosystem[] = ["PyPI", "npm", "Maven", "Go", "NuGet", "crates.io", "RubyGems", "Packagist", "Pub", "Hex",
@@ -151,7 +151,7 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
         </ActionButton>
       )}>
       {dialog}
-      {error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert className="mb-3">{error}</ErrorAlert>}
       {components.data.length > 0 && (
         <p className="mb-3 text-sm text-slate-600">
           {vulnerable ? `Podatne pakiety: ${vulnerable} z ${components.data.length}.` : "Żaden pakiet nie ma znanych podatności."}{" "}

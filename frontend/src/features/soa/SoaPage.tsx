@@ -10,7 +10,7 @@ import {
   ANNEX_A_THEME_LABEL, formatDate, formatDateTime, IMPLEMENTATION_LABEL, SOA_STATUS_LABEL, SOA_STATUS_STYLE,
 } from "../../shared/lib/labels";
 import {
-  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, SearchInput, smallButtonClass, Table, td,
+  ErrorAlert, ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, SearchInput, smallButtonClass, Table, td,
 } from "../../shared/ui";
 import { ListTable } from "../../shared/ListView";
 import { SoaEntryEditor } from "./SoaEntryEditor";
@@ -72,7 +72,7 @@ export default function SoaPage() {
               Nowa wersja robocza
             </ActionButton>
           )}>
-          {actionError && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
+          {actionError && <ErrorAlert className="mb-3">{actionError}</ErrorAlert>}
           {versions.error && <p role="alert" className="text-sm text-red-700">Nie udało się pobrać wersji: {versions.error}</p>}
           {!versions.loading && versions.data.length === 0 ? (
             <p className="text-sm text-slate-600">

@@ -12,7 +12,7 @@ import {
 import { Field, FormActions, FormError } from "../../shared/form";
 import { ListView, useListView } from "../../shared/ListView";
 import { useSubmit } from "../../shared/lib/useSubmit";
-import { Badge, buttonClass, Card, ExpandButton, inputClass, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
+import { ErrorAlert, ErrorNote, Badge, buttonClass, Card, ExpandButton, inputClass, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
 
 /** Wspólna obsługa akcji: blokada podwójnego wysłania, błędy (także przy polach) i odświeżenie. */
 function useAction(onDone: () => void) {
@@ -22,10 +22,6 @@ function useAction(onDone: () => void) {
     onDone();
   });
   return { ...submit, run };
-}
-
-function ErrorNote({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null;
 }
 
 /** Nowe ustalenie (audytor): klasyfikacja i opcjonalne powiązania z aktywem, ryzykiem, kontrolą Annex A. */
@@ -252,7 +248,7 @@ export default function FindingsPage() {
         <label className="mb-3 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Tylko niezamknięte
         </label>
-        {findings.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{findings.error}</p>}
+        {findings.error && <ErrorAlert className="mb-3">{findings.error}</ErrorAlert>}
         <ListView view={view} placeholder="Tytuł, opis, osoba, aktywo lub kontrola">
         <Table head={["Ustalenie", "Klasyfikacja", "Odpowiada", "Status"]} empty={view.visible.length === 0}>
           {view.visible.map((f) => (

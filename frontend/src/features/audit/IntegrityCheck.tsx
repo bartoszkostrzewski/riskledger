@@ -4,7 +4,7 @@ import { apiGet } from "../../api/client";
 import { useAuditCheckpoints } from "../../api/hooks";
 import type { AuditVerifyResult } from "../../api/types";
 import { formatDateTime } from "../../shared/lib/labels";
-import { buttonClass, inputClass, smallButtonClass } from "../../shared/ui";
+import { ErrorAlert, buttonClass, inputClass, smallButtonClass } from "../../shared/ui";
 import { CheckpointList } from "./CheckpointList";
 
 /** Checkpoint w formacie zgodnym z `python -m app.cli audit-checkpoint`. */
@@ -125,7 +125,7 @@ export function IntegrityCheck() {
         <button type="submit" disabled={busy} className={buttonClass}>{busy ? "Sprawdzanie…" : "Sprawdź integralność"}</button>
       </form>
 
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
 
       {result && (
         <div role="status" className={`rounded-md px-4 py-3 text-sm ${result.valid && result.checkpoint_matches !== false ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"}`}>

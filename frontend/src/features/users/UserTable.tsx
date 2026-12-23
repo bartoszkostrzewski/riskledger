@@ -6,7 +6,7 @@ import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
 import { useConfirm } from "../../shared/form";
 import { ListView, useListView } from "../../shared/ListView";
 import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
-import { ActionButton, Badge, buttonClass, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
+import { ErrorAlert, ActionButton, Badge, buttonClass, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 
 const isLocked = (u: User) => !!u.locked_until && new Date(u.locked_until) > new Date();
 
@@ -185,7 +185,7 @@ export function UserTable({ users, onChanged, keycloak = false }: {
   return (
     <>
       {dialog}
-      {error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert className="mb-3">{error}</ErrorAlert>}
       {notice && (
         <p role="status" className="mb-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           {notice} <button type="button" className="ml-2 underline" onClick={() => setNotice(null)}>Zamknij</button>

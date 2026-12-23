@@ -11,7 +11,7 @@ import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
 import { byId } from "../../shared/lib/lookup";
 import { isUnseen, loadSeen } from "../../shared/lib/seenAssets";
 import {
-  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, RelationBadge, SearchInput, Table, td,
+  ErrorAlert, ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, RelationBadge, SearchInput, Table, td,
 } from "../../shared/ui";
 import { AssetForm } from "./AssetForm";
 
@@ -123,8 +123,8 @@ export default function AssetsPage() {
           )}
         </div>
 
-        {assets.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać aktywów: {assets.error}</p>}
-        {actionError && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
+        {assets.error && <ErrorAlert className="mb-3">Nie udało się pobrać aktywów: {assets.error}</ErrorAlert>}
+        {actionError && <ErrorAlert className="mb-3">{actionError}</ErrorAlert>}
 
         {assets.loading && visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>

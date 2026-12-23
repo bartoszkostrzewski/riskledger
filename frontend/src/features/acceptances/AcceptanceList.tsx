@@ -5,7 +5,7 @@ import { apiPost } from "../../api/client";
 import type { Acceptance } from "../../api/types";
 import { ACCEPTANCE_STATUS_LABEL, ACCEPTANCE_STATUS_STYLE, formatDate, formatDateTime } from "../../shared/lib/labels";
 import { ListView, useListView } from "../../shared/ListView";
-import { Badge, buttonClass, inputClass, smallButtonClass } from "../../shared/ui";
+import { ErrorAlert, Badge, buttonClass, inputClass, smallButtonClass } from "../../shared/ui";
 
 /** Decyzja zarządu albo cofnięcie – wyłącznie według `can` z API (także wyjątek governance). */
 function Actions({ item, onChanged }: { item: Acceptance; onChanged: () => void }) {
@@ -37,7 +37,7 @@ function Actions({ item, onChanged }: { item: Acceptance; onChanged: () => void 
   const revokeLabel = item.status === "pending" ? "Wycofaj wniosek" : "Cofnij akceptację";
   return (
     <div className="mt-3 space-y-2">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       {decide && (
         <>
           <textarea className={`${inputClass} text-sm`} rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}

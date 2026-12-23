@@ -15,7 +15,7 @@ import {
 import { useSubmit } from "../../shared/lib/useSubmit";
 import { useRiskSettings } from "../../shared/RiskSettingsContext";
 import { ListTable } from "../../shared/ListView";
-import { Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, td } from "../../shared/ui";
+import { ErrorNote, Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, RelationBadge, smallButtonClass, td } from "../../shared/ui";
 import { FairCard } from "../fair/FairCard";
 import { ReviewDate } from "./ReviewDate";
 import { RiskTrendChart } from "./RiskTrendChart";
@@ -35,10 +35,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <dd className="mt-0.5 text-sm text-slate-900">{children}</dd>
     </div>
   );
-}
-
-function ErrorNote({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null;
 }
 
 /** Wspólna obsługa zapisu: blokada podwójnego wysłania, błąd i odświeżenie po sukcesie. */

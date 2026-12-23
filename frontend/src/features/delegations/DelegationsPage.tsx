@@ -8,7 +8,7 @@ import { formatDate, formatDateTime, personLabel } from "../../shared/lib/labels
 import { Field, FormActions, FormError, useConfirm } from "../../shared/form";
 import { ListView, useListView } from "../../shared/ListView";
 import { useSubmit } from "../../shared/lib/useSubmit";
-import { Badge, buttonClass, Card, PageHeader, smallButtonClass, Table, td } from "../../shared/ui";
+import { ErrorAlert, Badge, buttonClass, Card, PageHeader, smallButtonClass, Table, td } from "../../shared/ui";
 
 const STATUS = {
   planned: { label: "Zaplanowane", style: "bg-sky-50 text-sky-800 ring-sky-600/20" },
@@ -164,7 +164,7 @@ export default function DelegationsPage() {
         action={user.abilities?.create_delegation && !creating && (
           <button type="button" className={buttonClass} onClick={() => setCreating(true)}>Ustaw zastępstwo</button>
         )}>
-        {error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+        {error && <ErrorAlert className="mb-3">{error}</ErrorAlert>}
         <ListView view={view} placeholder="Zastępowany, zastępca, powód lub status">
         <Table head={["Zastępowany", "Zastępca", "Zakres", "Okres", "Status", ""]} empty={view.visible.length === 0}>
           {view.visible.map((d) => (

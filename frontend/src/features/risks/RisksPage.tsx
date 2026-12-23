@@ -7,7 +7,7 @@ import { useCurrentUser } from "../../auth/session";
 import { LEVEL_LABEL, RISK_STATUS_LABEL, TREATMENT_LABEL } from "../../shared/lib/labels";
 import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
 import {
-  ActionButton, Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, Pagination, RelationBadge, SearchInput,
+  ErrorAlert, ActionButton, Badge, buttonClass, Card, inputClass, LevelBadge, PageHeader, Pagination, RelationBadge, SearchInput,
   Table, td,
 } from "../../shared/ui";
 import { RiskCreateForm } from "./RiskCreateForm";
@@ -93,7 +93,7 @@ export default function RisksPage() {
           </label>
         </div>
 
-        {risks.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać ryzyk: {risks.error}</p>}
+        {risks.error && <ErrorAlert className="mb-3">Nie udało się pobrać ryzyk: {risks.error}</ErrorAlert>}
 
         {risks.loading && visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>

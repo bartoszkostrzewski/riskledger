@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { apiPost } from "../../api/client";
 import type { Role, RoleRequest, User } from "../../api/types";
 import { ROLE_LABEL } from "../../shared/lib/labels";
-import { buttonClass, inputClass } from "../../shared/ui";
+import { ErrorAlert, buttonClass, inputClass } from "../../shared/ui";
 
 const PRIVILEGED: Role[] = ["admin", "risk_manager", "board", "auditor"];
 
@@ -39,7 +39,7 @@ export function RoleRequestForm({ users, onCreated }: {
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <label className="block text-sm">
         <span className="font-medium text-slate-700">Osoba</span>
         <select className={`mt-1 ${inputClass}`} required value={userId}

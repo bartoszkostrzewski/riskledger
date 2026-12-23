@@ -4,7 +4,7 @@ import { apiDownload, ApiError } from "../../api/client";
 import type { AuditCheckpoint, CheckpointCheck } from "../../api/types";
 import { formatDateTime } from "../../shared/lib/labels";
 import { ListTable } from "../../shared/ListView";
-import { ActionButton, Badge, td } from "../../shared/ui";
+import { ErrorAlert, ActionButton, Badge, td } from "../../shared/ui";
 
 const STATUS: Record<AuditCheckpoint["status"], { label: string; className: string }> = {
   timestamped: { label: "znacznik czasu TSA", className: "bg-emerald-50 text-emerald-800 ring-emerald-600/20" },
@@ -48,7 +48,7 @@ export function CheckpointList({ checkpoints, checks, loading }: {
 
   return (
     <div className="space-y-3">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       {orphans.length > 0 && (
         <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
           <p className="font-semibold">Punkty kontrolne z plików, których nie ma w bazie ({orphans.length})</p>

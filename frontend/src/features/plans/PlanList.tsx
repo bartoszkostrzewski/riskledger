@@ -6,7 +6,7 @@ import { usePlanSubmissions } from "../../api/hooks";
 import type { MitigationPlan, PlanSort } from "../../api/types";
 import { formatDate, formatDateTime, PLAN_STATUS_LABEL, PLAN_STATUS_STYLE } from "../../shared/lib/labels";
 import {
-  Badge, buttonClass, type Column, ExpandButton, inputClass, RelationBadge, smallButtonClass, Table, td,
+  ErrorAlert, Badge, buttonClass, type Column, ExpandButton, inputClass, RelationBadge, smallButtonClass, Table, td,
 } from "../../shared/ui";
 import { LIST_PAGE, ListView, useListView } from "../../shared/ListView";
 import { PlanForm } from "./PlanForm";
@@ -65,7 +65,7 @@ function CancelAction({ plan, onChanged }: { plan: MitigationPlan; onChanged: ()
   };
   return (
     <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <textarea className={`${inputClass} text-sm`} rows={2} maxLength={4000} value={reason} onChange={(e) => setReason(e.target.value)}
         placeholder="Dlaczego zadanie nie będzie realizowane (wymagane)" />
       <p className="text-xs text-slate-500">Anulowane zadanie zostaje w historii i nie liczy się do postępu ani do zamknięcia ryzyka.</p>
@@ -101,7 +101,7 @@ function PlanActions({ plan, onChanged }: { plan: MitigationPlan; onChanged: () 
   if (!can.start && !can.submit && !can.verify && !can.reject) return null;
   return (
     <div className="space-y-2">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       {can.start && plan.status !== "in_progress" && (
         <button type="button" disabled={busy} className={smallButtonClass} onClick={() => run("start")}>Rozpocznij</button>
       )}
