@@ -66,7 +66,16 @@ W Swaggerze **Authorize** loguje przez Keycloak (klient `riskledger-frontend`, P
 `AUTH_MODE=local` (w `.env`) wraca do logowania hasłem w aplikacji: `POST /api/v1/auth/login`, token na 8 godzin
 (`ACCESS_TOKEN_EXPIRE_MINUTES`), wymuszona zmiana hasła po resecie i blokada po nieudanych próbach. Na tym trybie
 działają też testy, więc nie potrzebują Keycloaka. Poza developmentem ustaw własny `JWT_SECRET` w `.env`.
-W trybie `oidc` (domyślnym w compose) logowanie hasłem, zmiana i reset hasła w aplikacji są wyłączone.
+W trybie `oidc` (domyślnym w compose) logowanie hasłem i zmiana hasła w aplikacji są wyłączone. Reset działa przez
+Keycloaka: administrator klika „Resetuj hasło” na liście kont i dostaje hasło tymczasowe (pokazywane raz), a przy
+zgubionym telefonie może też usunąć TOTP. Keycloak wymusza zmianę hasła przy następnym logowaniu.
+
+Backend i proxy czekają na gotowość Keycloaka, więc gdy Keycloak nie działa, po ustawieniu `AUTH_MODE=local`
+uruchom tryb awaryjny z pominięciem zależności:
+
+```powershell
+docker compose -f docker-compose.prod.yml up -d --no-deps db backend proxy
+```
 
 ## Role
 
