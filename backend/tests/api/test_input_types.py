@@ -1,4 +1,4 @@
-"""Typy danych na wejściu API: w polach liczbowych tekst i (w skalach) ułamek są odrzucane z kodem 422."""
+"""Typy danych na wejściu API: w polach liczbowych tekst, a w skalach także ułamek i wartość logiczna są odrzucane z kodem 422."""
 import pytest
 
 from app.models import Role
@@ -12,13 +12,13 @@ FAIR = {"frequency_min": 0.5, "frequency_most_likely": 2, "frequency_max": 6,
 CIA_FIELDS = ["confidentiality", "integrity", "availability"]
 FAIR_FIELDS = [name for name in FAIR if name != "rationale"]
 
-# Wartości, które nie są liczbą całkowitą. Dwie ostatnie Pydantic w trybie łagodnym zamienia na 3 i 1.
-lax = pytest.mark.xfail(strict=True, reason="Pydantic lax mode: wymaga trybu strict w schematach")
+# Wartości, które nie są liczbą całkowitą – także te, które Pydantic bez trybu strict zamieniłby na 3 albo 1.
 not_an_integer = pytest.mark.parametrize("value", [
     pytest.param("trzy", id="tekst"),
     pytest.param(3.5, id="ulamek"),
-    pytest.param("3", id="tekst-z-liczba", marks=lax),
-    pytest.param(True, id="true", marks=lax),
+    pytest.param(3.0, id="ulamek-o-wartosci-calkowitej"),
+    pytest.param("3", id="tekst-z-liczba"),
+    pytest.param(True, id="true"),
 ])
 
 

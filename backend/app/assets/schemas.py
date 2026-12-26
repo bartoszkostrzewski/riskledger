@@ -7,7 +7,8 @@ from app.assets.models import AssetType, Classification
 from app.risks import scoring
 from app.risks.scoring import CIA_MAX, CIA_MIN
 
-CiaScore = Annotated[int, Field(ge=CIA_MIN, le=CIA_MAX, description="Skala 1–3")]
+# strict: bez cichej zamiany tekstu, ułamka i wartości logicznej na liczbę ("3", 3.0, true → 422).
+CiaScore = Annotated[int, Field(strict=True, ge=CIA_MIN, le=CIA_MAX, description="Skala 1–3")]
 
 
 class AssetBase(BaseModel):
