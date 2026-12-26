@@ -36,6 +36,7 @@ def test_usluga_ma_kontrole_stanu(services, name):
 
 @pytest.mark.parametrize(("name", "dependency"), [
     ("backend", "db"),
+    ("backend", "keycloak"),   # klucze do sprawdzania tokenów
     ("osv_sync", "db"),
     ("audit_checkpoint", "db"),
     ("keycloak", "db"),
