@@ -1,5 +1,5 @@
 import { Fragment, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { apiPost } from "../../api/client";
 import { useAnnexAControls, useAssets, useFindings, useRisks, useUserDirectory } from "../../api/hooks";
@@ -10,8 +10,9 @@ import {
   personLabel,
 } from "../../shared/lib/labels";
 import { Field, FormActions, FormError } from "../../shared/form";
+import { ListView, useListView } from "../../shared/ListView";
 import { useSubmit } from "../../shared/lib/useSubmit";
-import { Badge, buttonClass, Card, ExpandButton, inputClass, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
+import { ErrorAlert, ErrorNote, Badge, buttonClass, Card, ExpandButton, inputClass, PageHeader, RelationBadge, Table, td } from "../../shared/ui";
 
 /** Wspólna obsługa akcji: blokada podwójnego wysłania, błędy (także przy polach) i odświeżenie. */
 function useAction(onDone: () => void) {
@@ -21,10 +22,6 @@ function useAction(onDone: () => void) {
     onDone();
   });
   return { ...submit, run };
-}
-
-function ErrorNote({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null;
 }
 
 /** Nowe ustalenie (audytor): klasyfikacja i opcjonalne powiązania z aktywem, ryzykiem, kontrolą Annex A. */
@@ -167,6 +164,11 @@ function FindingDetails({ f, onDone }: { f: Finding; onDone: () => void }) {
         {f.conflict_of_interest && (
           <p role="alert" className="rounded-md bg-amber-100 px-3 py-2 text-xs text-amber-900">{f.conflict_of_interest} – rozważ przekazanie ustalenia innemu audytorowi.</p>
         )}
+        {f.status === "action_done" && f.my_relation?.includes("reporter") && !f.can?.close && (
+          <p className="rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-900">
+            Zgłosiłeś to ustalenie, więc wykonanie zweryfikuje i zamknie inny audytor.
+          </p>
+        )}
         <p className="whitespace-pre-line text-slate-700">{f.description}</p>
         <p className="text-xs text-slate-500">
           {f.asset_name && <>Aktywo: {f.asset_name} · </>}
@@ -201,13 +203,37 @@ export default function FindingsPage() {
   const user = useCurrentUser();
   const findings = useFindings();
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
+  // `?open=<id>` z panelu pracownika: od razu rozwija wskazane ustalenie.
+  const [params] = useSearchParams();
+  const linked = Number(params.get("open")) || null;
+  const [open, setOpen] = useState<number | null>(linked);
   const [onlyOpen, setOnlyOpen] = useState(true);
-  const visible = findings.data.filter((f) => !onlyOpen || f.status !== "closed");
+  const visible = findings.data.filter((f) => !onlyOpen || f.status !== "closed" || f.id === linked);
+  // Ustalenie z linku (np. z panelu pracownika) na górze, żeby nie schowało się pod „Pokaż więcej”.
+  const ordered = linked ? [...visible.filter((f) => f.id === linked), ...visible.filter((f) => f.id !== linked)] : visible;
+  const view = useListView(ordered, (f) => [f.title, f.description, f.action_owner_name, f.reported_by_name, f.asset_name,
+    f.annex_a_control, FINDING_CLASSIFICATION_LABEL[f.classification], FINDING_STATUS_LABEL[f.status]]);
+  // Zamyka audytor inny niż zgłaszający, więc przy jednym aktywnym audytorze ustaleń nie da się zamknąć.
+  const directory = useUserDirectory();
+  const auditors = directory.data.filter((p) => p.role === "auditor" && p.is_active).length;
+  const showAuditorNote = !directory.loading && !directory.error && auditors < 2
+    && ["auditor", "risk_manager", "board"].includes(user.role);
 
   return (
     <>
       <PageHeader title="Ustalenia audytowe" subtitle="Niezgodności, obserwacje i działania korygujące; zamyka audytor inny niż zgłaszający" />
+      {showAuditorNote && (
+        <div role="status" className="mb-6 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-medium">
+            Do kontroli ustaleń potrzebni są co najmniej dwaj aktywni audytorzy, a w systemie {auditors === 1 ? "jest jeden" : "nie ma żadnego"}.
+          </p>
+          <p className="mt-1">
+            Ustalenie zamyka audytor inny niż ten, który je zgłosił, bez wyjątku, więc teraz nie da się zamknąć żadnego
+            ustalenia. Nadaj rolę Audytor drugiej osobie, np. audytorowi zewnętrznemu: wniosek o rolę składa administrator,
+            a zatwierdza zarząd.
+          </p>
+        </div>
+      )}
       {creating && (
         <div className="mb-6">
           <Card title="Nowe ustalenie">
@@ -222,9 +248,10 @@ export default function FindingsPage() {
         <label className="mb-3 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Tylko niezamknięte
         </label>
-        {findings.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{findings.error}</p>}
-        <Table head={["Ustalenie", "Klasyfikacja", "Odpowiada", "Status"]} empty={visible.length === 0}>
-          {visible.map((f) => (
+        {findings.error && <ErrorAlert className="mb-3">{findings.error}</ErrorAlert>}
+        <ListView view={view} placeholder="Tytuł, opis, osoba, aktywo lub kontrola">
+        <Table head={["Ustalenie", "Klasyfikacja", "Odpowiada", "Status"]} empty={view.visible.length === 0}>
+          {view.visible.map((f) => (
             <Fragment key={f.id}>
               <tr className="hover:bg-slate-50">
                 <td className={td}>
@@ -247,6 +274,7 @@ export default function FindingsPage() {
             </Fragment>
           ))}
         </Table>
+        </ListView>
       </Card>
     </>
   );

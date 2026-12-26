@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 
 import { apiGet } from "../../api/client";
+import { useAuditCheckpoints } from "../../api/hooks";
 import type { AuditVerifyResult } from "../../api/types";
 import { formatDateTime } from "../../shared/lib/labels";
-import { buttonClass, inputClass, smallButtonClass } from "../../shared/ui";
+import { ErrorAlert, buttonClass, inputClass, smallButtonClass } from "../../shared/ui";
+import { CheckpointList } from "./CheckpointList";
 
 /** Checkpoint w formacie zgodnym z `python -m app.cli audit-checkpoint`. */
 interface SavedCheckpoint {
@@ -37,13 +39,14 @@ function storeCheckpoint(checkpoint: SavedCheckpoint) {
 }
 
 function toCheckpoint(result: AuditVerifyResult): SavedCheckpoint | null {
-  if (!result.valid || result.last_entry_id == null) return null;
+  if (!result.chain_valid || result.last_entry_id == null) return null;
   return {
     last_entry_id: result.last_entry_id,
     chain_hash: result.chain_hash,
     entries: result.entries_checked,
     algorithm: result.algorithm,
-    hash_version: result.hash_version,
+    // Wersja ostatniego wpisu: opisuje stan łańcucha w checkpoincie (nowe wpisy mogą być już w nowszej wersji).
+    hash_version: result.last_hash_version ?? result.hash_version,
     verified_at: result.verified_at,
   };
 }
@@ -69,6 +72,7 @@ export function IntegrityCheck() {
   const [result, setResult] = useState<AuditVerifyResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const checkpoints = useAuditCheckpoints();
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -82,6 +86,7 @@ export function IntegrityCheck() {
     try {
       const verified = await apiGet<AuditVerifyResult>(`/api/v1/audit-log/verify?${params}`);
       setResult(verified);
+      checkpoints.reload();
       // Nowy checkpoint zapamiętujemy tylko wtedy, gdy łańcuch i stary checkpoint się zgadzają –
       // inaczej nadpisalibyśmy dowód naruszenia.
       const next = toCheckpoint(verified);
@@ -120,20 +125,25 @@ export function IntegrityCheck() {
         <button type="submit" disabled={busy} className={buttonClass}>{busy ? "Sprawdzanie…" : "Sprawdź integralność"}</button>
       </form>
 
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
 
       {result && (
         <div role="status" className={`rounded-md px-4 py-3 text-sm ${result.valid && result.checkpoint_matches !== false ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"}`}>
           <p className="font-semibold">
-            {result.valid ? "Łańcuch nienaruszony" : "Wykryto naruszenie audit logu"}
+            {result.valid ? "Dziennik nienaruszony" : "Wykryto naruszenie audit logu"}
+            {result.chain_valid ? " · łańcuch spójny" : " · łańcuch PRZERWANY"}
+            {(result.checkpoints?.length ?? 0) > 0 && (result.checkpoints_valid
+              ? ` · punkty kontrolne zgodne (${result.checkpoints?.length})` : " · punkt kontrolny NIEZGODNY")}
             {result.checkpoint_matches === true && " · checkpoint zgodny"}
             {result.checkpoint_matches === false && " · checkpoint NIEZGODNY"}
           </p>
           {!result.valid && (
-            <p className="mt-1">{result.reason}{result.first_broken_id != null && ` (wpis #${result.first_broken_id})`}</p>
+            <p className="mt-1">{result.first_problem ?? result.reason}
+              {!result.chain_valid && result.first_broken_id != null && ` (wpis #${result.first_broken_id})`}</p>
           )}
           <p className="mt-1 text-xs opacity-80">
-            Sprawdzono {result.entries_checked} wpisów · {result.algorithm} v{result.hash_version} · {formatDateTime(result.verified_at)}
+            Sprawdzono {result.entries_checked} wpisów · ostatni wpis w wersji {result.last_hash_version ?? "—"}
+            {" "}(nowe wpisy: {result.algorithm} v{result.hash_version}) · {formatDateTime(result.verified_at)}
             {" "}· weryfikacja zapisana w audit logu
           </p>
           {fresh && (
@@ -146,6 +156,17 @@ export function IntegrityCheck() {
           )}
         </div>
       )}
+
+      <section>
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">Punkty kontrolne ze znacznikiem czasu (RFC 3161)</h3>
+        <p className="mb-2 text-xs text-slate-600">
+          Codzienny stan łańcucha potwierdzony przez zewnętrzny urząd znacznika czasu. Weryfikacja powyżej sprawdza też każdy
+          punkt i pliki zapisane poza bazą.
+        </p>
+        {checkpoints.error
+          ? <p role="alert" className="text-sm text-red-700">Nie udało się pobrać punktów kontrolnych: {checkpoints.error}</p>
+          : <CheckpointList checkpoints={checkpoints.data} checks={result?.checkpoints} loading={checkpoints.loading} />}
+      </section>
     </div>
   );
 }

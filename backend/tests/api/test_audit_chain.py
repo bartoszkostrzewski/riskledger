@@ -4,8 +4,10 @@ import json
 import pytest
 from sqlalchemy import select, update
 
-from app.audit.chain import GENESIS_HASH
+from app.audit.chain import GENESIS_HASH, entry_hash
 from app.audit.models import AuditAction, AuditLog
+from app.audit.service import content_of
+from app.core.config import settings
 from app.cli import __main__ as cli
 from app.models import Role
 from tests.conftest import headers_for
@@ -30,13 +32,32 @@ def test_entries_are_linked(db, three_entries):
     entries = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
     assert entries[0].prev_hash == GENESIS_HASH
     assert all(later.prev_hash == earlier.hash for earlier, later in zip(entries, entries[1:], strict=False))
-    assert all(e.hash_version == 1 and len(e.hash) == 64 for e in entries)
+    assert all(e.hash_version == 2 and len(e.hash) == 64 for e in entries)
+    # Nowe wpisy: HMAC kluczem z konfiguracji, a nie zwykły SHA-256 (tego nikt bez klucza nie przeliczy).
+    first = entries[0]
+    assert first.hash == entry_hash(content_of(first), first.prev_hash, 2, settings.audit_key)
+    assert first.hash != entry_hash(content_of(first), first.prev_hash, 1)
+
+
+def test_old_v1_entries_stay_and_new_entries_continue_with_v2(client, db, make_user, auditor):
+    """Dziennik sprzed wersji 2: stare wpisy zostają w wersji 1 (nie przeliczamy historii), nowe są w wersji 2."""
+    from datetime import datetime, timezone
+    old = AuditLog(occurred_at=datetime(2026, 11, 1, tzinfo=timezone.utc), actor_id=None, actor_email="system",
+                   action=AuditAction.CREATE, entity_type="assets", entity_id=1, changes={"name": {"old": None, "new": "X"}},
+                   prev_hash=GENESIS_HASH, hash_version=1)
+    old.hash = entry_hash(content_of(old), GENESIS_HASH, 1)
+    db.add(old)
+    db.commit()
+    client.post("/api/v1/assets", json={**ASSET, "name": "Serwer nowy"}, headers=headers_for(make_user(Role.RISK_MANAGER)))
+    versions = [e.hash_version for e in db.scalars(select(AuditLog).order_by(AuditLog.id)).all()]
+    assert versions[0] == 1 and set(versions[1:]) == {2}
+    assert client.get(VERIFY, headers=auditor).json()["valid"] is True
 
 
 def test_untouched_log_verifies(client, auditor, three_entries):
     body = client.get(VERIFY, headers=auditor).json()
     assert body["valid"] is True and body["entries_checked"] == 3
-    assert body["algorithm"] == "sha256" and body["hash_version"] == 1
+    assert body["algorithm"] == "hmac-sha256" and body["hash_version"] == 2
 
 
 def test_verification_is_recorded(client, db, make_user, three_entries):
@@ -124,7 +145,7 @@ def test_cli_checkpoint(db, monkeypatch, capsys, three_entries):
     last = db.scalars(select(AuditLog).order_by(AuditLog.id.desc())).first()
     assert checkpoint["chain_valid"] is True and checkpoint["entries"] == 3
     assert checkpoint["last_entry_id"] == last.id and checkpoint["chain_hash"] == last.hash
-    assert checkpoint["algorithm"] == "sha256" and checkpoint["hash_version"] == 1
+    assert checkpoint["algorithm"] == "hmac-sha256" and checkpoint["hash_version"] == 2
 
 
 def test_cli_checkpoint_fails_on_broken_chain(db, monkeypatch, capsys, three_entries):

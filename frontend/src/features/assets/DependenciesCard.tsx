@@ -5,7 +5,7 @@ import { apiDelete, apiPost } from "../../api/client";
 import { useAssets } from "../../api/hooks";
 import type { Asset } from "../../api/types";
 import { useSubmit } from "../../shared/lib/useSubmit";
-import { ActionButton, buttonClass, Card, inputClass } from "../../shared/ui";
+import { ErrorAlert, ActionButton, buttonClass, Card, inputClass } from "../../shared/ui";
 
 /** Zależności aktywa: które aktywa podstawowe wspiera (i dziedziczy ich oceny CIA) i co wspiera jego. */
 export function DependenciesCard({ asset, onChanged }: { asset: Asset; onChanged: () => void }) {
@@ -38,7 +38,7 @@ export function DependenciesCard({ asset, onChanged }: { asset: Asset; onChanged
         Aktywo wspierające (np. serwer, aplikacja) dziedziczy oceny poufności, integralności i dostępności aktywów,
         które wspiera (np. danych): jego ocena nie może być niższa od ocen wspieranych aktywów.
       </p>
-      {error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert className="mb-3">{error}</ErrorAlert>}
 
       <div className="grid gap-4 md:grid-cols-2">
         <section>

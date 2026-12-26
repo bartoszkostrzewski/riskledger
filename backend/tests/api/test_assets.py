@@ -346,6 +346,8 @@ def test_list_filters_sort_and_pages(client, rm, make_user):
     assert names(sort="-criticality")[0][0] == "CRM"
     assert names(sort="classification")[0] == ["Strona WWW", "Serwer plików", "CRM", "Laptop zarządu"]
     assert names(sort="-name", skip=1, limit=2) == (["Serwer plików", "Laptop zarządu"], 4)
+    # Najnowsze najpierw – rejestr pokazuje tak domyślnie (przy tej samej chwili decyduje kolejność dodania).
+    assert names(sort="-created_at")[0] == ["Strona WWW", "Laptop zarządu", "CRM", "Serwer plików"]
     mine = client.get("/api/v1/assets", params={"mine": True}, headers=headers_for(owner))
     assert [a["name"] for a in mine.json()] == ["CRM"]
 

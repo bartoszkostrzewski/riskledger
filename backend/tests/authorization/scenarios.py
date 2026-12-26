@@ -56,6 +56,7 @@ RULES: list[Rule] = [
     r(Action.USER_DIRECTORY, *ALL),
     r(Action.USER_GRANT_ROLE, A),                          # tylko Pracownik: od razu
     r(Action.USER_GRANT_ROLE, basis="privileged_role"),    # nikt: tylko przez wniosek (także Administrator)
+    r(Action.USER_RESET_CREDENTIALS, A),
 
     # ── Wnioski o role: składa admin, rozpatruje zarząd; nikt nie rozpatruje własnego ──
     r(Action.ROLE_REQUEST_CREATE, A),
@@ -195,6 +196,8 @@ RULES: list[Rule] = [
     r(Action.AUDIT_READ, AUD),
     r(Action.AUDIT_READ_OWN, EMP, AUD),
     r(Action.AUDIT_VERIFY, AUD),
+    r(Action.AUDIT_CHECKPOINT_LIST, AUD),
+    r(Action.AUDIT_CHECKPOINT_DOWNLOAD, AUD),
 
     # ── Pakiety aktywa i podatności (OSV.dev): jak edycja aktywa; „sprawdź teraz” – RM ──
     r(Action.COMPONENT_LIST, *BUSINESS),

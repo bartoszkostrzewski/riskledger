@@ -18,8 +18,7 @@ _WEIGHTS = {
 _PRIVILEGES = {"U": {"N": 0.85, "L": 0.62, "H": 0.27}, "C": {"N": 0.85, "L": 0.68, "H": 0.5}}
 _REQUIRED = ("AV", "AC", "PR", "UI", "S", "C", "I", "A")
 
-# Poziomy jak w specyfikacji CVSS v3.1 (tabela 14) i słowne poziomy z baz podatności (np. GitHub Advisory).
-LEVELS = ("low", "medium", "high", "critical")
+# Słowne poziomy z baz podatności (np. GitHub Advisory) → poziomy jak w specyfikacji CVSS v3.1 (tabela 14).
 _WORDS = {"LOW": "low", "MODERATE": "medium", "MEDIUM": "medium", "HIGH": "high", "CRITICAL": "critical"}
 
 

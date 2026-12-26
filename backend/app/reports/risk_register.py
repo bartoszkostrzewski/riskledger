@@ -5,10 +5,12 @@ Raport audytora zawiera dodatkowo punkt kontrolny audit logu (stan łańcucha ha
 """
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import permissions
 from app.audit import service as audit
+from app.audit.models import AuditCheckpoint, CheckpointStatus
 from app.identity.dependencies import subject_of
 from app.identity.models import User
 from app.permissions import Action
@@ -55,10 +57,13 @@ def build(db: Session, user: User) -> tuple[bytes, dict]:
         key=lambda p: (p.due_date is None, p.due_date or generated_at.date(), p.id),
     )
 
-    checkpoint = None
+    checkpoint = timestamped = None
     if permissions.authorize(permissions_subject, Action.AUDIT_VERIFY):
         # Bez wpisu „integrity_verified”: wpisem z tego raportu jest „report_generated” zapisany po wygenerowaniu.
         checkpoint = audit.verify_chain(db)
+        # Ostatni punkt kontrolny potwierdzony przez zewnętrzny TSA (RFC 3161).
+        timestamped = db.scalar(select(AuditCheckpoint).where(AuditCheckpoint.status == CheckpointStatus.TIMESTAMPED)
+                                .order_by(AuditCheckpoint.id.desc()).limit(1))
 
     meta = ReportMeta(title=TITLE, author=f"{user.full_name} ({labels.label(labels.ROLE, user.role)})",
                       generated_at=generated_at)
@@ -68,11 +73,13 @@ def build(db: Session, user: User) -> tuple[bytes, dict]:
         residual_svg=_matrix_svg(residual, "Macierz ryzyka szczątkowego"),
         not_assessed=(inherent.not_assessed, residual.not_assessed),
         register=register, open_count=len(open_risks), above=above, plans=tasks, checkpoint=checkpoint,
+        timestamped=timestamped,
     )
     details = {
         "risks": len(register), "plans": len(tasks), "settings_version": cfg.version,
         "audit_checkpoint_entry_id": checkpoint.last_entry_id if checkpoint else None,
         "audit_checkpoint_hash": checkpoint.chain_hash if checkpoint else None,
+        "audit_timestamped_checkpoint_id": timestamped.id if timestamped else None,
     }
     return pdf, details
 

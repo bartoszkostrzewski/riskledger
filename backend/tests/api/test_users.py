@@ -117,8 +117,9 @@ def test_directory_is_available_to_everyone_emails_only_for_assigners(client, au
     assert entries and all(
         set(entry) == {"id", "full_name", "role", "is_active", "email", "eligible_for"} for entry in entries
     )
-    # E-mail (unikalny klucz) tylko dla wyznaczającego właścicieli, czyli Risk Managera.
-    if role == Role.RISK_MANAGER:
+    # E-mail (unikalny klucz) dla przekazujących odpowiedzialności: RM wyznacza właścicieli, a pracownik i zarząd
+    # ustawiają zastępcę. Administrator i audytor dostają same nazwiska.
+    if role in (Role.RISK_MANAGER, Role.EMPLOYEE, Role.BOARD):
         assert all(entry["email"] for entry in entries)
     else:
         assert all(entry["email"] is None for entry in entries)

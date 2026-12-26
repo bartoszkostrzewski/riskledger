@@ -383,6 +383,7 @@ POLICIES: dict[Action, Rule] = {
     Action.USER_UPDATE: roles(A),
     Action.USER_DIRECTORY: roles(*ALL_ROLES),
     Action.USER_GRANT_ROLE: grant_role,
+    Action.USER_RESET_CREDENTIALS: roles(A),
 
     # ── Wnioski o role: składa admin, rozpatruje zarząd (nie admin), czyta też audytor ──
     Action.ROLE_REQUEST_CREATE: request_role,
@@ -477,6 +478,8 @@ POLICIES: dict[Action, Rule] = {
     Action.AUDIT_READ_OWN: roles(EMP, AUD),
     # Weryfikacja integralności to część niezależnej kontroli – tylko audytor.
     Action.AUDIT_VERIFY: roles(AUD),
+    Action.AUDIT_CHECKPOINT_LIST: roles(AUD),
+    Action.AUDIT_CHECKPOINT_DOWNLOAD: roles(AUD),
 
     # ── Komponenty aktywa (A.8.8 – podatności techniczne): opis aktywa, więc te same reguły co jego edycja. ──
     Action.COMPONENT_LIST: _read_business_object,

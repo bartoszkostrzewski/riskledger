@@ -8,7 +8,7 @@ import { Field, FormActions, FormError } from "../../shared/form";
 import { formatDateTime } from "../../shared/lib/labels";
 import { formatPercent, formatPln, formatPlnCompact } from "../../shared/lib/money";
 import { useSubmit } from "../../shared/lib/useSubmit";
-import { Card, ExpandButton, smallButtonClass, StatCard, StatGrid, Table, td } from "../../shared/ui";
+import { buttonClass, Card, ExpandButton, smallButtonClass, StatCard, StatGrid, Table, td } from "../../shared/ui";
 
 // Jedna seria – jeden kolor (sprawdzony kontrast z tłem), siatka i osie wycofane.
 const LINE = "#0369a1";
@@ -143,7 +143,7 @@ export function FairCard({ risk }: { risk: Risk }) {
   return (
     <Card title="Analiza ilościowa (FAIR)"
       action={risk.can?.run_fair && !editing && (
-        <button type="button" className={smallButtonClass} onClick={() => setEditing(true)}>
+        <button type="button" className={latest ? smallButtonClass : buttonClass} onClick={() => setEditing(true)}>
           {latest ? "Przelicz z nowymi szacunkami" : "Oszacuj straty"}
         </button>
       )}>

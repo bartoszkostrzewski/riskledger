@@ -5,6 +5,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Sekret wpisany w kod (i w docker-compose.yml) – zna go każdy, kto widział repozytorium.
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me"  # noqa: S105 – jawnie deweloperski, odrzucany w production
+# Klucz K łańcucha audit logu (HMAC, audit/chain.py) – jawny tylko do pracy lokalnej, odrzucany w production.
+DEV_AUDIT_HMAC_KEY = "dev-only-insecure-audit-hmac-key-change-me"  # jawnie deweloperski, produkcja go odrzuca
 
 
 class Settings(BaseSettings):
@@ -21,6 +23,18 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(default=DEV_JWT_SECRET, min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=480, ge=1)  # 8 h, jeden dzień pracy
+
+    # Klucz HMAC wpisów audit logu (wersja 2). Trzymany wyłącznie poza bazą (zmienna środowiskowa): kto ma tylko
+    # dostęp do bazy, nie przeliczy łańcucha po zmianie wpisu. Utrata klucza = wpisów v2 nie da się sprawdzić.
+    audit_hmac_key: str = Field(default=DEV_AUDIT_HMAC_KEY, min_length=32, repr=False)
+
+    # Codzienny punkt kontrolny łańcucha ze znacznikiem czasu RFC 3161 (zadanie app.jobs.audit_checkpoint).
+    # Do TSA trafia wyłącznie skrót. TSA_CERT_FILE: certyfikat(y) PEM urzędu do weryfikacji podpisu tokenu.
+    audit_checkpoint_enabled: bool = True
+    audit_checkpoint_interval_hours: int = Field(default=24, ge=1)
+    audit_checkpoint_dir: str = "/var/lib/riskledger/checkpoints"   # kopia poza bazą (osobny wolumen)
+    tsa_url: str = "https://freetsa.org/tsr"
+    tsa_cert_file: str | None = None
 
     # Ochrona przed zgadywaniem haseł: tyle nieudanych prób blokuje konto na tyle minut.
     login_max_failed_attempts: int = Field(default=10, ge=1)
@@ -54,7 +68,17 @@ class Settings(BaseSettings):
                 "APP_ENV=production wymaga własnego JWT_SECRET. Wygeneruj go: "
                 "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
             )
+        # Z jawnym kluczem każdy z dostępem do bazy przeliczyłby łańcuch po zmianie wpisu.
+        if self.app_env == "production" and self.audit_hmac_key == DEV_AUDIT_HMAC_KEY:
+            raise ValueError(
+                "APP_ENV=production wymaga własnego AUDIT_HMAC_KEY (co najmniej 32 znaki, przechowywany poza bazą). "
+                "Wygeneruj go: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+            )
         return self
+
+    @property
+    def audit_key(self) -> bytes:
+        return self.audit_hmac_key.encode("utf-8")
 
 
 settings = Settings()

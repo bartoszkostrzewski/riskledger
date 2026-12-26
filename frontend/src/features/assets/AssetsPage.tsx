@@ -9,8 +9,9 @@ import { ASSET_TYPE_LABEL, CLASSIFICATION_LABEL, formatDate } from "../../shared
 import { useConfirm } from "../../shared/form";
 import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
 import { byId } from "../../shared/lib/lookup";
+import { isUnseen, loadSeen } from "../../shared/lib/seenAssets";
 import {
-  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, RelationBadge, SearchInput, Table, td,
+  ErrorAlert, ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, RelationBadge, SearchInput, Table, td,
 } from "../../shared/ui";
 import { AssetForm } from "./AssetForm";
 
@@ -21,7 +22,10 @@ type Editing = null | "new" | Asset;
 export default function AssetsPage() {
   const user = useCurrentUser();
   const abilities = user.abilities ?? {};
-  const list = useListParams<AssetSort>("name");
+  // Odczyt raz na wejście do rejestru; otwarcie aktywa zapisuje je jako przeczytane.
+  const [seen] = useState(() => loadSeen(user.id));
+  // Domyślnie najnowsze na górze – świeżo zarejestrowane aktywa (np. do przeglądu przez RM) są od razu widoczne.
+  const list = useListParams<AssetSort>("-created_at");
   const showArchived = list.get("archived") === "true" && !!abilities.view_archived_assets;
   const assets = useAssetPage(list.apiQuery({
     q: list.get("q"), asset_type: list.get("type"), classification: list.get("classification"),
@@ -119,20 +123,21 @@ export default function AssetsPage() {
           )}
         </div>
 
-        {assets.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać aktywów: {assets.error}</p>}
-        {actionError && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
+        {assets.error && <ErrorAlert className="mb-3">Nie udało się pobrać aktywów: {assets.error}</ErrorAlert>}
+        {actionError && <ErrorAlert className="mb-3">{actionError}</ErrorAlert>}
 
         {assets.loading && visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>
         ) : (
           <Table head={[{ label: "Nazwa", sort: "name" }, { label: "Typ", sort: "asset_type" },
             { label: "Klasyfikacja", sort: "classification" }, "C", "I", "A", { label: "Krytyczność", sort: "criticality" },
-            "Właściciel", "Akcje"]} empty={visible.length === 0} sort={list.sort} onSort={(s) => list.setSort(s as AssetSort)}>
+            "Właściciel", { label: "Dodano", sort: "created_at" }, "Akcje"]} empty={visible.length === 0} sort={list.sort} onSort={(s) => list.setSort(s as AssetSort)}>
             {visible.map((a) => (
               <tr key={a.id} className={a.archived_at ? "bg-slate-50 text-slate-500" : undefined}>
                 <td className={td}>
                   <Link to={`/assets/${a.id}`} className="font-medium text-slate-900 hover:underline">{a.name}</Link>
                   <RelationBadge relation={a.my_relation} />
+                  {!a.archived_at && isUnseen(seen, a) && <Badge className="ml-2 bg-sky-50 text-sky-800 ring-sky-600/20">nowe</Badge>}
                   {a.archived_at && <Badge className="ml-2">zarchiwizowane {formatDate(a.archived_at)}</Badge>}
                   {a.location && <span className="block text-xs text-slate-500">{a.location}</span>}
                 </td>
@@ -144,6 +149,7 @@ export default function AssetsPage() {
                 <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{a.criticality}/3
                   {a.criticality_inherited && <span className="block text-xs font-normal text-slate-500">dziedziczona</span>}</td>
                 <td className={td}>{ownerName(a.owner_id)}</td>
+                <td className={`${td} whitespace-nowrap text-slate-500 tabular-nums`}>{formatDate(a.created_at)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   <div className="flex gap-1.5">
                     {a.archived_at ? (

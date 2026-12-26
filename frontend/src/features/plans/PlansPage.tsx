@@ -2,7 +2,7 @@ import { usePlanPage } from "../../api/hooks";
 import type { PlanSort } from "../../api/types";
 import { PLAN_STATUS_LABEL } from "../../shared/lib/labels";
 import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
-import { Card, inputClass, PageHeader, Pagination, SearchInput } from "../../shared/ui";
+import { ErrorAlert, Card, inputClass, PageHeader, Pagination, SearchInput } from "../../shared/ui";
 import { PlanList } from "./PlanList";
 
 /** Wszystkie plany mitygacji widoczne dla zalogowanej osoby. Nowe zadania dodaje się w szczegółach ryzyka. */
@@ -39,7 +39,7 @@ export default function PlansPage() {
             Moje zadania
           </label>
         </div>
-        {plans.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać planów: {plans.error}</p>}
+        {plans.error && <ErrorAlert className="mb-3">Nie udało się pobrać planów: {plans.error}</ErrorAlert>}
         {plans.loading && plans.data.items.length === 0
           ? <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>
           : <PlanList plans={plans.data.items} onChanged={plans.reload} showRisk sort={list.sort} onSort={list.setSort} />}

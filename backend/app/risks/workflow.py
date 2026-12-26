@@ -25,7 +25,6 @@ STATUS_LABEL = {
 
 # Powody zamknięcia.
 NO_LONGER_EXISTS, REDUCED, ACCEPTED_REASON = "no_longer_exists", "reduced", "accepted"
-CLOSE_REASONS = (NO_LONGER_EXISTS, REDUCED, ACCEPTED_REASON)
 
 
 class TransitionError(ValueError):

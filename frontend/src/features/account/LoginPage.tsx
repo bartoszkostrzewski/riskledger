@@ -4,6 +4,7 @@ import { Navigate, useLocation } from "react-router";
 import { ApiError } from "../../api/client";
 import { HOME_BY_ROLE } from "../../auth/roles";
 import { useSession } from "../../auth/session";
+import { ErrorAlert } from "../../shared/ui";
 
 /** Wspólny wygląd ekranu logowania (ciemne tło, nazwa aplikacji). */
 function LoginShell({ children }: { children: ReactNode }) {
@@ -50,7 +51,7 @@ function KeycloakLogin() {
   return (
     <LoginShell>
       {notice && <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{notice}</p>}
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <p className="text-sm text-slate-600">
         Logowanie odbywa się w Keycloaku – firmowej usłudze tożsamości. Administrator loguje się dodatkowo kodem
         z aplikacji uwierzytelniającej (TOTP).

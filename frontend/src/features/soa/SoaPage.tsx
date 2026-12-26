@@ -10,8 +10,9 @@ import {
   ANNEX_A_THEME_LABEL, formatDate, formatDateTime, IMPLEMENTATION_LABEL, SOA_STATUS_LABEL, SOA_STATUS_STYLE,
 } from "../../shared/lib/labels";
 import {
-  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, SearchInput, smallButtonClass, Table, td,
+  ErrorAlert, ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, SearchInput, smallButtonClass, Table, td,
 } from "../../shared/ui";
+import { ListTable } from "../../shared/ListView";
 import { SoaEntryEditor } from "./SoaEntryEditor";
 import { DecisionPanel, SubmitPanel } from "./SoaWorkflow";
 
@@ -71,7 +72,7 @@ export default function SoaPage() {
               Nowa wersja robocza
             </ActionButton>
           )}>
-          {actionError && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
+          {actionError && <ErrorAlert className="mb-3">{actionError}</ErrorAlert>}
           {versions.error && <p role="alert" className="text-sm text-red-700">Nie udało się pobrać wersji: {versions.error}</p>}
           {!versions.loading && versions.data.length === 0 ? (
             <p className="text-sm text-slate-600">
@@ -80,8 +81,9 @@ export default function SoaPage() {
                 : " Przygotowuje ją Risk Manager, zatwierdza zarząd."}
             </p>
           ) : (
-            <Table head={["Wersja", "Status", "Przygotowane przez", "Decyzja"]} empty={versions.data.length === 0}>
-              {versions.data.map((v) => (
+            <ListTable items={versions.data} text={(v) => [v.version, v.status, v.submitted_by_name]} placeholder="Wersja, status lub osoba"
+                head={["Wersja", "Status", "Przygotowane przez", "Decyzja"]}
+                row={(v) => (
                 <tr key={v.id} className={v.id === selectedId ? "bg-slate-50" : undefined}>
                   <td className={td}>
                     <button type="button" className="font-medium hover:underline" aria-current={v.id === selectedId || undefined}
@@ -97,8 +99,7 @@ export default function SoaPage() {
                     {v.decision_note && <span className="block text-xs">„{v.decision_note}”</span>}
                   </td>
                 </tr>
-              ))}
-            </Table>
+              )} />
           )}
         </Card>
       </div>

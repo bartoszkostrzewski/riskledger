@@ -19,6 +19,7 @@ class Action(str, enum.Enum):
     USER_UPDATE = "user_update"
     USER_DIRECTORY = "user_directory"   # imię, nazwisko i rola – do wyboru właściciela lub wykonawcy
     USER_GRANT_ROLE = "user_grant_role"   # nadanie roli bezpośrednio (bez wniosku)
+    USER_RESET_CREDENTIALS = "user_reset_credentials"   # link do zmiany hasła / nowe TOTP (Keycloak)
 
     # Wnioski o role uprzywilejowane
     ROLE_REQUEST_CREATE = "role_request_create"
@@ -110,6 +111,8 @@ class Action(str, enum.Enum):
     AUDIT_READ = "audit_read"          # cały dziennik (audytor)
     AUDIT_READ_OWN = "audit_read_own"   # wyłącznie własne działania
     AUDIT_VERIFY = "audit_verify"       # sprawdzenie łańcucha hashy (audytor)
+    AUDIT_CHECKPOINT_LIST = "audit_checkpoint_list"           # zapisane punkty kontrolne ze znacznikiem czasu
+    AUDIT_CHECKPOINT_DOWNLOAD = "audit_checkpoint_download"   # plik punktu (.json) i odpowiedź TSA (.tsr)
 
     # Komponenty aktywów (pakiety oprogramowania) i ich podatności z OSV.dev
     COMPONENT_LIST = "component_list"        # pakiety aktywa z wykrytymi podatnościami

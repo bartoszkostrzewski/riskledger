@@ -9,6 +9,7 @@ from fastapi.routing import APIRoute
 
 from app import permissions
 from app.assets.models import Asset, AssetComponent, AssetDependency, AssetType
+from app.audit.models import AuditCheckpoint, CheckpointStatus
 from app.audit.models import AuditFinding, FindingClassification, FindingStatus
 from app.identity.models import Delegation, RoleRequest, RoleRequestStatus, User
 from app.identity.roles import Role
@@ -130,6 +131,7 @@ class World:
     component_id: int = 0     # pakiet w aktywie (aktywo typu oprogramowanie)
     link_target_id: int = 0   # aktywo podstawowe, którego aktywo jeszcze nie wspiera
     linked_id: int = 0        # aktywo podstawowe, które aktywo już wspiera
+    checkpoint_id: int = 0    # zapisany punkt kontrolny audit logu
 
 
 _emails = count(1)
@@ -142,6 +144,7 @@ ENDPOINTS: dict[Action, Any] = {
         "role": OWNER_ROLE.value, "password": "dlugie-haslo-123",
     }),
     Action.USER_UPDATE: lambda w: Call("PATCH", "/api/v1/users/{user_id}", {"full_name": "Zmienione Nazwisko"}),
+    Action.USER_RESET_CREDENTIALS: lambda w: Call("POST", "/api/v1/users/{user_id}/password-reset", {}),
     Action.USER_DIRECTORY: lambda w: Call("GET", "/api/v1/users/directory"),
     Action.USER_GRANT_ROLE: lambda w: Call("PATCH", "/api/v1/users/{colleague_id}", {
         "role": "admin" if w.basis == "privileged_role" else "employee",
@@ -255,6 +258,8 @@ ENDPOINTS: dict[Action, Any] = {
     Action.AUDIT_READ: lambda w: Call("GET", "/api/v1/audit-log", params={"actor_id": w.user_id}),
     Action.AUDIT_READ_OWN: lambda w: Call("GET", "/api/v1/audit-log"),
     Action.AUDIT_VERIFY: lambda w: Call("GET", "/api/v1/audit-log/verify"),
+    Action.AUDIT_CHECKPOINT_LIST: lambda w: Call("GET", "/api/v1/audit-log/checkpoints"),
+    Action.AUDIT_CHECKPOINT_DOWNLOAD: lambda w: Call("GET", "/api/v1/audit-log/checkpoints/{checkpoint_id}/json"),
     Action.REPORT_RISK_REGISTER: lambda w: Call("GET", "/api/v1/reports/risk-register.pdf"),
     Action.REPORT_ASSET_REGISTER: lambda w: Call("GET", "/api/v1/reports/asset-register.pdf"),
     Action.ASSET_LINK: lambda w: Call("POST", "/api/v1/assets/{asset_id}/dependencies", {"primary_asset_id": w.link_target_id}),
@@ -401,6 +406,33 @@ PLAN_STATUS_FOR = {
 }
 
 
+
+class _QuietKeycloak:
+    """Keycloak, który przyjmuje każde zlecenie – macierz sprawdza tylko autoryzację endpointu resetu."""
+    def find_user(self, email):
+        return {"id": "kc-1", "email": email}
+
+    def set_temporary_password(self, user_id, password):
+        pass
+
+    def remove_otp(self, user_id):
+        return 0
+
+    def require_actions(self, *args):
+        pass
+
+    def logout(self, user_id):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def keycloak_credentials(monkeypatch):
+    # Reset hasła działa tylko z Keycloakiem; logowanie w testach zostaje lokalne (tokeny z headers_for).
+    from app.identity import password_reset, service
+    monkeypatch.setattr(service, "credentials_in_keycloak", lambda: True)
+    monkeypatch.setattr(password_reset, "connect", _QuietKeycloak)
+
+
 @pytest.fixture
 def world(db, make_user):
     def build(sc: Scenario) -> World:
@@ -456,11 +488,15 @@ def world(db, make_user):
         db.add_all([component, link_target, linked])
         db.flush()
         db.add(AssetDependency(supporting_asset_id=asset.id, primary_asset_id=linked.id, created_by_id=other.id))
+        checkpoint = AuditCheckpoint(created_at=datetime.now(timezone.utc), last_entry_id=None, chain_hash="0" * 64,
+                                     entries=0, hash_version=2, status=CheckpointStatus.TSA_FAILED,
+                                     tsa_url="https://tsa.test", error="TSA niedostępny (test)")
+        db.add(checkpoint)
         db.flush()
         db.commit()
         return World(sc.basis, me, asset.id, owner_id, threat.id, threat2.id, risk.id, other.id, colleague.id,
                      request.id, plan.id, settings_id, acceptance_id, delegation_id,
-                     finding_id, soa_id, component.id, link_target.id, linked.id)
+                     finding_id, soa_id, component.id, link_target.id, linked.id, checkpoint.id)
     return build
 
 
@@ -469,7 +505,8 @@ def _url(call: Call, w: World) -> str:
                             colleague_id=w.colleague_id, request_id=w.request_id, plan_id=w.plan_id,
                             settings_id=w.settings_id, acceptance_id=w.acceptance_id,
                             delegation_id=w.delegation_id, finding_id=w.finding_id, soa_id=w.soa_id,
-                            component_id=w.component_id, link_target_id=w.link_target_id, linked_id=w.linked_id)
+                            component_id=w.component_id, link_target_id=w.link_target_id, linked_id=w.linked_id,
+                            checkpoint_id=w.checkpoint_id)
 
 
 @pytest.mark.parametrize("sc", SCENARIOS, ids=lambda s: s.id)
@@ -548,6 +585,7 @@ CAN_KEYS = {
     Action.PLAN_REJECT: ("reject", "/api/v1/plans/{}"),
     Action.PLAN_CANCEL: ("cancel", "/api/v1/plans/{}"),
     Action.USER_UPDATE: ("edit", "/api/v1/users/{}"),
+    Action.USER_RESET_CREDENTIALS: ("reset_keycloak_password", "/api/v1/users/{}"),
     Action.FAIR_RUN: ("run_fair", "/api/v1/risks/{}"),
     Action.COMPONENT_ADD: ("manage_components", "/api/v1/assets/{}"),
     Action.VULN_SCAN: ("scan_vulnerabilities", "/api/v1/assets/{}"),
@@ -563,7 +601,7 @@ CAN_KEYS = {
 def test_can_matches_endpoint(sc: Scenario, client, world):
     w = world(sc)
     key, read_path = CAN_KEYS[sc.action]
-    object_id = (w.user_id if sc.action == Action.USER_UPDATE
+    object_id = (w.user_id if sc.action in (Action.USER_UPDATE, Action.USER_RESET_CREDENTIALS)
                  else w.threat_id if sc.action.name.startswith("THREAT_")
                  else w.asset_id if sc.action == Action.RISK_CREATE
                  else w.risk_id if sc.action == Action.PLAN_CREATE

@@ -20,7 +20,8 @@ export function Layout() {
         className="sr-only z-50 rounded-md bg-white px-3 py-2 text-sm font-medium text-slate-900 shadow focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
         Przejdź do treści
       </a>
-      <aside className="dark-surface border-b border-slate-200 bg-slate-900 text-slate-100 md:w-60 md:shrink-0 md:border-b-0">
+      {/* Od md pasek stoi w miejscu (sticky, wysokość okna): menu jest widoczne przy przewijaniu długich stron. */}
+      <aside className="dark-surface border-b border-slate-200 bg-slate-900 text-slate-100 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:overflow-y-auto md:border-b-0">
         <div className="px-5 py-4">
           <p className="text-lg font-semibold">RiskLedger</p>
           <p className="text-xs text-slate-400">ISO/IEC 27001 · 27005</p>

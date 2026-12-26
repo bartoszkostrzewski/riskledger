@@ -6,8 +6,9 @@ import { usePlanSubmissions } from "../../api/hooks";
 import type { MitigationPlan, PlanSort } from "../../api/types";
 import { formatDate, formatDateTime, PLAN_STATUS_LABEL, PLAN_STATUS_STYLE } from "../../shared/lib/labels";
 import {
-  Badge, buttonClass, type Column, ExpandButton, inputClass, RelationBadge, smallButtonClass, Table, td,
+  ErrorAlert, Badge, buttonClass, type Column, ExpandButton, inputClass, RelationBadge, smallButtonClass, Table, td,
 } from "../../shared/ui";
+import { LIST_PAGE, ListView, useListView } from "../../shared/ListView";
 import { PlanForm } from "./PlanForm";
 
 /** Zadanie niezakończone: ani zweryfikowane, ani anulowane. */
@@ -64,7 +65,7 @@ function CancelAction({ plan, onChanged }: { plan: MitigationPlan; onChanged: ()
   };
   return (
     <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <textarea className={`${inputClass} text-sm`} rows={2} maxLength={4000} value={reason} onChange={(e) => setReason(e.target.value)}
         placeholder="Dlaczego zadanie nie będzie realizowane (wymagane)" />
       <p className="text-xs text-slate-500">Anulowane zadanie zostaje w historii i nie liczy się do postępu ani do zamknięcia ryzyka.</p>
@@ -100,7 +101,7 @@ function PlanActions({ plan, onChanged }: { plan: MitigationPlan; onChanged: () 
   if (!can.start && !can.submit && !can.verify && !can.reject) return null;
   return (
     <div className="space-y-2">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       {can.start && plan.status !== "in_progress" && (
         <button type="button" disabled={busy} className={smallButtonClass} onClick={() => run("start")}>Rozpocznij</button>
       )}
@@ -151,11 +152,15 @@ export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zad
     setEditing(null);
     onChanged();
   };
+  // Lista wszystkich planów (z `onSort`) ma stronicowanie w API – tu zwijamy tylko krótsze listy w panelach.
+  const view = useListView(plans, (p) => [p.title, p.asset_name, p.threat_name, p.annex_a_control, p.responsible_name,
+    PLAN_STATUS_LABEL[p.status]], onSort ? Number.MAX_SAFE_INTEGER : LIST_PAGE);
 
   if (plans.length === 0) return <p className="py-4 text-center text-sm text-slate-500">{empty}</p>;
   return (
-    <Table head={head} sort={sort} onSort={onSort && ((s) => onSort(s as PlanSort))}>
-      {plans.map((p) => (
+    <ListView view={view} placeholder="Zadanie, aktywo, kontrola lub wykonawca" onCollapse={() => setOpen(null)}>
+    <Table head={head} sort={sort} onSort={onSort && ((s) => onSort(s as PlanSort))} empty={view.visible.length === 0}>
+      {view.visible.map((p) => (
         <Fragment key={p.id}>
           <tr className="hover:bg-slate-50">
             <td className={td}>
@@ -216,5 +221,6 @@ export function PlanList({ plans, onChanged, showRisk = false, empty = "Brak zad
         </Fragment>
       ))}
     </Table>
+    </ListView>
   );
 }

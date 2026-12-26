@@ -1,13 +1,14 @@
 from dataclasses import asdict
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.audit import chain, findings, service
+from app.audit import chain, checkpoints, findings, service
 from app.audit.schemas import (
-    AuditLogRead, AuditVerifyRead, FindingClose, FindingCreate, FindingPlan, FindingRead, FindingReject, FindingReport,
+    AuditLogRead, AuditVerifyRead, CheckpointCheckRead, CheckpointRead, FindingClose, FindingCreate, FindingPlan,
+    FindingRead, FindingReject, FindingReport,
 )
 from app.core.database import get_db
 from app.identity.dependencies import CurrentUser, permit
@@ -55,11 +56,38 @@ def verify_audit_log(
     if (checkpoint_entry_id is None) != (checkpoint_hash is None):
         raise HTTPException(status_code=422, detail="Checkpoint wymaga obu pól: checkpoint_entry_id i checkpoint_hash")
     checkpoint = chain.Checkpoint(checkpoint_entry_id, checkpoint_hash) if checkpoint_entry_id else None
-    result = service.verify_for(db, user, checkpoint)
+    result, checks = service.verify_for(db, user, checkpoint)
+    checkpoints_valid = all(c.ok for c in checks)
+    chain_problem = None if result.valid else result.reason
     return AuditVerifyRead(
-        **asdict(result), algorithm=chain.ALGORITHM, hash_version=chain.HASH_VERSION,
-        verified_at=datetime.now(timezone.utc),
+        **{**asdict(result), "valid": result.valid and checkpoints_valid},
+        algorithm=chain.ALGORITHM, hash_version=chain.HASH_VERSION,
+        last_hash_version=service.last_hash_version(db), verified_at=datetime.now(timezone.utc),
+        chain_valid=result.valid, checkpoints_valid=checkpoints_valid,
+        first_problem=chain_problem or next((c.problem for c in checks if not c.ok), None),
+        checkpoints=[CheckpointCheckRead(**asdict(c), ok=c.ok) for c in checks],
     )
+
+
+@router.get("/checkpoints", response_model=list[CheckpointRead])
+def list_checkpoints(user: Annotated[User, Depends(permit(Action.AUDIT_CHECKPOINT_LIST))], db: Db):
+    """Zapisane punkty kontrolne łańcucha (najnowsze pierwsze), ze statusem znacznika czasu TSA. Tylko audytor."""
+    return checkpoints.list_for(db, user)
+
+
+@router.get("/checkpoints/{checkpoint_id}/{kind}", response_class=Response, responses={
+    200: {"content": {"application/json": {}, "application/timestamp-reply": {}}},
+})
+def download_checkpoint(
+    checkpoint_id: int, kind: Literal["json", "tsr"],
+    user: Annotated[User, Depends(permit(Action.AUDIT_CHECKPOINT_DOWNLOAD))], db: Db,
+):
+    """Treść punktu (.json) albo odpowiedź TSA (.tsr) do niezależnej weryfikacji, np.
+    `openssl ts -verify -data checkpoint.json -in checkpoint.tsr -CAfile tsa-ca.pem`."""
+    content, media_type, filename = checkpoints.download(db, user, checkpoint_id, kind)
+    return Response(content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store",
+    })
 
 
 # ───────────────────────────── Ustalenia audytowe ─────────────────────────────

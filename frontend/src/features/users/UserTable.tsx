@@ -1,10 +1,12 @@
 import { Fragment, useState, type FormEvent } from "react";
 
-import { apiPatch } from "../../api/client";
-import type { Role, User, UserUpdate } from "../../api/types";
+import { apiPatch, apiPost } from "../../api/client";
+import type { PasswordResetResult, Role, User, UserUpdate } from "../../api/types";
 import { DIRECTLY_GRANTED_ROLES } from "../../auth/roles";
+import { useConfirm } from "../../shared/form";
+import { ListView, useListView } from "../../shared/ListView";
 import { formatDateTime, ROLE_LABEL } from "../../shared/lib/labels";
-import { ActionButton, Badge, buttonClass, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
+import { ErrorAlert, ActionButton, Badge, buttonClass, inputClass, RelationBadge, smallButtonClass, Table, td } from "../../shared/ui";
 
 const isLocked = (u: User) => !!u.locked_until && new Date(u.locked_until) > new Date();
 
@@ -93,15 +95,77 @@ function NameForm({ user, onDone, onCancel }: { user: User; onDone: () => void; 
 }
 
 /**
+ * Reset dostępu, gdy hasła są w Keycloaku: backend losuje hasło tymczasowe (pokazywane raz), a Keycloak
+ * wymusza jego zmianę przy logowaniu. Przy zgubionym telefonie usuwamy też TOTP (nowe urządzenie przy logowaniu).
+ */
+function KeycloakResetForm({ user, onDone, onCancel }: { user: User; onDone: (result: PasswordResetResult) => void; onCancel: () => void }) {
+  const [resetOtp, setResetOtp] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setError(null);
+    try {
+      onDone(await apiPost<PasswordResetResult>(`/api/v1/users/${user.id}/password-reset`, { reset_otp: resetOtp }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-2 text-sm">
+      <p className="text-slate-700">
+        Dla <strong>{user.email}</strong> zostanie wylosowane hasło tymczasowe – zobaczysz je tylko raz.
+        Przy logowaniu ta osoba musi ustawić własne. Jej obecne sesje zostaną zakończone.
+      </p>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={resetOtp} onChange={(e) => setResetOtp(e.target.checked)} />
+        Zgubiony telefon – usuń też aplikację uwierzytelniającą (TOTP); nowe urządzenie skonfiguruje przy logowaniu
+      </label>
+      <div className="flex gap-2">
+        <button type="submit" disabled={sending} className={buttonClass}>{sending ? "Resetowanie…" : "Ustaw hasło tymczasowe"}</button>
+        <button type="button" className={smallButtonClass} onClick={onCancel}>Anuluj</button>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </form>
+  );
+}
+
+/**
  * Lista kont z edycją imienia i nazwiska, roli, (de)aktywacją i resetem hasła. Co wolno, mówi pole `can` z API
  * (np. własnego konta admin nie zablokuje) – tabela nie powtarza tych reguł.
  */
-export function UserTable({ users, onChanged }: { users: User[]; onChanged: () => void }) {
+export function UserTable({ users, onChanged, keycloak = false }: {
+  users: User[];
+  onChanged: () => void;
+  /** Hasła w Keycloaku (AUTH_MODE=oidc): hasło tymczasowe losuje backend i ustawia w Keycloaku. */
+  keycloak?: boolean;
+}) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetFor, setResetFor] = useState<number | null>(null);
   const [renameFor, setRenameFor] = useState<number | null>(null);
+  const [linkFor, setLinkFor] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
+
+  // Tu rolę da się zmienić tylko na Pracownik, więc każda zmiana odbiera rolę – pytamy, podając e-mail
+  // (imiona i nazwiska się powtarzają).
+  const changeRole = async (user: User, role: Role) => {
+    if (!await confirm({
+      title: `Na pewno odebrać rolę ${ROLE_LABEL[user.role]}?`,
+      message: user.email,
+      confirmLabel: "Odbierz rolę",
+      danger: true,
+    })) {
+      return;
+    }
+    await update(user, { role });
+  };
 
   const update = async (user: User, change: UserUpdate) => {
     setBusyId(user.id);
@@ -116,9 +180,12 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
     }
   };
 
+  const view = useListView(users, (u) => [u.full_name, u.email, ROLE_LABEL[u.role]]);
+
   return (
     <>
-      {error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {dialog}
+      {error && <ErrorAlert className="mb-3">{error}</ErrorAlert>}
       {notice && (
         <p role="status" className="mb-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           {notice} <button type="button" className="ml-2 underline" onClick={() => setNotice(null)}>Zamknij</button>
@@ -128,8 +195,9 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
         Tutaj zmienisz rolę tylko na Pracownik. Administrator, Risk Manager, Zarząd i Audytor są nadawane wnioskiem
         zatwierdzanym przez członka zarządu (formularz „Wniosek o rolę uprzywilejowaną”), dlatego są wyszarzone.
       </p>
-      <Table head={["Imię i nazwisko", "E-mail", "Rola", "Status", ""]} empty={users.length === 0}>
-        {users.map((u) => {
+      <ListView view={view} placeholder="Imię, e-mail lub rola">
+      <Table head={["Imię i nazwisko", "E-mail", "Rola", "Status", ""]} empty={view.visible.length === 0}>
+        {view.visible.map((u) => {
           const can = u.can ?? {};
           const self = u.my_relation?.includes("self") ?? false;
           const busy = busyId === u.id;
@@ -150,7 +218,7 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
                   value={u.role}
                   disabled={!can.change_role || busy}
                   title={can.change_role ? undefined : self ? "Nie możesz zmienić własnej roli" : "Brak uprawnień do zmiany roli"}
-                  onChange={(e) => update(u, { role: e.target.value as Role })}
+                  onChange={(e) => void changeRole(u, e.target.value as Role)}
                 >
                   {/* Role uprzywilejowane zmienia tylko wniosek; tu widać je, ale nie da się ich wybrać. */}
                   {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
@@ -177,10 +245,23 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
                   busy={busy}
                   className={`${smallButtonClass} mr-2`}
                   aria-label={`Zmień imię i nazwisko: ${u.full_name}`}
-                  onClick={() => { setRenameFor(renameFor === u.id ? null : u.id); setResetFor(null); setNotice(null); }}
+                  onClick={() => { setRenameFor(renameFor === u.id ? null : u.id); setResetFor(null); setLinkFor(null); setNotice(null); }}
                 >
                   Zmień nazwę
                 </ActionButton>
+                {keycloak ? (
+                  <ActionButton
+                    allowed={can.reset_keycloak_password}
+                    deniedReason={self ? "Własne hasło zmienisz w swoim koncie Keycloaka"
+                      : !u.is_active ? "Najpierw aktywuj konto" : "Brak uprawnień do resetu hasła"}
+                    busy={busy}
+                    className={`${smallButtonClass} mr-2`}
+                    title="Hasło tymczasowe w Keycloaku, do zmiany przy logowaniu"
+                    onClick={() => { setLinkFor(linkFor === u.id ? null : u.id); setRenameFor(null); setNotice(null); }}
+                  >
+                    Resetuj hasło
+                  </ActionButton>
+                ) : (
                 <ActionButton
                   allowed={can.reset_password}
                   deniedReason={self ? "Własne hasło zmienisz w ustawieniach konta (z podaniem obecnego)"
@@ -192,6 +273,7 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
                 >
                   Resetuj hasło
                 </ActionButton>
+                )}
                 <ActionButton
                   allowed={can.change_active}
                   deniedReason={self ? "Nie możesz dezaktywować własnego konta" : "Brak uprawnień"}
@@ -207,6 +289,19 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
               <tr>
                 <td colSpan={5} className="bg-slate-50 px-5 py-3">
                   <NameForm user={u} onCancel={() => setRenameFor(null)} onDone={() => { setRenameFor(null); onChanged(); }} />
+                </td>
+              </tr>
+            )}
+            {linkFor === u.id && (
+              <tr>
+                <td colSpan={5} className="bg-slate-50 px-5 py-3">
+                  <KeycloakResetForm user={u} onCancel={() => setLinkFor(null)} onDone={(result) => {
+                    setLinkFor(null);
+                    setNotice(`Hasło tymczasowe dla ${result.email}: ${result.temporary_password} – przekaż je tej osobie `
+                      + "bezpiecznym kanałem (nie zobaczysz go ponownie). Przy logowaniu ustawi własne"
+                      + (result.otp_reset ? " i skonfiguruje nowe urządzenie TOTP" : "")
+                      + ". Sesje tej osoby zostały zakończone.");
+                  }} />
                 </td>
               </tr>
             )}
@@ -230,6 +325,7 @@ export function UserTable({ users, onChanged }: { users: User[]; onChanged: () =
           );
         })}
       </Table>
+      </ListView>
     </>
   );
 }

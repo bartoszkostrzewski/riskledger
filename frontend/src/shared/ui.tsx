@@ -57,6 +57,16 @@ export function LevelBadge({ level }: { level: RiskLevel }) {
   return <Badge className={LEVEL_STYLE[level].badge}>{LEVEL_LABEL[level]}</Badge>;
 }
 
+/** Komunikat błędu; role="alert", więc czytnik ekranu odczytuje go od razu. */
+export function ErrorAlert({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <p role="alert" className={`rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 ${className}`.trim()}>{children}</p>;
+}
+
+/** Błąd operacji albo nic. */
+export function ErrorNote({ error }: { error: string | null }) {
+  return error ? <ErrorAlert>{error}</ErrorAlert> : null;
+}
+
 export function Badge({ children, className = "bg-slate-100 text-slate-700 ring-slate-500/20" }: { children: ReactNode; className?: string }) {
   return (
     <span className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${className}`}>
@@ -249,5 +259,7 @@ const RELATION_LABEL: Record<string, string> = {
   subject: "Dotyczy Ciebie",
   asset_owner: "Twoje aktywo",
   risk_owner: "Twoje ryzyko",
+  assignee: "Twoje zadanie",
+  action_owner: "Odpowiadasz",
   delegate: "Zastępstwo",
 };

@@ -16,7 +16,7 @@ def _chain(n: int) -> list[ChainEntry]:
         content = entry_content(occurred_at=T0 + timedelta(minutes=i), actor_id=1, actor_email="a@x.pl",
                                 action="update", entity_type="assets", entity_id=i,
                                 changes={"name": {"old": f"A{i}", "new": f"B{i}"}})
-        h = entry_hash(content, prev)
+        h = entry_hash(content, prev, 1)
         entries.append(ChainEntry(i, content, prev, h, 1))
         prev = h
     return entries
@@ -45,7 +45,7 @@ def test_recomputed_hash_of_changed_entry_breaks_the_next_link():
     # Fałszerz przelicza hash zmienionego wpisu – wtedy nie zgadza się prev_hash następnego.
     entries = _chain(5)
     forged = {**entries[2].content, "changes": {}}
-    entries[2] = replace(entries[2], content=forged, hash=entry_hash(forged, entries[2].prev_hash))
+    entries[2] = replace(entries[2], content=forged, hash=entry_hash(forged, entries[2].prev_hash, 1))
     result = verify(entries)
     assert not result.valid and result.first_broken_id == 4 and "przerwany" in result.reason
 
@@ -91,3 +91,83 @@ def test_unknown_hash_version_is_reported():
 ])
 def test_canonical_time_is_independent_of_timezone(value):
     assert canonical_time(value) == "2026-11-10T12:00:00.000000+00:00"
+
+
+# ───────────────────────────── Wersja 2: HMAC-SHA-256 kluczem spoza bazy ─────────────────────────────
+KEY = b"klucz-testowy-co-najmniej-32-bajty-dlugi"
+
+
+def _append(entries: list[ChainEntry], n: int, version: int, key: bytes | None = KEY) -> list[ChainEntry]:
+    """Dopisuje n wpisów w danej wersji na koniec łańcucha (tak jak serwis: po kolei, z poprzednim hashem)."""
+    entries = list(entries)
+    prev = entries[-1].hash if entries else GENESIS_HASH
+    for _ in range(n):
+        i = len(entries) + 1
+        content = entry_content(occurred_at=T0 + timedelta(minutes=i), actor_id=1, actor_email="a@x.pl",
+                                action="update", entity_type="risks", entity_id=i, changes={"n": {"old": i, "new": i + 1}})
+        h = entry_hash(content, prev, version, key)
+        entries.append(ChainEntry(i, content, prev, h, version))
+        prev = h
+    return entries
+
+
+def test_v1_entries_followed_by_v2_entries_are_valid():
+    entries = _append(_chain(3), 3, version=2)
+    result = verify(entries, key=KEY)
+    assert result.valid and result.entries_checked == 6 and result.chain_hash == entries[-1].hash
+
+
+def test_v2_hash_is_hmac_not_plain_sha256():
+    content = _chain(1)[0].content
+    assert entry_hash(content, GENESIS_HASH, 2, KEY) != entry_hash(content, GENESIS_HASH, 1)
+    assert entry_hash(content, GENESIS_HASH, 2, KEY) != entry_hash(content, GENESIS_HASH, 2, b"x" * 40)
+
+
+def test_changed_v2_entry_is_detected():
+    entries = _append([], 4, version=2)
+    entries[1] = replace(entries[1], content={**entries[1].content, "actor_email": "falszerz@x.pl"})
+    result = verify(entries, key=KEY)
+    assert not result.valid and result.first_broken_id == 2 and "klucza" in result.reason
+
+
+@pytest.mark.parametrize("forger_key", [None, b"inny-klucz-tez-ma-co-najmniej-32-bajty"],
+                         ids=["zwykly-sha256", "inny-klucz"])
+def test_rehashing_the_chain_without_the_key_is_detected(forger_key):
+    """Fałszerz z dostępem do bazy zmienia wpis i przelicza cały dalszy łańcuch – bez klucza K."""
+    entries = _append([], 4, version=2)
+    forged, prev = entries[:1], entries[0].hash
+    for e in entries[1:]:
+        content = {**e.content, "changes": {}} if e.id == 2 else e.content
+        h = entry_hash(content, prev, 1) if forger_key is None else entry_hash(content, prev, 2, forger_key)
+        forged.append(ChainEntry(e.id, content, prev, h, 2))
+        prev = h
+    result = verify(forged, key=KEY)
+    assert not result.valid and result.first_broken_id == 2
+
+
+def test_downgrade_to_v1_after_v2_is_detected():
+    """Wpis „w wersji 1” po wpisie v2 dałoby się policzyć bez klucza – dlatego jest błędem."""
+    entries = _append(_append([], 2, version=2), 1, version=1)
+    assert entries[-1].hash == entry_hash(entries[-1].content, entries[-1].prev_hash, 1)   # sam w sobie poprawny
+    result = verify(entries, key=KEY)
+    assert not result.valid and result.first_broken_id == 3 and "Obniżenie wersji" in result.reason
+
+
+def test_wrong_or_missing_key_fails_verification():
+    entries = _append([], 2, version=2)
+    wrong = verify(entries, key=b"zly-klucz-o-dlugosci-co-najmniej-32-b")
+    assert not wrong.valid and wrong.first_broken_id == 1
+    missing = verify(entries)
+    assert not missing.valid and "AUDIT_HMAC_KEY" in missing.reason
+    with pytest.raises(ValueError):
+        entry_hash(entries[0].content, GENESIS_HASH, 2)
+
+
+def test_v1_only_log_verifies_without_key():
+    assert verify(_chain(3)).valid
+
+
+def test_checkpoint_on_v2_chain():
+    entries = _append(_chain(2), 3, version=2)
+    result = verify(entries[:4], Checkpoint(5, entries[-1].hash), key=KEY)
+    assert not result.valid and result.checkpoint_matches is False

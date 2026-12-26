@@ -74,6 +74,8 @@ SORT_KEYS = {
     "asset_type": lambda a: a.asset_type.value,
     "classification": lambda a: CLASSIFICATION_RANK[a.classification],
     "criticality": lambda a: a.criticality,
+    # Przy tej samej chwili decyduje id – kolejność dodania.
+    "created_at": lambda a: (a.created_at, a.id),
 }
 
 

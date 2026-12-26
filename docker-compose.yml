@@ -40,13 +40,19 @@ services:
       OIDC_CLIENT_ID: riskledger-frontend
       KEYCLOAK_ADMIN_URL: http://keycloak:8080
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-keycloak_dev_admin}
+      TSA_URL: ${TSA_URL:-https://freetsa.org/tsr}
+      TSA_CERT_FILE: ${TSA_CERT_FILE:-/etc/riskledger/tsa/tsa-ca.pem}
     depends_on:
       db:
+        condition: service_healthy
+      keycloak:   # klucze do sprawdzania tokenów (OIDC_JWKS_URL)
         condition: service_healthy
     ports:
       - "8000:8000"
     volumes:
       - ./backend:/code   # hot reload w trybie dev
+      - audit-checkpoints:/var/lib/riskledger/checkpoints
+      - ./deploy/tsa:/etc/riskledger/tsa:ro
 
   frontend:
     build:
@@ -85,6 +91,30 @@ services:
     volumes:
       - ./backend:/code
 
+  # Codzienny punkt kontrolny audit logu ze znacznikiem czasu RFC 3161 (ten sam obraz co backend).
+  audit_checkpoint:
+    build:
+      context: ./backend
+      target: dev
+    container_name: grc_audit_checkpoint
+    restart: unless-stopped
+    entrypoint: ["python", "-m", "app.jobs.audit_checkpoint"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-grc}:${POSTGRES_PASSWORD:-grc_secret}@db:5432/${POSTGRES_DB:-grc}
+      AUDIT_CHECKPOINT_ENABLED: ${AUDIT_CHECKPOINT_ENABLED:-true}
+      AUDIT_CHECKPOINT_INTERVAL_HOURS: ${AUDIT_CHECKPOINT_INTERVAL_HOURS:-24}
+      TSA_URL: ${TSA_URL:-https://freetsa.org/tsr}
+      TSA_CERT_FILE: ${TSA_CERT_FILE:-/etc/riskledger/tsa/tsa-ca.pem}
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./backend:/code
+      - audit-checkpoints:/var/lib/riskledger/checkpoints
+      - ./deploy/tsa:/etc/riskledger/tsa:ro
+
   # Tożsamość (OIDC). Tryb deweloperski: baza H2 w wolumenie, realm importowany z pliku przy pierwszym starcie.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.1
@@ -113,3 +143,4 @@ services:
 volumes:
   pgdata:
   keycloak-data:
+  audit-checkpoints:   # pliki punktów kontrolnych (.json + .tsr) – kopia stanu dziennika poza bazą

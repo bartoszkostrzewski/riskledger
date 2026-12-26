@@ -2,7 +2,8 @@ import enum
 from datetime import date, datetime
 
 from sqlalchemy import (
-    JSON, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, SmallInteger, String, Text, func,
+    JSON, CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, LargeBinary, SmallInteger, String,
+    Text, func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -27,6 +28,8 @@ class AuditAction(str, enum.Enum):
     INTEGRITY_VERIFIED = "integrity_verified"
     # Wygenerowanie raportu: kto, kiedy, co zawierał i hash pliku (dowód, który dokument trafił do odbiorcy).
     REPORT_GENERATED = "report_generated"
+    # Codzienny punkt kontrolny łańcucha ze znacznikiem czasu z zewnętrznego TSA (RFC 3161).
+    AUDIT_CHECKPOINT_CREATED = "audit_checkpoint_created"
 
 
 class AuditLog(Base):
@@ -43,7 +46,7 @@ class AuditLog(Base):
     actor_email: Mapped[str] = mapped_column(String(255))
     # native_enum=False → zwykły VARCHAR zamiast typu ENUM w Postgresie, więc nowe akcje nie wymagają migracji.
     action: Mapped[AuditAction] = mapped_column(
-        SAEnum(AuditAction, name="audit_action", native_enum=False, length=20)
+        SAEnum(AuditAction, name="audit_action", native_enum=False, length=30)
     )
     entity_type: Mapped[str] = mapped_column(String(50))   # nazwa tabeli, np. "assets"
     entity_id: Mapped[int] = mapped_column(Integer)
@@ -57,6 +60,47 @@ class AuditLog(Base):
     hash_version: Mapped[int] = mapped_column(SmallInteger)
 
     actor: Mapped[User | None] = relationship()
+
+
+class CheckpointStatus(str, enum.Enum):
+    TIMESTAMPED = "timestamped"   # TSA potwierdził stan łańcucha podpisanym znacznikiem czasu
+    TSA_FAILED = "tsa_failed"     # TSA niedostępny albo odpowiedź nie potwierdza skrótu – stan zapisany bez znacznika
+
+
+class AuditCheckpoint(Base):
+    """Punkt kontrolny łańcucha audit logu: stan (ostatni wpis i jego hash) potwierdzony znacznikiem czasu TSA.
+
+    Tylko do dopisywania (trigger w Postgresie, jak audit_log). Każdy punkt ma też kopię w plikach poza bazą
+    (AUDIT_CHECKPOINT_DIR), więc usunięcie tej tabeli razem z wpisami dziennika da się wykryć.
+    """
+    __tablename__ = "audit_checkpoints"
+    __table_args__ = (
+        CheckConstraint(
+            "(status = 'TIMESTAMPED' AND tsa_response IS NOT NULL AND gen_time IS NOT NULL) OR "
+            "(status = 'TSA_FAILED' AND tsa_response IS NULL AND gen_time IS NULL AND error IS NOT NULL)",
+            name="ck_audit_checkpoint_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Stan łańcucha: ostatni wpis (null przy pustym dzienniku), jego hash, liczba wpisów, wersja algorytmu wpisu.
+    last_entry_id: Mapped[int | None] = mapped_column(Integer)
+    chain_hash: Mapped[str] = mapped_column(String(64))
+    entries: Mapped[int] = mapped_column(Integer)
+    hash_version: Mapped[int] = mapped_column(SmallInteger)
+    # Wersja, w której od tej chwili powstają nowe wpisy – dolna granica dla wpisów po punkcie (null: punkty sprzed tej
+    # kolumny; ich treść i token zostają bez zmian).
+    writer_version: Mapped[int | None] = mapped_column(SmallInteger)
+    status: Mapped[CheckpointStatus] = mapped_column(
+        SAEnum(CheckpointStatus, name="checkpoint_status", native_enum=False, length=20)
+    )
+    tsa_url: Mapped[str] = mapped_column(String(500))
+    # Odpowiedź TSA (DER, plik .tsr) z podpisanym tokenem; czas i nazwa TSA odczytane z tokenu.
+    tsa_response: Mapped[bytes | None] = mapped_column(LargeBinary)
+    gen_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tsa_name: Mapped[str | None] = mapped_column(String(500))
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 class FindingClassification(str, enum.Enum):

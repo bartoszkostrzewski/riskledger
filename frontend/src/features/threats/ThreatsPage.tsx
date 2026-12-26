@@ -8,7 +8,7 @@ import { formatDate, THREAT_SOURCE_LABEL } from "../../shared/lib/labels";
 import { useConfirm } from "../../shared/form";
 import { PAGE_SIZES, useListParams } from "../../shared/lib/listParams";
 import {
-  ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, SearchInput, Table, td,
+  ErrorAlert, ActionButton, Badge, buttonClass, Card, inputClass, PageHeader, Pagination, SearchInput, Table, td,
 } from "../../shared/ui";
 import { ThreatForm } from "./ThreatForm";
 
@@ -95,8 +95,8 @@ export default function ThreatsPage() {
           )}
         </div>
 
-        {threats.error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">Nie udało się pobrać zagrożeń: {threats.error}</p>}
-        {actionError && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
+        {threats.error && <ErrorAlert className="mb-3">Nie udało się pobrać zagrożeń: {threats.error}</ErrorAlert>}
+        {actionError && <ErrorAlert className="mb-3">{actionError}</ErrorAlert>}
 
         {threats.loading && visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">Ładowanie…</p>

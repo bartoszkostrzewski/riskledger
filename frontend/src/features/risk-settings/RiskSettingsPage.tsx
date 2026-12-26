@@ -7,7 +7,8 @@ import { useCurrentUser } from "../../auth/session";
 import { formatDateTime, LEVEL_LABEL } from "../../shared/lib/labels";
 import { LEVELS, LEVEL_STYLE, riskLevel, type Thresholds } from "../../shared/lib/risk";
 import { useRiskSettings } from "../../shared/RiskSettingsContext";
-import { Badge, buttonClass, Card, inputClass, PageHeader, Table, td } from "../../shared/ui";
+import { ListTable } from "../../shared/ListView";
+import { ErrorAlert, Badge, buttonClass, Card, inputClass, PageHeader, td } from "../../shared/ui";
 
 const SCALE = [1, 2, 3, 4, 5];
 const STATUS = {
@@ -81,7 +82,7 @@ function Decision({ proposal, onDone }: { proposal: RiskSettings; onDone: () => 
   };
   return (
     <div className="space-y-2">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <textarea className={`${inputClass} text-sm`} rows={2} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)}
         placeholder="Uzasadnienie decyzji, np. numer uchwały (wymagane przy odrzuceniu)" />
       <div className="flex gap-2">
@@ -130,7 +131,7 @@ function ProposalForm({ current, onDone }: { current: RiskSettings; onDone: () =
   return (
     <form onSubmit={onSubmit} className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-3">
-        {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+        {error && <ErrorAlert>{error}</ErrorAlert>}
         <div className="flex flex-wrap gap-3">
           {field("appetite", "Apetyt (wynik do)")}
           {field("low_max", "Niskie do")}
@@ -168,7 +169,7 @@ export default function RiskSettingsPage() {
   return (
     <>
       <PageHeader title="Apetyt na ryzyko" subtitle="Progi poziomów i najwyższy akceptowalny wynik. Zmianę proponuje Risk Manager, zatwierdza zarząd" />
-      {versions.error && <p role="alert" className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{versions.error}</p>}
+      {versions.error && <ErrorAlert className="mb-4">{versions.error}</ErrorAlert>}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {current && (
@@ -212,8 +213,9 @@ export default function RiskSettingsPage() {
         )}
 
         <Card title="Historia wersji" className="lg:col-span-3">
-          <Table head={["Wersja", "Apetyt", "Progi (niskie / średnie / wysokie)", "Status", "Wniosek", "Decyzja"]} empty={versions.data.length === 0}>
-            {versions.data.map((v) => (
+          <ListTable items={versions.data} text={(v) => [v.version, v.justification, v.status]} placeholder="Wersja, uzasadnienie lub status"
+              head={["Wersja", "Apetyt", "Progi (niskie / średnie / wysokie)", "Status", "Wniosek", "Decyzja"]}
+              row={(v) => (
               <tr key={v.id} className="align-top">
                 <td className={`${td} tabular-nums`}>{v.version ?? "—"}{v.current && <Badge className="ml-2">obowiązuje</Badge>}</td>
                 <td className={`${td} tabular-nums`}>{v.appetite}</td>
@@ -228,8 +230,7 @@ export default function RiskSettingsPage() {
                   {v.decision_note && <span className="block">„{v.decision_note}”</span>}
                 </td>
               </tr>
-            ))}
-          </Table>
+            )} />
         </Card>
       </div>
     </>

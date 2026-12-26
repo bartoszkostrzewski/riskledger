@@ -7,7 +7,8 @@ import { Field, FormActions, FormError, useConfirm } from "../../shared/form";
 import { formatDateTime } from "../../shared/lib/labels";
 import { LEVEL_STYLE } from "../../shared/lib/risk";
 import { useSubmit } from "../../shared/lib/useSubmit";
-import { ActionButton, Badge, Card, ExpandButton, smallButtonClass, Table, td } from "../../shared/ui";
+import { ListView, useListView } from "../../shared/ListView";
+import { ErrorAlert, ActionButton, Badge, Card, ExpandButton, smallButtonClass, Table, td } from "../../shared/ui";
 import type { RiskDraft } from "../risks/RiskCreateForm";
 
 const ECOSYSTEMS: Ecosystem[] = ["PyPI", "npm", "Maven", "Go", "NuGet", "crates.io", "RubyGems", "Packagist", "Pub", "Hex",
@@ -137,6 +138,7 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
   };
 
   const vulnerable = components.data.filter((c) => c.vulnerabilities.length > 0).length;
+  const view = useListView(components.data, (c) => [c.name, c.ecosystem, c.version]);
 
   return (
     <Card title={`Pakiety i podatności (${components.data.length})`}
@@ -149,7 +151,7 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
         </ActionButton>
       )}>
       {dialog}
-      {error && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <ErrorAlert className="mb-3">{error}</ErrorAlert>}
       {components.data.length > 0 && (
         <p className="mb-3 text-sm text-slate-600">
           {vulnerable ? `Podatne pakiety: ${vulnerable} z ${components.data.length}.` : "Żaden pakiet nie ma znanych podatności."}{" "}
@@ -157,8 +159,9 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
         </p>
       )}
 
-      <Table head={["Pakiet", "Wersja", "Podatności", "Sprawdzono", ""]} empty={!components.loading && components.data.length === 0}>
-        {components.data.map((c) => (
+      <ListView view={view} placeholder="Nazwa pakietu, ekosystem lub wersja" onCollapse={() => setOpen(null)}>
+      <Table head={["Pakiet", "Wersja", "Podatności", "Sprawdzono", ""]} empty={!components.loading && view.visible.length === 0}>
+        {view.visible.map((c) => (
           <Fragment key={c.id}>
             <tr>
               <td className={td}>
@@ -219,6 +222,7 @@ export function ComponentsCard({ asset, onCreateRisk }: { asset: Asset; onCreate
           </Fragment>
         ))}
       </Table>
+      </ListView>
 
       {asset.can?.manage_components && (
         <div className="mt-5 border-t border-slate-100 pt-4">

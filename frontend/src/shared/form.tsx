@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { FIELDS_INVALID } from "../api/client";
-import { buttonClass, inputClass } from "./ui";
+import { ErrorAlert, buttonClass, inputClass } from "./ui";
 
 const invalidInputClass = inputClass
   .replace("border-slate-300", "border-red-400")
@@ -38,7 +38,7 @@ export function Field({ label, error, hint, className = "", children }: {
         "aria-invalid": error ? true : undefined,
         "aria-describedby": describedBy || undefined,
       })}
-      {error && <p id={errorId} className="mt-1 text-xs text-red-700">{error}</p>}
+      {error && <p id={errorId} className="mt-1 text-xs font-medium text-red-700">{error}</p>}
       {hint && <p id={hintId} className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );
@@ -51,7 +51,7 @@ export function Field({ label, error, hint, className = "", children }: {
 export function FormError({ error, fieldMessages }: { error: string | null; fieldMessages: string[] }) {
   if (!error) return null;
   const text = error === FIELDS_INVALID || fieldMessages.includes(error) ? `${FIELDS_INVALID}.` : error;
-  return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{text}</p>;
+  return <ErrorAlert>{text}</ErrorAlert>;
 }
 
 const secondaryButtonClass =

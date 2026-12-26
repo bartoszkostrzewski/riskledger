@@ -24,7 +24,9 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload
 # Produkcja: tylko zależności uruchomieniowe, kod w obrazie, zwykły użytkownik zamiast roota.
 FROM base AS prod
 COPY . .
-RUN useradd --system --uid 10001 --no-create-home app && chown -R app /code
+RUN useradd --system --uid 10001 --no-create-home app && chown -R app /code \
+    && mkdir -p /var/lib/riskledger/checkpoints && chown app /var/lib/riskledger/checkpoints
+# Katalog punktów kontrolnych audit logu należy do użytkownika aplikacji: nowy wolumen przejmie te uprawnienia.
 USER app
 # Za reverse proxy (Caddy): adres klienta i https z nagłówków X-Forwarded-*. Backend nie jest wystawiony na zewnątrz.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", \

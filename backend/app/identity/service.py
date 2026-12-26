@@ -140,9 +140,10 @@ def create_user(db: Session, actor: User, payload: UserCreate) -> User:
 def list_directory(db: Session, actor: User) -> list[UserDirectoryEntry]:
     subject = subject_of(actor)
     ensure(subject, Action.USER_DIRECTORY)
-    # E-mail jako unikalny klucz widzi tylko ten, kto wyznacza właścicieli – reszta dostaje same nazwiska.
+    # E-mail jako unikalny klucz widzi tylko ten, kto przekazuje odpowiedzialności (wyznacza właścicieli albo
+    # zastępcę) – imiona się powtarzają, a pomyłka oznacza przekazanie zadań obcej osobie. Reszta: same nazwiska.
     show_email = any(permissions.authorize(subject, action)
-                     for action in (Action.ASSET_CHANGE_OWNER, Action.RISK_ASSIGN_OWNER))
+                     for action in (Action.ASSET_CHANGE_OWNER, Action.RISK_ASSIGN_OWNER, Action.DELEGATION_CREATE))
     return [
         UserDirectoryEntry(id=u.id, full_name=u.full_name, role=u.role, is_active=u.is_active,
                            email=u.email if show_email else None)
@@ -311,6 +312,11 @@ def change_own_password(db: Session, user: User, payload: PasswordChange) -> Non
     db.commit()
 
 
+def credentials_in_keycloak() -> bool:
+    """Hasła i TOTP w Keycloaku (AUTH_MODE=oidc). Funkcja, żeby testy (zawsze w trybie local) mogły ją podmienić."""
+    return settings.auth_mode == "oidc"
+
+
 def present(target: User, actor: User) -> UserRead:
     """Konto z polami `can` i `my_relation`: frontend włącza przyciski według nich, a nie według własnych warunków."""
     subject = subject_of(actor)
@@ -323,6 +329,9 @@ def present(target: User, actor: User) -> UserRead:
         "change_active": edit and not is_self,
         # Własne hasło zmienia się przez /auth/change-password, z podaniem obecnego.
         "reset_password": edit and not is_self and target.is_active and settings.auth_mode == "local",
+        # W trybie Keycloaka: hasło tymczasowe losuje backend (admin nie wpisuje go sam).
+        "reset_keycloak_password": permissions.authorize(subject, Action.USER_RESET_CREDENTIALS, facts_of(target)).allowed
+        and not is_self and target.is_active and credentials_in_keycloak(),
         "request_role": permissions.authorize(
             subject, Action.ROLE_REQUEST_CREATE, RoleRequestFacts(target_id=target.id, requested_role=target.role),
         ).allowed and target.is_active,
