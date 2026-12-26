@@ -1,5 +1,6 @@
 """Deklaracja stosowania: wersja robocza RM, kompletność, decyzja zarządu, kopie wersji, ryzyka i raport PDF."""
 import io
+from unittest.mock import ANY
 
 import pytest
 from pypdf import PdfReader
@@ -182,3 +183,41 @@ def test_report_of_draft_is_marked_as_project(client, h):
     assert r.status_code == 200
     assert "PROJEKT – wersja niezatwierdzona" in text_of(r.content)
     assert "brak uzasadnienia" in text_of(r.content)
+
+
+def test_zatwierdzona_druga_wersja_zastepuje_pierwsza(client, db, h, people):
+    first = _approved(client, db, h)
+
+    # Wersja 2: kopia pierwszej z jedną zmienioną pozycją, zatwierdza ją inny członek zarządu.
+    draft = _draft(client, h)
+    change = {"applicable": False, "justification": "Biuro zlikwidowane, praca zdalna"}
+    assert client.patch(f"{SOA}/{draft['id']}/entries/A.7.4", json=change, headers=h["rm"]).status_code == 200
+    r = client.post(f"{SOA}/{draft['id']}/submit", json={"change_summary": "Likwidacja biura"}, headers=h["rm"])
+    assert r.status_code == 200, r.text
+    # Dopóki zarząd nie zdecyduje, obowiązuje wersja 1.
+    assert client.get(f"{SOA}/{first['id']}", headers=h["auditor"]).json()["current"] is True
+    r = client.post(f"{SOA}/{draft['id']}/approve", json={}, headers=h["board2"])
+    assert r.status_code == 200, r.text
+    second = r.json()
+    assert (second["version"], second["status"], second["current"]) == (2, "approved", True)
+    assert second["decided_by_name"] == people["board2"].full_name
+
+    # Różni się tylko zmieniona pozycja.
+    changed = [new for old, new in zip(first["entries"], second["entries"], strict=True) if old != new]
+    assert [e["control_code"] for e in changed] == ["A.7.4"]
+    assert changed[0]["applicable"] is False and changed[0]["justification"] == change["justification"]
+
+    # Wersja 1 zostaje w historii bez zmian, tylko już nie obowiązuje.
+    assert client.get(f"{SOA}/{first['id']}", headers=h["auditor"]).json() == {**first, "current": False, "can": ANY}
+    versions = client.get(SOA, headers=h["auditor"]).json()
+    assert [(v["version"], v["status"], v["current"]) for v in versions] == [(2, "approved", True), (1, "approved", False)]
+
+    # Raport bez wskazania wersji dotyczy obowiązującej, a wersję 1 nadal można pobrać.
+    r = client.get(REPORT, headers=h["auditor"])
+    assert r.status_code == 200, r.text
+    assert 'filename="deklaracja-stosowania-v2-' in r.headers["content-disposition"]
+    assert PdfReader(io.BytesIO(r.content)).metadata.title == "Deklaracja stosowania – wersja 2"
+    assert change["justification"] in text_of(r.content)
+    old = client.get(REPORT, params={"version_id": first["id"]}, headers=h["auditor"])
+    assert 'filename="deklaracja-stosowania-v1-' in old.headers["content-disposition"]
+    assert change["justification"] not in text_of(old.content)

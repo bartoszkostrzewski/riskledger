@@ -5,6 +5,7 @@ Dane deweloperskie nie są dotykane; baza testowa jest usuwana po teście.
 """
 import uuid
 from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -23,8 +24,9 @@ def _admin_engine() -> Engine:
     return create_engine(make_url(settings.database_url).set(database="postgres"), isolation_level="AUTOCOMMIT")
 
 
-@pytest.fixture
-def pg_url() -> Generator[str, None, None]:
+@contextmanager
+def temporary_database() -> Generator[str, None, None]:
+    """Nowa, pusta baza na czas bloku `with`; zwraca jej adres."""
     if not settings.database_url.startswith("postgresql"):
         pytest.skip("wymaga PostgreSQL")
     name = f"grc_test_{uuid.uuid4().hex[:8]}"
@@ -38,6 +40,12 @@ def pg_url() -> Generator[str, None, None]:
         with admin.connect() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
         admin.dispose()
+
+
+@pytest.fixture
+def pg_url() -> Generator[str, None, None]:
+    with temporary_database() as url:
+        yield url
 
 
 @pytest.fixture

@@ -9,7 +9,8 @@ from app.risks.models import (
 )
 from app.risks.scoring import RISK_MAX, RISK_MIN, RiskLevel
 
-RiskScale = Annotated[int, Field(ge=RISK_MIN, le=RISK_MAX, description="Skala 1–5")]
+# strict: bez cichej zamiany tekstu, ułamka i wartości logicznej na liczbę ("3", 3.0, true → 422).
+RiskScale = Annotated[int, Field(strict=True, ge=RISK_MIN, le=RISK_MAX, description="Skala 1–5")]
 LongText = Annotated[str, Field(max_length=4000)]
 
 
