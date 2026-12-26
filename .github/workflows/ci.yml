@@ -108,6 +108,8 @@ jobs:
           alembic check
           alembic downgrade base
           alembic upgrade head
+      - name: Klient PostgreSQL 16 (pg_dump i pg_restore w wersji serwera – test kopii zapasowej)
+        run: sudo apt-get install -y --no-install-recommends postgresql-client-16
       - name: Testy integracyjne (PostgreSQL)
         run: pytest -m postgres
 
