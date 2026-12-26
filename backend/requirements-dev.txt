@@ -1,4 +1,4 @@
 -r requirements.txt
 pytest>=8.2
-pypdf==7.1.0  # odczyt tekstu z PDF w testach raportów (przypięte: nowsze wydania mają < 2 tygodnie)
+pypdf==7.2.0  # odczyt tekstu z PDF w testach raportów
 ruff==0.17.5  # lint Pythona (lokalnie i w CI), konfiguracja w ruff.toml
